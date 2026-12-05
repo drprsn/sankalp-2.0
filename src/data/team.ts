@@ -105,3 +105,8 @@ export const FUNCTIONS = [
   'Finance Records & Documentation',
   'Logistics, Purchases & Support Staff',
 ];
+
+/** Industry experts who screen Round 1 and judge/mentor on the event day. Leave empty to show "To be announced". */
+export const JUDGES: Member[] = [
+  // { name: 'Full Name', role: 'Senior Engineer', dept: 'Company name', photo: '/team/judge1.jpg', linkedin: 'https://www.linkedin.com/in/…' },
+];

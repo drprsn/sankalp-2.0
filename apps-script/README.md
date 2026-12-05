@@ -1,0 +1,99 @@
+# SANKALP 2.0 — Google backend setup (one time, about 15 minutes)
+
+This connects the website to **your** Google account:
+
+- Registrations go to a **Google Sheet** ("SANKALP 2.0 — Registrations")
+- PPTs go to a **Google Drive folder** ("SANKALP 2.0 — Round 1 PPTs")
+- The **admin panel** (`https://sankalp2027.vercel.app/admin`) can change dates, logos, text, announcements, problem statements, team, gallery and FAQ, set Shortlisted / Waitlisted, and email WhatsApp group links.
+
+Use the Google account that should own the data (for example sankalpmvgrce@gmail.com).
+
+---
+
+## Step 1 — Create the script
+
+1. Open <https://script.google.com> → **New project**.
+2. Rename it (top left) to `SANKALP 2.0 backend`.
+3. Delete everything in `Code.gs`, then paste the full contents of **`apps-script/Code.gs`** from this folder. Press **Ctrl + S**.
+
+## Step 2 — Run setup once
+
+1. In the toolbar, choose the function **`setup`** and click **Run**.
+2. Click **Review permissions** → choose your account → **Advanced** → **Go to SANKALP 2.0 backend (unsafe)** → **Allow**.
+   (Google shows "unsafe" for every personal script; it is your own code.)
+3. Open **Execution log**: it shows the links to the new Sheet and Drive folder.
+
+## Step 3 — Set the admin login (kept secret, not in the code)
+
+1. Left menu → **Project Settings** (gear icon) → scroll to **Script properties** → **Add script property**.
+2. Add two properties:
+
+| Property | Value |
+|---|---|
+| `ADMIN_USER` | your admin username |
+| `ADMIN_PASS` | your admin password |
+
+3. Click **Save script properties**.
+
+> The password is stored only here, inside your Google account. It is never written in the website code, which is public on GitHub.
+
+## Step 4 — Deploy as a web app
+
+1. Top right → **Deploy** → **New deployment**.
+2. Gear icon next to "Select type" → **Web app**.
+3. Description: `v1` · **Execute as: Me** · **Who has access: Anyone**.
+4. Click **Deploy** → copy the **Web app URL** (ends with `/exec`).
+
+## Step 5 — Connect the website
+
+1. Open `src/config/event.ts` and paste the URL:
+   ```ts
+   export const API_URL = 'https://script.google.com/macros/s/XXXXXXXX/exec';
+   ```
+2. Push:
+   ```bash
+   git add .
+   git commit -m "Connect registration backend"
+   git push
+   ```
+3. After Vercel updates, open `https://sankalp2027.vercel.app/admin` and log in.
+
+## Step 6 — Test once
+
+1. On the website, register a test team with a small PPT.
+2. Check: a row appears in the Sheet, the PPT is in the Drive folder, and the leader email gets a confirmation with the Team ID.
+3. Delete the test row from the Sheet and the test file from Drive.
+
+---
+
+## Using the admin panel
+
+| Tab | What you can do |
+|---|---|
+| **Registrations** | See all teams, open PPTs, set status (Submitted / Shortlisted / Waitlisted / Not shortlisted), tick **Paid**, export CSV, publish results, email teams |
+| **Settings** | Dates and times, pause registration, WhatsApp links (private), payment link, prize pool, fee, logos (upload), contact links |
+| **Announcements** | Add / edit / delete updates; each appears at its date and time |
+| **Content** | Edit lists as JSON: screening problems, **event-day problems (hidden until reveal time)**, key dates, schedule, team, judges, gallery, FAQ, winners. "Upload photo → get link" gives an image link for team or gallery photos |
+
+### Shortlisting day (18 Dec)
+
+1. **Registrations** → set each team's status → **Save changes**.
+2. **Settings** → paste the WhatsApp group links (shortlisted, waitlisted) and payment link → **Save**.
+3. **Registrations** → **Publish results** (the shortlist appears on the website).
+4. Click **Email shortlisted**, then **Email waitlisted** (and **Email not shortlisted** if you wish).
+   Teams can also check their status on the website with Team ID + leader email; shortlisted teams see the **Join WhatsApp group** button.
+
+### Event day (8 Jan)
+
+**Content → Event-day problem statements** → paste the list (2 per department) → **Save** before 1:40 PM.
+The server keeps them hidden until the reveal time set in Settings, then the website shows them automatically.
+
+---
+
+## Good to know
+
+- **Email limit:** a free Gmail account can send about **100 emails per day**; Google Workspace accounts about 1,500. The panel shows the quota left. Teams already emailed are skipped, so you can click again the next day.
+- **File limit:** PPT/PDF up to 10 MB.
+- **Checks done by the server:** registration window, required details, 10-digit mobile, valid email, team name not repeated, **one team per roll number**, file type and size.
+- **Changing the code later:** after pasting a new `Code.gs`, use **Deploy → Manage deployments → Edit (pencil) → Version: New version → Deploy**. The URL stays the same.
+- **Admin sessions** last 6 hours. After 10 wrong passwords, login is blocked for 10 minutes.

@@ -5,7 +5,9 @@ import { About } from './sections/About';
 import { Checklist } from './sections/Checklist';
 import { Faq } from './sections/Faq';
 import { Gallery } from './sections/Gallery';
+import { Mentors } from './sections/Mentors';
 import { Problems } from './sections/Problems';
+import { Register } from './sections/Register';
 import { Results } from './sections/Results';
 import { Cta, Footer } from './sections/Footer';
 import { Hero } from './sections/Hero';
@@ -26,7 +28,8 @@ export default function App() {
         <Hero now={now} />
         <About />
         <Timeline now={now} />
-        <Problems />
+        <Problems now={now} />
+        <Register now={now} />
         <Results now={now} />
         <Rounds />
         <Schedule now={now} />
@@ -34,6 +37,7 @@ export default function App() {
         <Rules />
         <Facilities />
         <Gallery />
+        <Mentors />
         <Team />
         <Checklist />
         <Faq />

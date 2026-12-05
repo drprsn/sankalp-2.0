@@ -1,13 +1,13 @@
 import { AnimatePresence, motion, useScroll, useSpring } from 'framer-motion';
 import { Menu, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { NAV } from '../config/event';
+import { EVENT, NAV } from '../config/event';
 import { RegisterButton } from './RegisterButton';
 
-export function Logo({ className = 'h-11 w-11' }: { className?: string }) {
+export function Logo() {
   return (
-    <span className={`grid shrink-0 place-items-center rounded-full bg-white p-[3px] shadow-lg shadow-black/40 ring-1 ring-white/20 ${className}`}>
-      <img src="/logos/sankalp-logo-sm.webp" alt="SANKALP 2.0 logo" className="h-full w-full rounded-full object-contain" width={160} height={160} />
+    <span className="flex shrink-0 items-center rounded-xl bg-white px-2 py-1 shadow-lg shadow-black/40 ring-1 ring-white/20">
+      <img src={EVENT.logoSmall} alt="SANKALP 2.0 Hackathon 2027 — organised by MVGR" className="block h-10 w-auto max-w-none" width={240} height={149} />
     </span>
   );
 }
@@ -45,9 +45,9 @@ export function Navbar({ now }: { now: number }) {
         <nav className="container-x flex h-[72px] items-center justify-between gap-4" aria-label="Main">
           <a href="#top" className="flex items-center gap-3" aria-label="SANKALP 2.0 home">
             <Logo />
-            <span className="leading-tight">
-              <span className="block font-display text-lg font-bold tracking-tight">SANKALP <span className="text-brand-cyan">2.0</span></span>
-              <span className="block font-mono text-[10px] uppercase tracking-[0.2em] text-slate-400">MVGR · 2027</span>
+            <span className="hidden leading-tight sm:block xl:hidden 2xl:block">
+              <span className="block font-mono text-[10px] uppercase tracking-[0.2em] text-slate-400">8–9 Jan 2027</span>
+              <span className="block font-mono text-[10px] uppercase tracking-[0.2em] text-slate-400">MVGR · Vizianagaram</span>
             </span>
           </a>
 
@@ -80,7 +80,7 @@ export function Navbar({ now }: { now: number }) {
           >
             <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,#12306b_0%,#050B1A_65%)]" />
             <div className="container-x relative flex h-[72px] shrink-0 items-center justify-between">
-              <a href="#top" onClick={() => setOpen(false)} className="flex items-center gap-3"><Logo /><span className="font-display text-lg font-bold">SANKALP <span className="text-brand-cyan">2.0</span></span></a>
+              <a href="#top" onClick={() => setOpen(false)} className="flex items-center gap-3"><Logo /></a>
               <button className="grid h-11 w-11 place-items-center rounded-full border border-white/15" onClick={() => setOpen(false)} aria-label="Close menu"><X size={20} /></button>
             </div>
             <ul className="container-x relative mt-4 flex flex-col">

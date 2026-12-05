@@ -27,9 +27,9 @@ function downloadIcs() {
 function BadgeLogo({ size }: { size: string }) {
   return (
     <div className="relative animate-float">
-      <div className="absolute -inset-3 rounded-full bg-brand-cyan/30 blur-2xl" />
-      <div className={`relative rounded-full bg-white p-1.5 shadow-2xl shadow-brand-blue/40 ${size}`}>
-        <img src="/logos/sankalp-logo.webp" alt="SANKALP 2.0 Hackathon 2027 — MVGR College of Engineering" className="h-full w-full rounded-full object-contain" width={480} height={480} />
+      <div className="absolute -inset-3 rounded-3xl bg-brand-cyan/25 blur-2xl" />
+      <div className={`relative rounded-2xl bg-white p-3 shadow-2xl shadow-brand-blue/40 ${size}`}>
+        <img src={EVENT.logo} alt="SANKALP 2.0 Hackathon 2027 — organised by MVGR" className="h-auto w-full" width={900} height={559} />
       </div>
     </div>
   );
@@ -73,7 +73,7 @@ export function Hero({ now }: { now: number }) {
         <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-[1.25fr_1fr]">
           <div>
             <motion.div initial={{ opacity: 0, scale: 0.7 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.7 }} className="mb-6 lg:hidden">
-              <BadgeLogo size="h-32 w-32" />
+              <BadgeLogo size="w-60" />
             </motion.div>
             <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }} className="flex flex-wrap items-center gap-3">
               <span className="chip">
@@ -130,7 +130,7 @@ export function Hero({ now }: { now: number }) {
           </div>
 
           <motion.div initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.6, duration: 0.8 }} className="relative">
-            <div className="relative z-10 mx-auto -mb-16 hidden w-max lg:block"><BadgeLogo size="h-44 w-44" /></div>
+            <div className="relative z-10 mx-auto -mb-16 hidden w-max lg:block"><BadgeLogo size="w-72" /></div>
             <div className="relative">
             <div className="absolute -inset-px rounded-[2rem] bg-gradient-to-br from-brand-cyan/50 via-transparent to-brand-blue/50" />
             <div className="relative rounded-[2rem] border border-white/10 bg-navy-900/80 p-6 backdrop-blur-xl sm:p-8 lg:pt-20">

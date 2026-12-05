@@ -53,7 +53,7 @@ export function Footer() {
       <div className="container-x grid gap-12 pb-12 md:grid-cols-[1.4fr_1fr_1fr]">
         <div>
           <div className="flex flex-wrap items-center gap-4">
-            <span className="rounded-full bg-white p-1.5 shadow-xl"><img src="/logos/sankalp-logo.webp" alt="SANKALP 2.0 logo" className="h-24 w-24 rounded-full sm:h-28 sm:w-28" /></span>
+            <span className="rounded-2xl bg-white p-3 shadow-xl"><img src={EVENT.logo} alt="SANKALP 2.0 Hackathon 2027" className="h-20 w-auto sm:h-24" /></span>
             <span className="rounded-2xl bg-white p-3 shadow-xl"><img src="/logos/mvgr-logo.png" alt="MVGR College of Engineering (Autonomous)" className="h-20 w-auto sm:h-24" /></span>
           </div>
           <p className="mt-6 max-w-sm text-sm text-slate-400">SANKALP 2.0 is organised by the {EVENT.organiser}, {EVENT.institution}, {EVENT.city}.</p>
@@ -80,8 +80,8 @@ export function Footer() {
         </div>
       </div>
       <div className="border-t border-white/10 py-6">
-        <div className="container-x flex flex-col items-center justify-between gap-2 text-xs text-slate-500 sm:flex-row">
-          <p>© 2026 SANKALP · Department of CSE, MVGR College of Engineering</p>
+        <div className="container-x flex flex-col items-center justify-between gap-2 text-center text-xs text-slate-500 lg:flex-row lg:text-left">
+          <p>© 2026–2027 SANKALP · Department of CSE, MVGR College of Engineering · Designed and developed by Team-SANKALP</p>
           <p>All times in IST · Details may be updated by the organising committee</p>
         </div>
       </div>

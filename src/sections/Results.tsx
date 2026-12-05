@@ -1,7 +1,8 @@
 import { motion } from 'framer-motion';
 import { BellRing, CheckCircle2, Clock3, Search, Trophy, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { RESULTS_PUBLISH_AT, SHORTLISTED, WAITLISTED, type TeamRow } from '../data/results';
+import { EVENT } from '../config/event';
+import { SHORTLISTED, WAITLISTED, type TeamRow } from '../data/results';
 import { UPDATES } from '../data/updates';
 import { Reveal, SectionHead } from '../components/ui';
 import { resultsOut } from '../lib/phase';
@@ -50,7 +51,7 @@ export function Results({ now }: { now: number }) {
   const out = resultsOut(now) && SHORTLISTED.length > 0;
   const [tab, setTab] = useState<'Shortlisted' | 'Waitlisted'>('Shortlisted');
   const updates = UPDATES.filter((u) => t(u.date) <= now);
-  const d = splitDuration(t(RESULTS_PUBLISH_AT) - now);
+  const d = splitDuration(t(EVENT.resultsPublishAt) - now);
 
   return (
     <section id="results" className="section bg-gradient-to-b from-transparent via-navy-900/50 to-transparent">
@@ -82,13 +83,13 @@ export function Results({ now }: { now: number }) {
               <div className="flex h-full flex-col items-center justify-center py-10 text-center">
                 <span className="relative grid h-20 w-20 place-items-center rounded-full bg-brand-cyan/10 text-brand-cyan">
                   <span className="absolute inset-0 animate-pulseRing rounded-full bg-brand-cyan/20" />
-                  {now < t(RESULTS_PUBLISH_AT) ? <Clock3 size={34} /> : <Users size={34} />}
+                  {now < t(EVENT.resultsPublishAt) ? <Clock3 size={34} /> : <Users size={34} />}
                 </span>
                 <p className="mt-6 font-display text-2xl font-semibold">
-                  {now < t(RESULTS_PUBLISH_AT) ? 'Shortlist will be announced here' : 'Shortlist is being updated'}
+                  {now < t(EVENT.resultsPublishAt) ? 'Shortlist will be announced here' : 'Shortlist is being updated'}
                 </p>
-                <p className="mt-2 text-slate-400">{fmtDay(RESULTS_PUBLISH_AT)} · team name and team leader will be listed</p>
-                {now < t(RESULTS_PUBLISH_AT) && (
+                <p className="mt-2 text-slate-400">{fmtDay(EVENT.resultsPublishAt)} · team name and team leader will be listed</p>
+                {now < t(EVENT.resultsPublishAt) && (
                   <div className="mt-6 flex gap-3 font-mono">
                     {[['d', d.days], ['h', d.hours], ['m', d.minutes]].map(([l, v]) => (
                       <span key={l as string} className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xl font-bold">{String(v).padStart(2, '0')}<span className="ml-1 text-xs text-slate-400">{l}</span></span>

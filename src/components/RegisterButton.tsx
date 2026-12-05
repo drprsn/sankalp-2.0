@@ -1,6 +1,7 @@
 import { ArrowRight, ArrowUpRight, Lock } from 'lucide-react';
 import { EVENT, LINKS } from '../config/event';
 import { SHORTLISTED } from '../data/results';
+import { apiReady } from '../lib/api';
 import { registrationOpen, resultsOut } from '../lib/phase';
 import { t } from '../lib/time';
 
@@ -12,9 +13,11 @@ export function RegisterButton({ now, compact = false }: { now: number; compact?
     return <span className={`btn-disabled ${size}`}><Lock size={14} /> Registration closed</span>;
   }
   if (now < t(EVENT.registrationOpens)) return <span className={`btn-disabled ${size}`}>Opens 30 Nov</span>;
-  if (!LINKS.registration || !registrationOpen(now)) return <span className={`btn-disabled ${size}`}>Form opening soon</span>;
+  const href = apiReady() ? '#register' : LINKS.registration;
+  if (!href || !registrationOpen(now) || (EVENT as { registrationPaused?: boolean }).registrationPaused) return <span className={`btn-disabled ${size}`}>Form opening soon</span>;
+  const external = href.startsWith('http');
   return (
-    <a href={LINKS.registration} target="_blank" rel="noopener noreferrer" className={`btn-primary group ${size}`}>
+    <a href={href} target={external ? '_blank' : undefined} rel="noopener noreferrer" className={`btn-primary group ${size}`}>
       Register your team
       <ArrowUpRight size={16} className="transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
     </a>

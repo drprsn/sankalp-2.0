@@ -6,13 +6,20 @@
  * ============================================================
  */
 
+/**
+ * Google Apps Script web-app URL (see apps-script/README.md).
+ * When set, the website registration form, status check, admin panel and
+ * live settings all work. When empty, the site uses the values in this file.
+ */
+export const API_URL = '';
+
 export const LINKS = {
   /** Google Form for team registration + Round 1 PPT upload. Leave '' to show "Opening soon". */
   registration: '',
   /** Screening problem statements (PDF / Drive link). */
   problemStatements: '',
   /** Round 1 PPT template (put the file in /public/docs and use '/docs/round1-template.pptx'). */
-  pptTemplate: '',
+  pptTemplate: '/docs/SANKALP-2.0-Round1-PPT-Template.pptx',
   /** Consent letter format for the overnight stay. */
   consentLetter: '',
   /** Rulebook PDF (optional). */
@@ -37,6 +44,11 @@ export const EVENT = {
   end: '2027-01-09T14:00:00+05:30', // Saturday 2:00 PM — hour 24 (code freeze)
   registrationOpens: '2026-11-30T00:00:00+05:30',
   registrationCloses: '2026-12-14T23:59:59+05:30',
+  resultsPublishAt: '2026-12-18T10:00:00+05:30', // shortlist becomes visible
+  dayRevealAt: '2027-01-08T13:40:00+05:30', // event-day problem statements revealed
+  logo: '/logos/sankalp-logo.webp',
+  logoSmall: '/logos/sankalp-logo-sm.webp',
+  registrationPaused: false,
   teamSize: { min: 2, max: 4 },
   feePerParticipant: 600, // Round 2 only, payable after shortlisting
   prizePool: 30000,
@@ -126,12 +138,13 @@ export const CRITERIA = {
 };
 
 export const PPT_STRUCTURE = [
-  'Team introduction',
-  'Project or idea overview',
-  'Problem and relevance',
-  'Technology stack',
-  'Key features or approach',
-  'Screenshots or links (optional)',
+  'Title · team name and members',
+  'Problem statement chosen (ID + title)',
+  'The problem and why it matters',
+  'Our solution and key features',
+  'Technology stack and architecture',
+  'Feasibility and 24-hour build plan',
+  'Innovation, impact, screenshots (optional)',
 ];
 
 export const RULE_GROUPS: { title: string; icon: string; points: string[] }[] = [
@@ -148,7 +161,7 @@ export const RULE_GROUPS: { title: string; icon: string; points: string[] }[] = 
     title: 'Round 1 — online screening (free)',
     icon: 'presentation',
     points: [
-      'Pick one screening problem statement and submit one PPT of 6–7 slides by 14 Dec, 11:59 PM.',
+      'Pick one screening problem statement from the website and submit a PPT (6–7 slides, official template) by 14 Dec, 11:59 PM.',
       'A working project is not needed for screening. Plagiarised or copied content is rejected.',
       'Industry experts evaluate the PPTs. Results come by official email. Shortlisting decisions are final.',
     ],
@@ -167,7 +180,7 @@ export const RULE_GROUPS: { title: string; icon: string; points: string[] }[] = 
     title: 'Building during the 24 hours',
     icon: 'code',
     points: [
-      'New problem statements are released on the event day. Each team picks one and cannot change it.',
+      'Original problem statements are released only on the event day (8 Jan, 1:40 PM) — the same number for every department. Each team picks one and cannot change it.',
       'All code must be written during the 24 hours. The Round 1 project, past projects and pre-built systems are not allowed.',
       'Any language or framework is allowed. Open-source libraries are allowed with credit.',
       'AI tools are allowed, but every member must understand and be able to explain the work.',
@@ -228,7 +241,9 @@ export const FAQ: { q: string; a: string; tag: string }[] = [
   { tag: 'Registration', q: 'Can students from different departments or years form a team?', a: 'Yes. Cross-department and cross-year teams are allowed.' },
   { tag: 'Registration', q: 'Can one student be in more than one team?', a: 'No. Each participant can be in only one team.' },
   { tag: 'Registration', q: 'Can we change team members after registering?', a: 'No. Team details are locked once the registration is submitted.' },
-  { tag: 'Round 1', q: 'Does Round 1 need a working project?', a: 'No. You can present a past project or a proposed idea in a 6–7 slide PPT.' },
+  { tag: 'Round 1', q: 'Do we choose the Round 1 problem from the list?', a: 'Yes. Choose one of the screening problem statements in the Problems section and write its ID (for example SK-CSE-01) on slide 2 of the official PPT template.' },
+  { tag: 'Round 1', q: 'Does Round 1 need a working project?', a: 'No. A clear idea, approach and plan in the 7-slide template is enough. Screenshots or links are optional.' },
+  { tag: 'Event day', q: 'Will the event-day problem be the same as our Round 1 problem?', a: 'No. Original problem statements are revealed only on 8 January at 1:40 PM, with the same number for every department. Each team picks one fresh problem.' },
   { tag: 'Round 1', q: 'Can a CSE team pick a Civil or Mechanical problem statement?', a: 'Yes. Any team from any department can choose any problem statement. Department tags only show which backgrounds may help.' },
   { tag: 'Round 1', q: 'Where can I see if my team is shortlisted?', a: 'In the Results section of this website from 18 December (team name and team leader), and by official email.' },
   { tag: 'Round 1', q: 'Who evaluates the PPTs?', a: 'Industry experts screen the presentations from 15 to 17 December 2026.' },
@@ -250,10 +265,10 @@ export const NAV = [
   { label: 'About', href: '#about' },
   { label: 'Dates', href: '#timeline' },
   { label: 'Problems', href: '#problems' },
+  { label: 'Register', href: '#register' },
   { label: 'Results', href: '#results' },
   { label: 'Schedule', href: '#schedule' },
   { label: 'Prizes', href: '#prizes' },
-  { label: 'Rules', href: '#rules' },
   { label: 'Gallery', href: '#gallery' },
   { label: 'Team', href: '#team' },
   { label: 'FAQ', href: '#faq' },

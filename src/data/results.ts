@@ -8,8 +8,7 @@
  */
 export type TeamRow = { team: string; leader: string; dept?: string; ps?: string; paid?: boolean };
 
-/** When the shortlist becomes visible on the site. */
-export const RESULTS_PUBLISH_AT = '2026-12-18T10:00:00+05:30';
+/* The time the shortlist becomes visible is EVENT.resultsPublishAt in src/config/event.ts (editable in the admin panel). */
 
 export const SHORTLISTED: TeamRow[] = [
   // { team: 'Code Crusaders', leader: 'A. Student', dept: 'CSE', ps: 'SK-06' },

@@ -59,7 +59,15 @@ To use the existing project (`sankalp-2-0-beige.vercel.app`): open it in Vercel 
 
 ---
 
-## 4. What to edit before going live
+## 4. Registration backend and admin panel
+
+The website has its own registration form (team, batch and contact details + PPT upload), a team status check, and an admin panel at **`/admin`**.
+They need a free Google Apps Script backend that saves to **your** Google Sheet and Drive.
+**Follow `apps-script/README.md`** (about 15 minutes), then set `API_URL` in `src/config/event.ts`.
+
+Until `API_URL` is set, the site works normally with the values in the files below, and the form shows "opening soon".
+
+## 4b. What to edit before going live
 
 All event facts live in **two files**. You do not need to touch any other code.
 

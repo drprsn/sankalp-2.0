@@ -1,0 +1,333 @@
+import { CheckCircle2, Download, ExternalLink, Eye, EyeOff, FileJson, Image as ImageIcon, Loader2, LogOut, Mail, Megaphone, Plus, RefreshCw, Save, Settings, Trash2, Users } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { API_URL, EVENT } from '../config/event';
+import { DEFAULTS, api, fileToBase64, isoToLocal, localToIso } from '../lib/api';
+
+type Row = Record<string, string | number | boolean> & { 'Team ID': string };
+type Cfg = Record<string, unknown> & { settings?: Record<string, unknown> };
+
+const inp = 'w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-brand-cyan/70 focus:outline-none';
+const TOKEN = 'sankalp2-admin';
+
+/* ------------------------------------------------------------------ Login */
+function Login({ onIn }: { onIn: (t: string) => void }) {
+  const [u, setU] = useState(''); const [p, setP] = useState(''); const [show, setShow] = useState(false);
+  const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const go = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true); setErr('');
+    try { const r = await api<{ token: string }>({ action: 'login', username: u.trim(), password: p }); if (!r.ok) throw new Error(r.error); sessionStorage.setItem(TOKEN, r.token); onIn(r.token); }
+    catch (x) { setErr(x instanceof Error ? x.message : 'Login failed'); } finally { setBusy(false); }
+  };
+  return (
+    <div className="grid min-h-screen place-items-center bg-[radial-gradient(ellipse_at_top,#12306b_0%,#050B1A_60%)] p-5">
+      <form onSubmit={go} className="w-full max-w-sm rounded-3xl border border-white/10 bg-navy-900/80 p-8 backdrop-blur">
+        <span className="mx-auto block w-max rounded-xl bg-white p-2"><img src={EVENT.logoSmall} alt="SANKALP 2.0" className="h-14 w-auto" /></span>
+        <h1 className="mt-6 text-center font-display text-2xl font-bold">Admin panel</h1>
+        {!API_URL && <p className="mt-4 rounded-lg bg-amber-300/10 p-3 text-xs text-amber-200">Backend not connected. Set API_URL in src/config/event.ts (see apps-script/README.md).</p>}
+        <label className="mt-6 block text-xs text-slate-400">Username<input className={inp + ' mt-1'} value={u} onChange={(e) => setU(e.target.value)} autoComplete="username" /></label>
+        <label className="mt-4 block text-xs text-slate-400">Password
+          <span className="relative mt-1 block"><input className={inp + ' pr-10'} type={show ? 'text' : 'password'} value={p} onChange={(e) => setP(e.target.value)} autoComplete="current-password" />
+            <button type="button" onClick={() => setShow(!show)} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400" aria-label="Show password">{show ? <EyeOff size={16} /> : <Eye size={16} />}</button></span>
+        </label>
+        {err && <p className="mt-4 text-sm text-red-300">{err}</p>}
+        <button disabled={busy || !u || !p} className="btn-primary mt-6 w-full disabled:opacity-50">{busy && <Loader2 size={16} className="animate-spin" />} Log in</button>
+        <a href="/" className="mt-4 block text-center text-xs text-slate-500 hover:text-white">← Back to website</a>
+      </form>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------- Registrations */
+const STATUSES = ['Submitted', 'Shortlisted', 'Waitlisted', 'Not shortlisted'];
+const tone: Record<string, string> = { Shortlisted: 'text-brand-lime', Waitlisted: 'text-amber-300', 'Not shortlisted': 'text-slate-400', Submitted: 'text-brand-cyan' };
+
+function Registrations({ call, cfg, saveSettings }: { call: Call; cfg: Cfg; saveSettings: (s: Record<string, unknown>) => Promise<void> }) {
+  const [rows, setRows] = useState<Row[]>([]); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');
+  const [q, setQ] = useState(''); const [f, setF] = useState('All');
+  const [edits, setEdits] = useState<Record<string, { status?: string; paid?: boolean }>>({});
+  const load = useCallback(async () => { setBusy(true); const r = await call<{ rows: Row[] }>({ action: 'listRegs' }); if (r) setRows(r.rows); setEdits({}); setBusy(false); }, [call]);
+  useEffect(() => { load(); }, [load]);
+  const val = (r: Row, k: 'status' | 'paid') => (edits[r['Team ID']]?.[k] ?? (k === 'status' ? r['Status'] : r['Fee paid'] === true)) as never;
+  const list = rows.filter((r) => (f === 'All' || val(r, 'status') === f) && (!q || JSON.stringify(r).toLowerCase().includes(q.toLowerCase())));
+  const count = (s: string) => rows.filter((r) => val(r, 'status') === s).length;
+  const published = !!cfg.settings?.resultsPublished;
+
+  const save = async () => {
+    setBusy(true);
+    const r = await call({ action: 'setStatus', updates: Object.entries(edits).map(([teamId, e]) => ({ teamId, ...e })) });
+    setMsg(r ? 'Saved.' : ''); await load();
+  };
+  const notify = async (status: string) => {
+    if (!confirm(`Send the result email to every "${status}" team that has not been emailed yet?`)) return;
+    setBusy(true); const r = await call<{ sent: number; skipped: number; failed: number; quotaLeft: number }>({ action: 'notify', status });
+    if (r) setMsg(`Emails sent: ${r.sent}. Already emailed: ${r.skipped}. Not sent: ${r.failed}. Daily email quota left: ${r.quotaLeft}.`);
+    await load();
+  };
+  const csv = () => {
+    if (!rows.length) return;
+    const keys = Object.keys(rows[0]).filter((k) => k !== '_row');
+    const text = [keys, ...rows.map((r) => keys.map((k) => r[k]))].map((l) => l.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv' })), download: 'sankalp-registrations.csv' }); a.click();
+  };
+
+  return (
+    <div>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        {[['All', rows.length], ...STATUSES.map((s) => [s, count(s)])].map(([s, n]) => (
+          <button key={s} onClick={() => setF(String(s))} className={`rounded-2xl border p-4 text-left ${f === s ? 'border-brand-cyan bg-brand-cyan/10' : 'border-white/10 bg-white/[0.03]'}`}>
+            <p className="font-display text-2xl font-bold">{n}</p><p className={`text-xs ${tone[String(s)] ?? 'text-slate-300'}`}>{s === 'All' ? 'Total teams' : s}</p>
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-5 flex flex-wrap items-center gap-2">
+        <input className={inp + ' max-w-xs'} placeholder="Search team, name, roll, phone…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <button onClick={load} className="btn-ghost !py-2"><RefreshCw size={14} className={busy ? 'animate-spin' : ''} /> Refresh</button>
+        <button onClick={save} disabled={!Object.keys(edits).length || busy} className="btn-primary !py-2 disabled:opacity-40"><Save size={14} /> Save {Object.keys(edits).length || ''} change(s)</button>
+        <button onClick={csv} className="btn-ghost !py-2"><Download size={14} /> Export CSV</button>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.03] p-3 text-sm">
+        <span className="mr-2">Results on website: <b className={published ? 'text-brand-lime' : 'text-amber-300'}>{published ? 'PUBLISHED' : 'hidden'}</b></span>
+        <button onClick={() => saveSettings({ ...cfg.settings, resultsPublished: !published })} className="btn-ghost !px-3 !py-1.5 text-xs">{published ? 'Hide results' : 'Publish results'}</button>
+        <span className="mx-2 hidden h-5 w-px bg-white/15 sm:block" />
+        {['Shortlisted', 'Waitlisted', 'Not shortlisted'].map((s) => <button key={s} onClick={() => notify(s)} className="btn-ghost !px-3 !py-1.5 text-xs"><Mail size={12} /> Email {s.toLowerCase()}</button>)}
+      </div>
+      {msg && <p className="mt-3 text-sm text-brand-cyan">{msg}</p>}
+
+      <div className="mt-4 overflow-x-auto rounded-2xl border border-white/10">
+        <table className="w-full min-w-[980px] text-left text-sm">
+          <thead className="bg-white/5 text-xs uppercase tracking-wider text-slate-400">
+            <tr>{['Team ID', 'Team', 'Leader', 'Contact', 'Problem', 'Size', 'PPT', 'Status', 'Paid', 'Emailed'].map((h) => <th key={h} className="px-3 py-3">{h}</th>)}</tr>
+          </thead>
+          <tbody className="divide-y divide-white/5">
+            {list.map((r) => (
+              <tr key={r['Team ID']} className={edits[r['Team ID']] ? 'bg-brand-cyan/[0.06]' : ''}>
+                <td className="px-3 py-2 font-mono text-xs">{r['Team ID']}</td>
+                <td className="px-3 py-2 font-semibold">{r['Team name']}</td>
+                <td className="px-3 py-2">{r['Leader name']}<div className="text-xs text-slate-400">{r['Leader roll no']} · {r['Leader branch']} · {r['Leader batch']}</div></td>
+                <td className="px-3 py-2 text-xs">{String(r['Leader phone'])}<div className="text-slate-400">{r['Leader email']}</div></td>
+                <td className="px-3 py-2 font-mono text-xs">{r['Problem ID']}</td>
+                <td className="px-3 py-2">{r['Team size']}</td>
+                <td className="px-3 py-2"><a href={String(r['PPT link'])} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-brand-cyan hover:underline">Open <ExternalLink size={12} /></a></td>
+                <td className="px-3 py-2">
+                  <select value={val(r, 'status')} onChange={(e) => setEdits({ ...edits, [r['Team ID']]: { ...edits[r['Team ID']], status: e.target.value } })} className={`rounded-lg border border-white/15 bg-navy-900 px-2 py-1 text-xs ${tone[val(r, 'status')]}`}>
+                    {STATUSES.map((s) => <option key={s}>{s}</option>)}
+                  </select>
+                </td>
+                <td className="px-3 py-2"><input type="checkbox" className="h-4 w-4 accent-lime-400" checked={val(r, 'paid')} onChange={(e) => setEdits({ ...edits, [r['Team ID']]: { ...edits[r['Team ID']], paid: e.target.checked } })} /></td>
+                <td className="px-3 py-2 text-xs text-slate-400">{String(r['Emailed'] || '—')}</td>
+              </tr>
+            ))}
+            {!list.length && <tr><td colSpan={10} className="px-3 py-10 text-center text-slate-400">{busy ? 'Loading…' : 'No registrations yet.'}</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-3 text-xs text-slate-500">Full member details are in the Google Sheet. Steps on 18 Dec: set statuses → Save → set WhatsApp links in Settings → Publish results → Email shortlisted / waitlisted.</p>
+    </div>
+  );
+}
+
+/* --------------------------------------------------------------- Settings */
+type FieldDef = { k: string; l: string; type: 'datetime' | 'number' | 'text' | 'url' | 'bool' | 'image'; hint?: string };
+const GROUPS: { title: string; fields: FieldDef[] }[] = [
+  { title: 'Dates and times (IST)', fields: [
+    { k: 'registrationOpens', l: 'Registration opens', type: 'datetime' }, { k: 'registrationCloses', l: 'Registration closes', type: 'datetime' },
+    { k: 'resultsPublishAt', l: 'Shortlist shown from', type: 'datetime' }, { k: 'dayRevealAt', l: 'Event-day problems revealed at', type: 'datetime' },
+    { k: 'start', l: 'Hackathon starts (hour 0)', type: 'datetime' }, { k: 'end', l: 'Code freeze (hour 24)', type: 'datetime' },
+  ] },
+  { title: 'Registration and results', fields: [
+    { k: 'registrationPaused', l: 'Pause registration form', type: 'bool' }, { k: 'resultsPublished', l: 'Results published on website', type: 'bool' },
+    { k: 'whatsappShortlisted', l: 'WhatsApp group link — shortlisted (private)', type: 'url', hint: 'Shown only to shortlisted teams (status check + email).' },
+    { k: 'whatsappWaitlisted', l: 'WhatsApp group link — waitlisted (private)', type: 'url' },
+    { k: 'paymentLink', l: 'Fee payment link (private)', type: 'url' },
+  ] },
+  { title: 'Prize and fee', fields: [
+    { k: 'prizePool', l: 'Prize pool (₹)', type: 'number' }, { k: 'feePerParticipant', l: 'Fee per participant (₹)', type: 'number' }, { k: 'prizeNote', l: 'Prize note', type: 'text' },
+  ] },
+  { title: 'Logos', fields: [{ k: 'logo', l: 'Main logo (hero, footer)', type: 'image' }, { k: 'logoSmall', l: 'Small logo (navbar)', type: 'image' }] },
+  { title: 'Links and contact', fields: [
+    { k: 'email', l: 'Contact email', type: 'text' }, { k: 'instagram', l: 'Instagram URL', type: 'url' }, { k: 'pptTemplate', l: 'PPT template link', type: 'url' },
+    { k: 'consentLetter', l: 'Consent letter link', type: 'url' }, { k: 'rulebook', l: 'Rulebook PDF link', type: 'url' },
+  ] },
+];
+
+function SettingsTab({ cfg, saveSettings, call }: { cfg: Cfg; saveSettings: (s: Record<string, unknown>) => Promise<void>; call: Call }) {
+  const [s, setS] = useState<Record<string, unknown>>({ ...DEFAULTS.settings, ...cfg.settings });
+  const [busy, setBusy] = useState(''); const [msg, setMsg] = useState('');
+  const set = (k: string, v: unknown) => setS((x) => ({ ...x, [k]: v }));
+  const upload = async (k: string, f?: File) => {
+    if (!f) return; setBusy(k);
+    const r = await call<{ url: string }>({ action: 'uploadImage', name: f.name, type: f.type, data: await fileToBase64(f) });
+    if (r) set(k, r.url); setBusy('');
+  };
+  return (
+    <div className="space-y-6">
+      {GROUPS.map((g) => (
+        <div key={g.title} className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+          <p className="font-display text-lg font-semibold">{g.title}</p>
+          <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+            {g.fields.map((fd) => (
+              <label key={fd.k} className="block text-xs text-slate-400">{fd.l}
+                {fd.type === 'datetime' && <input type="datetime-local" className={inp + ' mt-1'} value={isoToLocal(String(s[fd.k] ?? ''))} onChange={(e) => set(fd.k, localToIso(e.target.value))} />}
+                {fd.type === 'number' && <input type="number" className={inp + ' mt-1'} value={String(s[fd.k] ?? '')} onChange={(e) => set(fd.k, Number(e.target.value))} />}
+                {(fd.type === 'text' || fd.type === 'url') && <input className={inp + ' mt-1'} value={String(s[fd.k] ?? '')} onChange={(e) => set(fd.k, e.target.value)} placeholder={fd.type === 'url' ? 'https://…' : ''} />}
+                {fd.type === 'bool' && <span className="mt-2 flex items-center gap-2 text-sm text-white"><input type="checkbox" className="h-5 w-5 accent-cyan-400" checked={!!s[fd.k]} onChange={(e) => set(fd.k, e.target.checked)} />{s[fd.k] ? 'Yes' : 'No'}</span>}
+                {fd.type === 'image' && (
+                  <span className="mt-1 flex items-center gap-3">
+                    <span className="grid h-16 w-24 place-items-center rounded-lg bg-white p-1"><img src={String(s[fd.k] ?? '')} alt="" className="max-h-full max-w-full" /></span>
+                    <span className="btn-ghost relative !px-3 !py-2 text-xs">{busy === fd.k ? <Loader2 size={14} className="animate-spin" /> : <ImageIcon size={14} />} Upload new
+                      <input type="file" accept="image/*" className="absolute inset-0 cursor-pointer opacity-0" onChange={(e) => upload(fd.k, e.target.files?.[0])} /></span>
+                  </span>
+                )}
+                {fd.hint && <span className="mt-1 block text-[11px] text-slate-500">{fd.hint}</span>}
+              </label>
+            ))}
+          </div>
+        </div>
+      ))}
+      <div className="sticky bottom-4 flex items-center gap-3">
+        <button onClick={async () => { setBusy('save'); await saveSettings(s); setBusy(''); setMsg('Saved. The website shows the change on the next page load.'); }} className="btn-primary">{busy === 'save' ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />} Save settings</button>
+        {msg && <span className="text-sm text-brand-lime">{msg}</span>}
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- Updates */
+type Upd = { date: string; title: string; text?: string; link?: { label: string; href: string }; important?: boolean };
+function UpdatesTab({ cfg, saveKey }: { cfg: Cfg; saveKey: SaveKey }) {
+  const [list, setList] = useState<Upd[]>((cfg.updates as Upd[]) ?? DEFAULTS.updates);
+  const [msg, setMsg] = useState('');
+  const set = (i: number, patch: Partial<Upd>) => setList((l) => l.map((u, j) => (j === i ? { ...u, ...patch } : u)));
+  return (
+    <div className="space-y-3">
+      <button onClick={() => setList([{ date: new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 16) + ':00+05:30', title: '' }, ...list])} className="btn-ghost !py-2"><Plus size={14} /> New announcement</button>
+      {list.map((u, i) => (
+        <div key={i} className="grid grid-cols-1 gap-2 rounded-2xl border border-white/10 bg-white/[0.03] p-4 md:grid-cols-[200px_1fr_auto]">
+          <input type="datetime-local" className={inp} value={isoToLocal(u.date)} onChange={(e) => set(i, { date: localToIso(e.target.value) })} />
+          <div className="space-y-2">
+            <input className={inp + ' font-semibold'} placeholder="Title" value={u.title} onChange={(e) => set(i, { title: e.target.value })} />
+            <input className={inp} placeholder="Details (optional)" value={u.text ?? ''} onChange={(e) => set(i, { text: e.target.value })} />
+            <div className="grid grid-cols-2 gap-2">
+              <input className={inp} placeholder="Button text (optional)" value={u.link?.label ?? ''} onChange={(e) => set(i, { link: { label: e.target.value, href: u.link?.href ?? '' } })} />
+              <input className={inp} placeholder="Button link, e.g. #results" value={u.link?.href ?? ''} onChange={(e) => set(i, { link: { label: u.link?.label ?? '', href: e.target.value } })} />
+            </div>
+          </div>
+          <div className="flex items-start gap-3 md:flex-col">
+            <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={!!u.important} onChange={(e) => set(i, { important: e.target.checked })} /> Important</label>
+            <button onClick={() => setList(list.filter((_, j) => j !== i))} className="text-slate-400 hover:text-red-300" aria-label="Delete"><Trash2 size={16} /></button>
+          </div>
+        </div>
+      ))}
+      <div className="sticky bottom-4 flex items-center gap-3">
+        <button onClick={async () => { const clean = list.filter((u) => u.title.trim()).map((u) => ({ ...u, link: u.link?.href ? u.link : undefined })).sort((a, b) => Date.parse(b.date) - Date.parse(a.date)); if (await saveKey('updates', clean)) setMsg('Saved.'); }} className="btn-primary"><Save size={16} /> Save announcements</button>
+        {msg && <span className="text-sm text-brand-lime">{msg}</span>}
+      </div>
+      <p className="text-xs text-slate-500">Each announcement appears on the website at its date and time. The newest one also shows at the top of the home page.</p>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- Content */
+const DEF = DEFAULTS as Record<string, unknown>;
+const CONTENT: { k: string; l: string; hint: string }[] = [
+  { k: 'problems', l: 'Screening problem statements', hint: 'Round 1 list. Keep the same number per track (2 each).' },
+  { k: 'dayProblems', l: 'Event-day problem statements', hint: 'Kept secret by the server until the reveal time. Same fields as screening problems, e.g. id "D-CSE-01".' },
+  { k: 'keyDates', l: 'Key dates timeline', hint: 'title, start, end, detail, highlight' },
+  { k: 'schedule', l: 'Event-day schedule', hint: 'Day 1 / Day 2 slots: time, start, end, title, type' },
+  { k: 'team', l: 'Organising team', hint: 'Groups with members: name, role, dept, photo, linkedin, website' },
+  { k: 'judges', l: 'Judges and mentors', hint: 'name, role, dept, photo, linkedin' },
+  { k: 'gallery', l: 'Gallery photos', hint: 'src, caption, category (Winners | Teams at work | Organisers | Moments)' },
+  { k: 'faq', l: 'FAQ', hint: 'q, a, tag' },
+  { k: 'winners', l: 'Final winners', hint: 'place, team, leader, prize' },
+];
+function ContentTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Call }) {
+  const [k, setK] = useState(CONTENT[0].k);
+  const initial = useMemo(() => JSON.stringify(cfg[k] ?? DEF[k], null, 2), [cfg, k]);
+  const [text, setText] = useState(initial); const [err, setErr] = useState(''); const [msg, setMsg] = useState(''); const [img, setImg] = useState('');
+  useEffect(() => { setText(initial); setErr(''); setMsg(''); }, [initial]);
+  const meta = CONTENT.find((c) => c.k === k)!;
+  const save = async () => {
+    try { const v = JSON.parse(text); if (!Array.isArray(v)) throw new Error('Must be a list [ … ]'); setErr(''); if (await saveKey(k, v)) setMsg('Saved.'); }
+    catch (e) { setErr('Not valid: ' + (e instanceof Error ? e.message : '')); }
+  };
+  const upload = async (f?: File) => { if (!f) return; setImg('…'); const r = await call<{ url: string }>({ action: 'uploadImage', name: f.name, type: f.type, data: await fileToBase64(f) }); setImg(r ? r.url : ''); };
+  return (
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[240px_1fr]">
+      <div className="flex gap-2 overflow-x-auto lg:flex-col">
+        {CONTENT.map((c) => <button key={c.k} onClick={() => setK(c.k)} className={`shrink-0 rounded-xl px-4 py-2.5 text-left text-sm ${k === c.k ? 'bg-white text-ink' : 'border border-white/10 text-slate-300 hover:text-white'}`}>{c.l}</button>)}
+      </div>
+      <div>
+        <p className="text-sm text-slate-400">{meta.hint}</p>
+        <textarea spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} className="mt-3 h-[60vh] w-full rounded-2xl border border-white/15 bg-black/40 p-4 font-mono text-xs leading-relaxed text-slate-100 focus:border-brand-cyan/60 focus:outline-none" />
+        {err && <p className="mt-2 text-sm text-red-300">{err}</p>}
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button onClick={save} className="btn-primary !py-2"><Save size={14} /> Save</button>
+          <button onClick={() => setText(JSON.stringify(DEF[k], null, 2))} className="btn-ghost !py-2">Load website default</button>
+          <span className="btn-ghost relative !py-2"><ImageIcon size={14} /> Upload photo → get link<input type="file" accept="image/*" className="absolute inset-0 cursor-pointer opacity-0" onChange={(e) => upload(e.target.files?.[0])} /></span>
+          {msg && <span className="text-sm text-brand-lime">{msg}</span>}
+        </div>
+        {img && <p className="mt-2 break-all rounded-lg bg-white/5 p-2 font-mono text-xs">Photo link: {img} <button onClick={() => navigator.clipboard?.writeText(img)} className="ml-2 text-brand-cyan">copy</button></p>}
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------- Shell */
+type Call = <T = Record<string, unknown>>(body: Record<string, unknown>) => Promise<(T & { ok: boolean }) | null>;
+type SaveKey = (key: string, value: unknown) => Promise<boolean>;
+const TABS = [
+  { id: 'regs', l: 'Registrations', i: Users }, { id: 'settings', l: 'Settings', i: Settings },
+  { id: 'updates', l: 'Announcements', i: Megaphone }, { id: 'content', l: 'Content', i: FileJson },
+] as const;
+
+export default function Admin() {
+  const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN) ?? '');
+  const [tab, setTab] = useState<(typeof TABS)[number]['id']>('regs');
+  const [cfg, setCfg] = useState<Cfg | null>(null);
+  const [err, setErr] = useState('');
+  const logout = () => { sessionStorage.removeItem(TOKEN); setToken(''); setCfg(null); };
+
+  const call: Call = useCallback(async (body) => {
+    try {
+      const r = await api({ ...body, token });
+      if (!r.ok) { setErr(r.error ?? 'Error'); if (/log in/i.test(r.error ?? '')) logout(); return null; }
+      setErr(''); return r as never;
+    } catch { setErr('Network error. Check your internet.'); return null; }
+  }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { if (token) call<{ config: Cfg }>({ action: 'getConfig' }).then((r) => r && setCfg(r.config)); }, [token, call]);
+  const saveKey: SaveKey = async (key, value) => { const r = await call({ action: 'saveConfig', key, value }); if (r) setCfg((c) => ({ ...c, [key]: value })); return !!r; };
+  const saveSettings = async (s: Record<string, unknown>) => { await saveKey('settings', s); };
+
+  useEffect(() => { document.title = 'Admin · SANKALP 2.0'; }, []);
+  if (!token) return <Login onIn={setToken} />;
+
+  return (
+    <div className="min-h-screen bg-ink">
+      <header className="sticky top-0 z-40 border-b border-white/10 bg-ink/90 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3">
+          <span className="rounded-lg bg-white px-1.5 py-1"><img src={EVENT.logoSmall} alt="" className="h-8 w-auto" /></span>
+          <p className="font-display font-semibold">Admin</p>
+          <nav className="ml-2 flex flex-1 gap-1 overflow-x-auto">
+            {TABS.map((t) => <button key={t.id} onClick={() => setTab(t.id)} className={`flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-sm ${tab === t.id ? 'bg-white text-ink' : 'text-slate-300 hover:text-white'}`}><t.i size={14} />{t.l}</button>)}
+          </nav>
+          <a href="/" target="_blank" className="hidden text-xs text-slate-400 hover:text-white sm:block">View site ↗</a>
+          <button onClick={logout} className="grid h-9 w-9 place-items-center rounded-full border border-white/15" aria-label="Log out"><LogOut size={16} /></button>
+        </div>
+      </header>
+      <main className="mx-auto max-w-7xl px-4 py-6">
+        {err && <p className="mb-4 rounded-xl border border-red-400/30 bg-red-400/10 px-4 py-3 text-sm text-red-200">{err}</p>}
+        {!cfg ? <p className="flex items-center gap-2 text-slate-400"><Loader2 className="animate-spin" size={16} /> Loading…</p> : (
+          <>
+            {tab === 'regs' && <Registrations call={call} cfg={cfg} saveSettings={saveSettings} />}
+            {tab === 'settings' && <SettingsTab cfg={cfg} saveSettings={saveSettings} call={call} />}
+            {tab === 'updates' && <UpdatesTab cfg={cfg} saveKey={saveKey} />}
+            {tab === 'content' && <ContentTab cfg={cfg} saveKey={saveKey} call={call} />}
+          </>
+        )}
+        <p className="mt-10 flex items-center gap-2 text-xs text-slate-500"><CheckCircle2 size={12} /> Changes are saved to your Google Sheet (Config tab) and appear on the website on the next page load.</p>
+      </main>
+    </div>
+  );
+}
