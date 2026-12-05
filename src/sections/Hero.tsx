@@ -1,11 +1,12 @@
 import { AnimatePresence, motion, useScroll, useTransform } from 'framer-motion';
-import { CalendarPlus, ChevronDown, Clock, MapPin, Users } from 'lucide-react';
+import { ArrowRight, CalendarPlus, ChevronDown, Clock, MapPin, Megaphone, Users } from 'lucide-react';
 import { useRef } from 'react';
 import { EVENT, LINKS } from '../config/event';
 import { NetworkCanvas } from '../components/NetworkCanvas';
 import { RegisterButton } from '../components/RegisterButton';
+import { UPDATES } from '../data/updates';
 import { phaseOf } from '../lib/phase';
-import { icsFor, inr, splitDuration } from '../lib/time';
+import { icsFor, inr, splitDuration, t } from '../lib/time';
 
 const WORD = 'SANKALP';
 
@@ -21,6 +22,17 @@ function downloadIcs() {
   const a = Object.assign(document.createElement('a'), { href: url, download: 'sankalp-2-0.ics' });
   a.click();
   URL.revokeObjectURL(url);
+}
+
+function BadgeLogo({ size }: { size: string }) {
+  return (
+    <div className="relative animate-float">
+      <div className="absolute -inset-3 rounded-full bg-brand-cyan/30 blur-2xl" />
+      <div className={`relative rounded-full bg-white p-1.5 shadow-2xl shadow-brand-blue/40 ${size}`}>
+        <img src="/logos/sankalp-logo.webp" alt="SANKALP 2.0 Hackathon 2027 — MVGR College of Engineering" className="h-full w-full rounded-full object-contain" width={480} height={480} />
+      </div>
+    </div>
+  );
 }
 
 function Digit({ value, label }: { value: number; label: string }) {
@@ -46,7 +58,8 @@ export function Hero({ now }: { now: number }) {
   const fade = useTransform(scrollYProgress, [0, 0.8], [1, 0]);
   const p = phaseOf(now);
   const d = p.target ? splitDuration(p.target - now) : null;
-  const live = p.phase === 'live';
+  const live = p.tone === 'live';
+  const latest = UPDATES.find((u) => t(u.date) <= now);
 
   return (
     <section id="top" ref={ref} className="relative flex min-h-[100svh] items-center overflow-hidden pb-20 pt-28">
@@ -57,8 +70,11 @@ export function Hero({ now }: { now: number }) {
       <div className="glow-orb -right-40 bottom-0 h-[26rem] w-[26rem] bg-brand-cyan/70" />
 
       <motion.div style={{ y, opacity: fade }} className="container-x relative z-10">
-        <div className="grid items-center gap-12 lg:grid-cols-[1.25fr_1fr]">
+        <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-[1.25fr_1fr]">
           <div>
+            <motion.div initial={{ opacity: 0, scale: 0.7 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.7 }} className="mb-6 lg:hidden">
+              <BadgeLogo size="h-32 w-32" />
+            </motion.div>
             <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }} className="flex flex-wrap items-center gap-3">
               <span className="chip">
                 <span className="relative flex h-2 w-2">
@@ -69,9 +85,17 @@ export function Hero({ now }: { now: number }) {
               </span>
               <span className="chip">
                 {EVENT.partner.label}
-                <img src={EVENT.partner.logo} alt="HackerRank" className="h-4 w-auto" />
+                <img src={EVENT.partner.logo} alt="HackerRank" className="h-3.5 w-auto" />
               </span>
             </motion.div>
+            {latest && (
+              <motion.a href={latest.link?.href ?? '#results'} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.4 }}
+                className="group mt-3 inline-flex max-w-full items-center gap-2 rounded-full border border-brand-cyan/30 bg-brand-cyan/[0.08] py-1.5 pl-3 pr-4 text-xs text-slate-200 transition hover:border-brand-cyan/60">
+                <Megaphone size={14} className="shrink-0 text-brand-cyan" />
+                <span className="truncate">{latest.title}</span>
+                <ArrowRight size={14} className="shrink-0 transition group-hover:translate-x-0.5" />
+              </motion.a>
+            )}
 
             <h1 className="mt-7 font-display font-bold leading-[0.9] tracking-tight">
               <span className="sr-only">SANKALP 2.0</span>
@@ -106,8 +130,10 @@ export function Hero({ now }: { now: number }) {
           </div>
 
           <motion.div initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.6, duration: 0.8 }} className="relative">
+            <div className="relative z-10 mx-auto -mb-16 hidden w-max lg:block"><BadgeLogo size="h-44 w-44" /></div>
+            <div className="relative">
             <div className="absolute -inset-px rounded-[2rem] bg-gradient-to-br from-brand-cyan/50 via-transparent to-brand-blue/50" />
-            <div className="relative rounded-[2rem] border border-white/10 bg-navy-900/80 p-6 backdrop-blur-xl sm:p-8">
+            <div className="relative rounded-[2rem] border border-white/10 bg-navy-900/80 p-6 backdrop-blur-xl sm:p-8 lg:pt-20">
               <div className="flex items-center justify-between">
                 <p className="font-mono text-xs uppercase tracking-[0.2em] text-slate-400">{p.targetLabel}</p>
                 <span className="font-mono text-xs text-slate-500">IST</span>
@@ -127,7 +153,11 @@ export function Hero({ now }: { now: number }) {
                 <div className="p-3"><p className="font-display text-xl font-bold">Free</p><p className="text-[11px] text-slate-400">Round 1 entry</p></div>
                 <div className="p-3"><p className="font-display text-xl font-bold">24 h</p><p className="text-[11px] text-slate-400">Non-stop</p></div>
               </div>
-              <p className="mt-4 text-center text-xs text-slate-400">Registration closes <span className="font-semibold text-white">Mon, 14 Dec 2026 · 11:59 PM</span></p>
+              <div className="mt-5">
+                <div className="h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-gradient-to-r from-brand-cyan to-brand-lime transition-all duration-1000" style={{ width: `${p.progress * 100}%` }} /></div>
+                <p className="mt-2 text-center text-xs text-slate-400">Now: <span className="font-semibold text-white">{p.label}</span></p>
+              </div>
+            </div>
             </div>
           </motion.div>
         </div>

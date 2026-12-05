@@ -18,7 +18,7 @@ export function Faq() {
   return (
     <section id="faq" className="section">
       <div className="container-x max-w-4xl">
-        <SectionHead center eyebrow="10 · FAQ" title={<>Questions? <span className="text-gradient">Answered.</span></>} />
+        <SectionHead center eyebrow="12 · FAQ" title={<>Questions? <span className="text-gradient">Answered.</span></>} />
 
         <Reveal className="mt-10">
           <label className="relative block">

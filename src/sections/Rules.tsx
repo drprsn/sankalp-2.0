@@ -12,7 +12,7 @@ export function Rules() {
   return (
     <section id="rules" className="section bg-gradient-to-b from-transparent via-navy-900/50 to-transparent">
       <div className="container-x">
-        <SectionHead eyebrow="06 · Rules" title={<>Play fair. <span className="text-gradient">Build bold.</span></>} lead="Read these before you register. Breaking them can lead to disqualification." />
+        <SectionHead eyebrow="08 · Rules" title={<>Play fair. <span className="text-gradient">Build bold.</span></>} lead="Read these before you register. Breaking them can lead to disqualification." />
 
         <div className="mt-14 grid gap-4 lg:grid-cols-2">
           {RULE_GROUPS.map((g, i) => {
@@ -49,7 +49,7 @@ export function Facilities() {
   return (
     <section id="facilities" className="section">
       <div className="container-x">
-        <SectionHead eyebrow="07 · On campus" title={<>We’ve got you <span className="text-gradient">covered</span></>} lead="Everything you need to stay focused for 24 hours." />
+        <SectionHead eyebrow="08 · On campus" title={<>We’ve got you <span className="text-gradient">covered</span></>} lead="Everything you need to stay focused for 24 hours." />
         <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {FACILITIES.map((f, i) => {
             const Icon = ICONS[f.icon as IconKey] ?? Sparkles;

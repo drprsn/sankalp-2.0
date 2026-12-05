@@ -229,6 +229,8 @@ export const FAQ: { q: string; a: string; tag: string }[] = [
   { tag: 'Registration', q: 'Can one student be in more than one team?', a: 'No. Each participant can be in only one team.' },
   { tag: 'Registration', q: 'Can we change team members after registering?', a: 'No. Team details are locked once the registration is submitted.' },
   { tag: 'Round 1', q: 'Does Round 1 need a working project?', a: 'No. You can present a past project or a proposed idea in a 6–7 slide PPT.' },
+  { tag: 'Round 1', q: 'Can a CSE team pick a Civil or Mechanical problem statement?', a: 'Yes. Any team from any department can choose any problem statement. Department tags only show which backgrounds may help.' },
+  { tag: 'Round 1', q: 'Where can I see if my team is shortlisted?', a: 'In the Results section of this website from 18 December (team name and team leader), and by official email.' },
   { tag: 'Round 1', q: 'Who evaluates the PPTs?', a: 'Industry experts screen the presentations from 15 to 17 December 2026.' },
   { tag: 'Round 1', q: 'When are results announced?', a: 'Shortlisted teams are announced on 18 December 2026 by official email.' },
   { tag: 'Payment', q: 'How do we pay?', a: 'The team leader pays one combined amount (₹600 × members) through the official payment link between 18 and 23 December.' },
@@ -246,11 +248,13 @@ export const FAQ: { q: string; a: string; tag: string }[] = [
 
 export const NAV = [
   { label: 'About', href: '#about' },
-  { label: 'Timeline', href: '#timeline' },
-  { label: 'Rounds', href: '#rounds' },
+  { label: 'Dates', href: '#timeline' },
+  { label: 'Problems', href: '#problems' },
+  { label: 'Results', href: '#results' },
   { label: 'Schedule', href: '#schedule' },
   { label: 'Prizes', href: '#prizes' },
   { label: 'Rules', href: '#rules' },
+  { label: 'Gallery', href: '#gallery' },
   { label: 'Team', href: '#team' },
   { label: 'FAQ', href: '#faq' },
 ];

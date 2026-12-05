@@ -1,12 +1,16 @@
 /**
  * ============================================================
  *  ORGANISING TEAM
- *  1. Put each photo in /public/team/ (square JPG/PNG/WebP, ~600×600).
- *  2. Set `photo: '/team/<file-name>'` below.
- *  3. If a photo is missing, the card shows the person's initials.
- *  4. An empty group is hidden automatically.
- *  Faculty below are carried over from SANKALP 2025 — confirm or edit
- *  them for 2.0. Do NOT add student phone numbers or personal emails.
+ *
+ *  photo:    a file in /public/team/ (e.g. '/team/ravi.jpg')  ← best
+ *            OR a full image URL (e.g. from the college website).
+ *            Do not use LinkedIn image URLs — they expire.
+ *  linkedin: LinkedIn profile URL (shows a LinkedIn button)
+ *  website:  personal / official profile page (shows a globe button)
+ *
+ *  If a photo is missing or fails to load, initials are shown.
+ *  A group with no members shows "Team being finalised".
+ *  Do NOT add student phone numbers or personal emails.
  * ============================================================
  */
 
@@ -16,42 +20,63 @@ export type Member = {
   dept?: string;
   photo?: string;
   linkedin?: string;
+  website?: string;
 };
 
-export type TeamGroup = { id: string; title: string; subtitle?: string; members: Member[] };
+export type TeamGroup = { id: string; title: string; short: string; subtitle?: string; members: Member[] };
+
+const MVGR_LEADERSHIP = 'https://www.mvgrce.edu.in/about/leadership';
 
 export const TEAM: TeamGroup[] = [
   {
-    id: 'patrons',
-    title: 'Chief Patron & Patrons',
-    subtitle: 'With the support of the institution’s leadership',
+    id: 'leadership',
+    title: 'Chief Patrons & Patrons',
+    short: 'Leadership',
+    subtitle: 'Institution leadership and Heads of Departments',
     members: [
-      // { name: 'Full Name', role: 'Chief Patron · Director', dept: 'MVGR College of Engineering', photo: '/team/director.jpg' },
-      // { name: 'Full Name', role: 'Patron · Principal', dept: 'MVGR College of Engineering', photo: '/team/principal.jpg' },
+      { name: 'Sri. P. S. Sitharama Raju', role: 'Chief Patron · Director', dept: 'MVGR College of Engineering', photo: 'https://www.mvgrce.edu.in/images/2024/04/01/director-sir-cropped.jpeg', website: MVGR_LEADERSHIP },
+      { name: 'Prof. Y. M. C. Sekhar', role: 'Patron · Principal', dept: 'MVGR College of Engineering', photo: 'https://www.mvgrce.edu.in/images/2025/08/23/sekar-sir.jpeg', website: MVGR_LEADERSHIP },
+      { name: 'Prof. B. Aruna Kumari', role: 'Convenor · Professor & HOD', dept: 'Computer Science & Engineering', photo: '/team/arunamam.jpg', website: MVGR_LEADERSHIP },
+      { name: 'Dr. B. Anjana Devi', role: 'Co-Convenor · HOD', dept: 'Information Technology', photo: '/team/it_hod.jpg', website: MVGR_LEADERSHIP },
+      { name: 'Dr. V. Jyothi', role: 'Co-Convenor · HOD', dept: 'Data Engineering', photo: '/team/de_hod.jpg', website: MVGR_LEADERSHIP },
+      { name: 'Prof. D. Rama Devi', role: 'HOD', dept: 'Electronics & Communication Engineering', website: MVGR_LEADERSHIP },
+      { name: 'Prof. M. Venu Madhav', role: 'HOD', dept: 'Electrical & Electronics Engineering', website: MVGR_LEADERSHIP },
+      { name: 'Prof. K. Praveen', role: 'HOD', dept: 'Mechanical Engineering', website: MVGR_LEADERSHIP },
+      { name: 'Mr. Rajendra Prasad Singh', role: 'HOD', dept: 'Civil Engineering', website: MVGR_LEADERSHIP },
+      { name: 'Dr. D. Venkata Padma', role: 'HOD', dept: 'Chemical Engineering', website: MVGR_LEADERSHIP },
     ],
   },
   {
-    id: 'faculty',
+    id: 'faculty-organisers',
     title: 'Faculty Organisers',
-    subtitle: 'Convenor, Faculty Organiser and Faculty Coordinators',
+    short: 'Faculty Organisers',
+    subtitle: 'Plan and run SANKALP 2.0 end to end',
     members: [
-      { name: 'Dr. Aruna Srinivas', role: 'Convenor · Professor & HOD', dept: 'CSE', photo: '/team/arunamam.jpg' },
-      { name: 'Dr. Anjana Devi B.', role: 'Associate Professor & HOD', dept: 'IT', photo: '/team/it_hod.jpg' },
-      { name: 'Dr. V. Jyothi', role: 'Associate Professor & HOD', dept: 'Data Engineering', photo: '/team/de_hod.jpg' },
-      { name: 'Dr. P. Rama Santosh Naidu', role: 'Distinguished Assistant Professor', dept: 'CSE', photo: '/team/santoshsir_.jpg' },
+      { name: 'Dr. P. Rama Santosh Naidu', role: 'Faculty Organiser', dept: 'Distinguished Assistant Professor, CSE', photo: '/team/santoshsir_.jpg', website: 'https://drprsnaidu.in' },
+    ],
+  },
+  {
+    id: 'faculty-coordinators',
+    title: 'Faculty Coordinators',
+    short: 'Faculty Coordinators',
+    subtitle: 'Lead the nine function teams',
+    members: [
+      // { name: 'Full Name', role: 'Faculty Coordinator · Food & Hospitality', dept: 'CSE', photo: '/team/name.jpg', linkedin: 'https://www.linkedin.com/in/…' },
     ],
   },
   {
     id: 'student-organisers',
     title: 'Student Organisers',
+    short: 'Student Organisers',
     subtitle: 'IV year · each leads two function teams',
     members: [
-      // { name: 'Full Name', role: 'Student Organiser · F1 & F3', dept: 'CSE · IV', photo: '/team/name.jpg' },
+      // { name: 'Full Name', role: 'Student Organiser · F1 & F3', dept: 'CSE · IV', photo: '/team/name.jpg', linkedin: 'https://www.linkedin.com/in/…' },
     ],
   },
   {
     id: 'student-coordinators',
     title: 'Student Coordinators',
+    short: 'Student Coordinators',
     subtitle: 'III year · two per function team',
     members: [
       // { name: 'Full Name', role: 'F1 · Registration & Help Desk', dept: 'CSE · III', photo: '/team/name.jpg' },
@@ -59,9 +84,12 @@ export const TEAM: TeamGroup[] = [
   },
   {
     id: 'volunteers',
-    title: 'Volunteers',
-    subtitle: 'II year',
-    members: [],
+    title: 'Student Volunteers',
+    short: 'Volunteers',
+    subtitle: 'II year · the people you will meet at every desk',
+    members: [
+      // { name: 'Full Name', role: 'Volunteer · Help Desk', dept: 'CSE · II', photo: '/team/name.jpg' },
+    ],
   },
 ];
 

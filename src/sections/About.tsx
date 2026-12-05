@@ -32,7 +32,7 @@ export function About() {
       </div>
 
       <div className="section container-x">
-        <div className="grid gap-14 lg:grid-cols-[1.1fr_1fr]">
+        <div className="grid grid-cols-1 gap-14 lg:grid-cols-[1.1fr_1fr]">
           <SectionHead
             eyebrow="01 · About"
             title={<>Your idea. <span className="text-gradient">Your code.</span> 24 hours.</>}

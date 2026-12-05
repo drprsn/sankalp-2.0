@@ -4,6 +4,9 @@ import { useNow } from './hooks/useNow';
 import { About } from './sections/About';
 import { Checklist } from './sections/Checklist';
 import { Faq } from './sections/Faq';
+import { Gallery } from './sections/Gallery';
+import { Problems } from './sections/Problems';
+import { Results } from './sections/Results';
 import { Cta, Footer } from './sections/Footer';
 import { Hero } from './sections/Hero';
 import { Prizes } from './sections/Prizes';
@@ -23,11 +26,14 @@ export default function App() {
         <Hero now={now} />
         <About />
         <Timeline now={now} />
+        <Problems />
+        <Results now={now} />
         <Rounds />
         <Schedule now={now} />
         <Prizes />
         <Rules />
         <Facilities />
+        <Gallery />
         <Team />
         <Checklist />
         <Faq />

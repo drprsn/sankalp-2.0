@@ -15,7 +15,7 @@ export function Rounds() {
   return (
     <section id="rounds" className="section bg-gradient-to-b from-transparent via-navy-900/50 to-transparent">
       <div className="container-x">
-        <SectionHead center eyebrow="03 · How it works" title={<>Two rounds. <span className="text-gradient">Five steps.</span></>} lead="Round 1 is free and online. Round 2 is the 24-hour hackathon on campus." />
+        <SectionHead center eyebrow="05 · How it works" title={<>Two rounds. <span className="text-gradient">Five steps.</span></>} lead="Round 1 is free and online. Round 2 is the 24-hour hackathon on campus." />
 
         <div className="relative mt-16 grid gap-5 md:grid-cols-5">
           <div className="absolute left-0 right-0 top-[52px] hidden h-px bg-gradient-to-r from-transparent via-brand-cyan/40 to-transparent md:block" aria-hidden />

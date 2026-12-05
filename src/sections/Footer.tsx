@@ -52,8 +52,9 @@ export function Footer() {
     <footer className="relative border-t border-white/10 bg-navy-950 pt-16">
       <div className="container-x grid gap-12 pb-12 md:grid-cols-[1.4fr_1fr_1fr]">
         <div>
-          <div className="inline-flex rounded-2xl bg-white p-3 shadow-xl">
-            <img src="/logos/mvgr-logo.png" alt="MVGR College of Engineering (Autonomous)" className="h-20 w-auto sm:h-24" />
+          <div className="flex flex-wrap items-center gap-4">
+            <span className="rounded-full bg-white p-1.5 shadow-xl"><img src="/logos/sankalp-logo.webp" alt="SANKALP 2.0 logo" className="h-24 w-24 rounded-full sm:h-28 sm:w-28" /></span>
+            <span className="rounded-2xl bg-white p-3 shadow-xl"><img src="/logos/mvgr-logo.png" alt="MVGR College of Engineering (Autonomous)" className="h-20 w-auto sm:h-24" /></span>
           </div>
           <p className="mt-6 max-w-sm text-sm text-slate-400">SANKALP 2.0 is organised by the {EVENT.organiser}, {EVENT.institution}, {EVENT.city}.</p>
           <div className="mt-5 inline-flex items-center gap-3 rounded-xl border border-white/10 bg-white/5 px-4 py-2">

@@ -2,6 +2,7 @@ import { motion } from 'framer-motion';
 import { Award, Medal, Minus, Plus, Trophy } from 'lucide-react';
 import { useState } from 'react';
 import { CRITERIA, EVENT } from '../config/event';
+import { WINNERS } from '../data/results';
 import { CountUp, Reveal, SectionHead, TiltCard } from '../components/ui';
 import { inr } from '../lib/time';
 
@@ -70,7 +71,7 @@ export function Prizes() {
     <section id="prizes" className="section overflow-hidden">
       <div className="glow-orb left-1/2 top-20 h-96 w-96 -translate-x-1/2 bg-brand-blue/50" />
       <div className="container-x relative">
-        <SectionHead center eyebrow="05 · Prizes & fee" title={<>Win from a <span className="text-gradient">{inr(EVENT.prizePool)}*</span> pool</>} />
+        <SectionHead center eyebrow="07 · Prizes & fee" title={<>Win from a <span className="text-gradient">{inr(EVENT.prizePool)}*</span> pool</>} />
 
         <Reveal className="mx-auto mt-14 max-w-4xl">
           <TiltCard className="relative overflow-hidden rounded-[2rem] border border-brand-cyan/30 bg-gradient-to-br from-navy-700/60 via-navy-900 to-ink p-10 text-center sm:p-14">
@@ -87,7 +88,24 @@ export function Prizes() {
           </TiltCard>
         </Reveal>
 
-        <div className="mt-10 grid gap-6 lg:grid-cols-[1.3fr_1fr]">
+        {WINNERS.length > 0 && (
+          <Reveal className="mx-auto mt-10 max-w-4xl">
+            <p className="text-center font-mono text-xs uppercase tracking-[0.25em] text-amber-300">🏆 SANKALP 2.0 winners</p>
+            <div className="mt-5 grid gap-4 sm:grid-cols-3">
+              {WINNERS.map((w, i) => (
+                <div key={w.place} className={`card text-center ${i === 0 ? 'border-amber-300/50 bg-amber-300/[0.08] sm:-translate-y-3' : ''}`}>
+                  <p className="text-3xl">{['🥇', '🥈', '🥉'][i] ?? '🏅'}</p>
+                  <p className="mt-2 font-mono text-[11px] uppercase tracking-wider text-slate-400">{w.place}</p>
+                  <p className="mt-1 font-display text-xl font-bold">{w.team}</p>
+                  <p className="text-sm text-slate-300">Lead: {w.leader}</p>
+                  {w.prize && <p className="mt-2 font-semibold text-brand-cyan">{w.prize}</p>}
+                </div>
+              ))}
+            </div>
+          </Reveal>
+        )}
+
+        <div className="mt-10 grid grid-cols-1 gap-6 lg:grid-cols-[1.3fr_1fr]">
           <Criteria />
           <FeeCalc />
         </div>

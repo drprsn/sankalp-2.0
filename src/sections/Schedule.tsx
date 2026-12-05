@@ -23,7 +23,7 @@ export function Schedule({ now }: { now: number }) {
     <section id="schedule" className="section">
       <div className="container-x">
         <div className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
-          <SectionHead eyebrow="04 · Event schedule" title={<>24 hours, <span className="text-gradient">hour by hour</span></>} lead="Start and code-freeze times are fixed. Other timings are planned and may shift slightly on the day." />
+          <SectionHead eyebrow="06 · Event schedule" title={<>24 hours, <span className="text-gradient">hour by hour</span></>} lead="Start and code-freeze times are fixed. Other timings are planned and may shift slightly on the day." />
           <Reveal className="flex rounded-full border border-white/10 bg-white/5 p-1" >
             {SCHEDULE.map((d, i) => (
               <button key={d.day} onClick={() => setTab(i)} className={`relative rounded-full px-5 py-2.5 text-sm font-semibold transition ${tab === i ? 'text-ink' : 'text-slate-300 hover:text-white'}`}>

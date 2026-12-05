@@ -76,13 +76,25 @@ All event facts live in **two files**. You do not need to touch any other code.
 | Prize pool, fee | `EVENT.prizePool`, `EVENT.feePerParticipant` | |
 | Rules, facilities, FAQ | `RULE_GROUPS`, `FACILITIES`, `FAQ` | |
 
+### Other data files (in `src/data/`)
+
+| File | What it controls |
+|---|---|
+| `problems.ts` | Round 1 problem statements (ID, theme, departments, details). **The current list is a draft — review or replace it.** |
+| `results.ts` | Shortlisted teams, waitlisted teams (team name + leader), final winners. Lists appear from `RESULTS_PUBLISH_AT` (18 Dec, 10 AM). |
+| `updates.ts` | Announcements. Each appears automatically on its date; the newest also shows in the hero. |
+| `gallery.ts` | Slider photos. Put files in `public/gallery/` with the listed names. Until then a "Photo coming soon" slide shows. |
+
 ### `src/data/team.ts` — organising team with photos
 
 1. Copy photos into `public/team/` (see `public/team/README.md`).
 2. Add or edit entries, e.g.
    ```ts
-   { name: 'K. Example', role: 'Student Organiser · F1 & F3', dept: 'CSE · IV', photo: '/team/k-example.jpg' },
+   { name: 'K. Example', role: 'Student Organiser · F1 & F3', dept: 'CSE · IV', photo: '/team/k-example.jpg', linkedin: 'https://www.linkedin.com/in/k-example' },
    ```
+   Groups: Leadership (Director, Principal, HODs) · Faculty Organisers · Faculty Coordinators · Student Organisers · Student Coordinators · Student Volunteers.
+   `linkedin` adds a LinkedIn button, `website` a globe button; tapping the photo opens the profile.
+   Download the photo and keep it in `public/team/` — LinkedIn image links expire.
 3. A card with no photo (or a wrong file name) shows the person's initials — the site never breaks.
 4. Groups with no members are hidden automatically.
 

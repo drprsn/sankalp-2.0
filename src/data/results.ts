@@ -1,0 +1,26 @@
+/**
+ * ============================================================
+ *  ROUND 1 RESULTS, WAITLIST AND FINAL WINNERS
+ *  Lists stay hidden until RESULTS_PUBLISH_AT, and only show when filled.
+ *  Add only team name, team leader name, department and problem ID.
+ *  Do NOT add phone numbers, emails or roll numbers.
+ * ============================================================
+ */
+export type TeamRow = { team: string; leader: string; dept?: string; ps?: string; paid?: boolean };
+
+/** When the shortlist becomes visible on the site. */
+export const RESULTS_PUBLISH_AT = '2026-12-18T10:00:00+05:30';
+
+export const SHORTLISTED: TeamRow[] = [
+  // { team: 'Code Crusaders', leader: 'A. Student', dept: 'CSE', ps: 'SK-06' },
+];
+
+export const WAITLISTED: TeamRow[] = [
+  // { team: 'Byte Busters', leader: 'B. Student', dept: 'IT', ps: 'SK-02' },
+];
+
+/** Fill after the valedictory (9 Jan). */
+export const WINNERS: { place: string; team: string; leader: string; prize?: string }[] = [
+  // { place: 'Winner', team: 'Team name', leader: 'Leader name', prize: '₹15,000' },
+  // { place: 'First runner-up', team: '…', leader: '…', prize: '₹10,000' },
+];
