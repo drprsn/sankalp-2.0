@@ -1,0 +1,41 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { color-scheme: dark; }
+html { scroll-behavior: smooth; scroll-padding-top: 84px; }
+body { @apply bg-ink text-white font-sans antialiased; min-width: 320px; overflow-x: hidden; }
+::selection { background: #38E1FF; color: #050B1A; }
+:focus-visible { outline: 2px solid #38E1FF; outline-offset: 3px; border-radius: 6px; }
+
+@layer components {
+  .container-x { @apply mx-auto w-full max-w-7xl px-5 sm:px-8; }
+  .section { @apply relative py-24 sm:py-32; }
+  .eyebrow { @apply font-mono text-xs uppercase tracking-[0.25em] text-brand-cyan; }
+  .h2 { @apply font-display text-4xl font-bold leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl; }
+  .lead { @apply mt-5 max-w-2xl text-base leading-relaxed text-slate-300 sm:text-lg; }
+  .card { @apply relative rounded-3xl border border-white/10 bg-white/[0.04] p-6 backdrop-blur-sm transition duration-300; }
+  .card-hover { @apply hover:-translate-y-1 hover:border-brand-cyan/40 hover:bg-white/[0.07] hover:shadow-[0_20px_60px_-20px_rgba(56,225,255,0.35)]; }
+  .chip { @apply inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-medium text-slate-200; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold transition duration-300 will-change-transform; }
+  .btn-primary { @apply btn bg-gradient-to-r from-brand-cyan to-brand-blue text-ink shadow-[0_10px_40px_-10px_rgba(56,225,255,0.7)] hover:-translate-y-0.5 hover:shadow-[0_16px_50px_-10px_rgba(56,225,255,0.9)]; }
+  .btn-ghost { @apply btn border border-white/20 bg-white/5 text-white hover:border-white/40 hover:bg-white/10; }
+  .btn-disabled { @apply btn cursor-not-allowed border border-white/10 bg-white/5 text-slate-400; }
+  .text-gradient { @apply bg-gradient-to-r from-brand-cyan via-white to-brand-blue bg-clip-text text-transparent; background-size: 200% auto; }
+}
+
+.grid-bg {
+  background-image:
+    linear-gradient(rgba(255,255,255,0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.04) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse at center, black 30%, transparent 75%);
+}
+.glow-orb { position: absolute; border-radius: 9999px; filter: blur(90px); opacity: .45; pointer-events: none; }
+
+details > summary { list-style: none; }
+details > summary::-webkit-details-marker { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}

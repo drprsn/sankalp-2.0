@@ -1,0 +1,71 @@
+import { FileText, Laptop, Presentation, Trophy, Wallet } from 'lucide-react';
+import { EVENT, LINKS, PPT_STRUCTURE } from '../config/event';
+import { LinkButton, Reveal, SectionHead, TiltCard } from '../components/ui';
+import { inr } from '../lib/time';
+
+const STEPS = [
+  { icon: FileText, n: '01', title: 'Register', when: '30 Nov – 14 Dec', text: 'Team leader fills the form, picks one screening problem statement and uploads a 6–7 slide PPT.' },
+  { icon: Presentation, n: '02', title: 'Screening', when: '15 – 17 Dec', text: 'Industry experts evaluate every PPT. Shortlisted teams are announced on 18 Dec by email.' },
+  { icon: Wallet, n: '03', title: 'Confirm your place', when: '18 – 23 Dec', text: `Shortlisted teams pay ${inr(EVENT.feePerParticipant)} per member in one payment and join the official WhatsApp group.` },
+  { icon: Laptop, n: '04', title: 'Hack for 24 hours', when: '8 – 9 Jan', text: 'New problem statements on the day. Build from scratch, with four mentoring reviews.' },
+  { icon: Trophy, n: '05', title: 'Demo & win', when: '9 Jan', text: 'Code freeze at 2:00 PM, submit GitHub link, demonstrate to judges, celebrate at the valedictory.' },
+];
+
+export function Rounds() {
+  return (
+    <section id="rounds" className="section bg-gradient-to-b from-transparent via-navy-900/50 to-transparent">
+      <div className="container-x">
+        <SectionHead center eyebrow="03 · How it works" title={<>Two rounds. <span className="text-gradient">Five steps.</span></>} lead="Round 1 is free and online. Round 2 is the 24-hour hackathon on campus." />
+
+        <div className="relative mt-16 grid gap-5 md:grid-cols-5">
+          <div className="absolute left-0 right-0 top-[52px] hidden h-px bg-gradient-to-r from-transparent via-brand-cyan/40 to-transparent md:block" aria-hidden />
+          {STEPS.map((s, i) => (
+            <Reveal key={s.n} delay={i * 0.1}>
+              <TiltCard className="card card-hover h-full text-center">
+                <span className="relative mx-auto grid h-14 w-14 place-items-center rounded-2xl border border-brand-cyan/30 bg-navy-900 text-brand-cyan shadow-[0_0_30px_-5px_rgba(56,225,255,0.5)]"><s.icon size={24} /></span>
+                <p className="mt-4 font-mono text-xs text-brand-cyan">{s.n} · {s.when}</p>
+                <h3 className="mt-2 font-display text-lg font-semibold">{s.title}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-slate-400">{s.text}</p>
+              </TiltCard>
+            </Reveal>
+          ))}
+        </div>
+
+        <div className="mt-16 grid gap-6 lg:grid-cols-2">
+          <Reveal className="card">
+            <p className="eyebrow">Round 1 · PPT (6–7 slides)</p>
+            <h3 className="mt-3 font-display text-2xl font-semibold">What your PPT should cover</h3>
+            <ol className="mt-5 grid gap-2 sm:grid-cols-2">
+              {PPT_STRUCTURE.map((p, i) => (
+                <li key={p} className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm">
+                  <span className="font-mono text-xs text-brand-cyan">{String(i + 1).padStart(2, '0')}</span>{p}
+                </li>
+              ))}
+            </ol>
+            <p className="mt-4 text-sm text-slate-400">A working project is not needed for screening — a past project or a proposed idea is fine. Copied content is rejected.</p>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <LinkButton href={LINKS.pptTemplate} variant="ghost" soon="PPT template · soon" download>PPT template</LinkButton>
+              <LinkButton href={LINKS.problemStatements} variant="ghost" soon="Problem statements · soon">Problem statements</LinkButton>
+            </div>
+          </Reveal>
+          <Reveal delay={0.1} className="card">
+            <p className="eyebrow">Round 2 · On campus</p>
+            <h3 className="mt-3 font-display text-2xl font-semibold">What happens on the day</h3>
+            <ul className="mt-5 space-y-3 text-sm text-slate-300">
+              {[
+                'Report at 11:00 AM on Friday with college ID and the signed consent letter.',
+                'Fresh problem statements are released at the briefing. Each team picks one — no changes after that.',
+                'Hour 0 is 2:00 PM. All code must be written during the 24 hours.',
+                'Four reviews: judges check progress and mentor your team.',
+                'Code freeze Saturday 2:00 PM. Submit source code + GitHub link + working prototype.',
+                'Live demonstration to the judges, then results and valedictory.',
+              ].map((x) => (
+                <li key={x} className="flex gap-3"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-cyan" />{x}</li>
+              ))}
+            </ul>
+          </Reveal>
+        </div>
+      </div>
+    </section>
+  );
+}
