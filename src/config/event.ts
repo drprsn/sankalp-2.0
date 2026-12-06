@@ -11,7 +11,7 @@
  * When set, the website registration form, status check, admin panel and
  * live settings all work. When empty, the site uses the values in this file.
  */
-export const API_URL = '';
+export const API_URL = 'https://script.googleusercontent.com/macros/echo?user_content_key=AYwcFuqOAmDKIYRuw0YXKUiTie0ch3O3dRqsZj6ia9-8G3-IodWmeLyGuEewYl2rfPRkfVSKBrlJvFrI2N9dGd7v-oaHc_vp27MsWlkSKiNyS6CltrkjXuKlU-xd1KPj6lUvjQcmt9eavTFj6QyXX5V_ZEVXlp3jhlxPPHFrfsGQMqNsuOFZJhoj5d40v-TU0CE2fHwJhxr-2zndqXelCQjr8PWyDM-NJ1LmgwB1OeD7HbvbJeBv_Ge7iVqbpKqShgLHe0tOvLxJ7J6zwF9ggSW5SPrfyNJxQg&lib=MuejAHyd5bNBimFk0Ci_qPLoAJDTgNfzb';
 
 export const LINKS = {
   /** Google Form for team registration + Round 1 PPT upload. Leave '' to show "Opening soon". */
