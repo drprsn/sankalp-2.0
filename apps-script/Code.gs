@@ -1,333 +1,535 @@
 /**
  * ==========================================================================
  *  SANKALP 2.0 — BACKEND (Google Apps Script)
- *  Stores registrations in a Google Sheet, PPTs in a Google Drive folder,
- *  serves live website settings, and powers the admin panel.
+ *  Maharaj Vijayaram Gajapathi Raj College of Engineering (Autonomous) — MVGRCE(A)
  *
- *  SETUP (once) — see apps-script/README.md:
- *   1. Paste this file into a new Apps Script project.
- *   2. Run setup() once and allow the permissions.
- *   3. Project Settings → Script properties → add ADMIN_USER and ADMIN_PASS.
- *   4. Deploy → New deployment → Web app → Execute as: Me, Access: Anyone.
- *   5. Put the web-app URL in src/config/event.ts → API_URL, and push.
+ *  • Registrations → Google Sheet; PPT + ID cards → one Drive folder per team
+ *  • Team IDs: SANKALP201, SANKALP202, …
+ *  • Emails to ALL team members (registration, results, change requests)
+ *  • One change request per team (team name OR one member), admin approves
+ *  • Jury portal: admin creates/removes judges; judges score teams
+ *  • Live website settings + admin panel
  *
- *  The admin password is NEVER written in this file or in the website code.
+ *  After pasting a new version: Run setup() once, then
+ *  Deploy → Manage deployments → Edit (pencil) → Version: New version → Deploy.
+ *  The admin password lives only in Script properties (ADMIN_USER / ADMIN_PASS).
  * ==========================================================================
  */
 
-const REG_SHEET = 'Registrations';
-const CONFIG_SHEET = 'Config';
-const MAX_FILE_MB = 10;
-const ALLOWED_EXT = ['ppt', 'pptx', 'pdf'];
-const MAX_MEMBERS = 4;
-const MIN_MEMBERS = 2;
-
-const HEADERS = [
-  'Team ID', 'Submitted at', 'Team name', 'Problem ID', 'Problem title', 'Team size',
-  'Leader name', 'Leader roll no', 'Leader branch', 'Leader batch', 'Leader year', 'Leader section', 'Leader phone', 'Leader email',
-  'Member 2', 'Member 3', 'Member 4',
-  'All roll numbers', 'PPT file', 'PPT link', 'Status', 'Fee paid', 'Emailed', 'Notes',
-];
-const COL = Object.fromEntries(HEADERS.map((h, i) => [h, i + 1]));
+const COLLEGE = 'Maharaj Vijayaram Gajapathi Raj College of Engineering (Autonomous) — MVGRCE(A)';
+const SH = { REG: 'Registrations', CFG: 'Config', JURY: 'Jury', SCORES: 'Scores', REQ: 'Requests' };
+const MAX_PPT_MB = 10, MAX_ID_MB = 3, MIN_MEMBERS = 2, MAX_MEMBERS = 4, ID_START = 201;
 const STATUSES = ['Submitted', 'Shortlisted', 'Waitlisted', 'Not shortlisted'];
+const MF = ['Name', 'Roll no', 'Branch', 'Batch', 'Year', 'Section', 'Phone', 'Email', 'ID card'];
+const MKEYS = ['name', 'roll', 'branch', 'batch', 'year', 'section', 'phone', 'email', 'idCard'];
 
-/* ------------------------------------------------------------------ setup */
+const REG_HEADERS = ['Team ID', 'Submitted at', 'Team name', 'Problem ID', 'Problem title', 'Team size']
+  .concat([1, 2, 3, 4].flatMap((i) => MF.map((f) => 'M' + i + ' ' + f)))
+  .concat(['All roll numbers', 'Team folder', 'PPT link', 'Status', 'Fee paid', 'Modification', 'Emailed', 'Notes']);
+const JURY_HEADERS = ['Username', 'Name', 'Designation', 'Rounds', 'Salt', 'Hash', 'Active', 'Created'];
+const SCORE_HEADERS = ['Key', 'Round', 'Team ID', 'Judge', 'Scores (JSON)', 'Total', 'Comment', 'Updated'];
+const REQ_HEADERS = ['Request ID', 'Team ID', 'Team name', 'Type', 'Details (JSON)', 'Reason', 'Status', 'Requested at', 'Decided at', 'Admin note'];
+
+const DEFAULT_CRITERIA = {
+  round1: { label: 'Round 1 · Screening (PPT)', items: [['Problem understanding', 25], ['Feasibility of the solution', 25], ['Technical approach and execution', 20], ['Innovation and originality', 20], ['Presentation', 10]] },
+  final: { label: 'Final round · Working prototype', items: [['Problem understanding', 15], ['Technical approach and execution', 25], ['Innovation and originality', 25], ['Functionality and usability', 20], ['Presentation and demonstration', 15]] },
+};
+const PRIVATE_SETTINGS = ['whatsappShortlisted', 'whatsappWaitlisted', 'paymentLink'];
+
+/* =================================================================== SETUP */
 
 function setup() {
   const props = PropertiesService.getScriptProperties();
   let ss;
   if (props.getProperty('SHEET_ID')) ss = SpreadsheetApp.openById(props.getProperty('SHEET_ID'));
   else { ss = SpreadsheetApp.create('SANKALP 2.0 — Registrations'); props.setProperty('SHEET_ID', ss.getId()); }
-
-  let reg = ss.getSheetByName(REG_SHEET);
-  if (!reg) { reg = ss.getSheets()[0]; reg.setName(REG_SHEET); }
-  reg.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]).setFontWeight('bold').setBackground('#1B3A6B').setFontColor('#ffffff');
-  reg.setFrozenRows(1);
-  const statusRule = SpreadsheetApp.newDataValidation().requireValueInList(STATUSES, true).build();
-  reg.getRange(2, COL['Status'], 1000, 1).setDataValidation(statusRule);
-  reg.getRange(2, COL['Fee paid'], 1000, 1).insertCheckboxes();
-
-  if (!ss.getSheetByName(CONFIG_SHEET)) {
-    const c = ss.insertSheet(CONFIG_SHEET);
-    c.getRange(1, 1, 1, 2).setValues([['Key', 'Value (JSON)']]).setFontWeight('bold');
-  }
-
-  if (!props.getProperty('FOLDER_ID')) {
-    const f = DriveApp.createFolder('SANKALP 2.0 — Round 1 PPTs');
-    props.setProperty('FOLDER_ID', f.getId());
-  }
+  const ensure = (name, headers) => {
+    let sh = ss.getSheetByName(name);
+    if (!sh) sh = ss.getSheets().length === 1 && ss.getSheets()[0].getLastRow() === 0 ? ss.getSheets()[0].setName(name) : ss.insertSheet(name);
+    sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold').setBackground('#1B3A6B').setFontColor('#ffffff');
+    sh.setFrozenRows(1);
+    return sh;
+  };
+  const reg = ensure(SH.REG, REG_HEADERS);
+  const col = (h) => REG_HEADERS.indexOf(h) + 1;
+  reg.getRange(2, col('Status'), 2000, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(STATUSES, true).build());
+  reg.getRange(2, col('Fee paid'), 2000, 1).insertCheckboxes();
+  ensure(SH.CFG, ['Key', 'Value (JSON)']);
+  ensure(SH.JURY, JURY_HEADERS);
+  ensure(SH.SCORES, SCORE_HEADERS);
+  ensure(SH.REQ, REQ_HEADERS);
+  if (!props.getProperty('FOLDER_ID')) props.setProperty('FOLDER_ID', DriveApp.createFolder('SANKALP 2.0 — Teams (PPT + ID cards)').getId());
   if (!props.getProperty('ASSET_FOLDER_ID')) {
     const a = DriveApp.createFolder('SANKALP 2.0 — Website images');
     a.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
     props.setProperty('ASSET_FOLDER_ID', a.getId());
   }
   Logger.log('Sheet: ' + ss.getUrl());
-  Logger.log('PPT folder: https://drive.google.com/drive/folders/' + props.getProperty('FOLDER_ID'));
-  Logger.log('Now add ADMIN_USER and ADMIN_PASS in Project Settings → Script properties, then Deploy as Web app.');
+  Logger.log('Teams folder: https://drive.google.com/drive/folders/' + props.getProperty('FOLDER_ID'));
 }
 
-/* --------------------------------------------------------------- helpers */
+/* ================================================================= HELPERS */
 
-const ss_ = () => SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SHEET_ID'));
-const out_ = (obj) => ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+const P = () => PropertiesService.getScriptProperties();
+const ss_ = () => SpreadsheetApp.openById(P().getProperty('SHEET_ID'));
+const sheet_ = (n) => ss_().getSheetByName(n);
+const out_ = (o) => ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 const clean_ = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max || 200);
 const now_ = () => Date.now();
+const ms_ = (s, fb) => { const t = Date.parse(s); return isNaN(t) ? fb : t; };
+const esc_ = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fileId_ = (url) => (String(url).match(/[-\w]{25,}/) || [''])[0];
 
-function getConfig_() {
-  const sh = ss_().getSheetByName(CONFIG_SHEET);
-  const rows = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues() : [];
-  const cfg = {};
-  rows.forEach(([k, v]) => { if (k) { try { cfg[k] = JSON.parse(v); } catch (e) { /* skip bad JSON */ } } });
-  return cfg;
-}
-
-function setConfigKey_(key, value) {
-  const sh = ss_().getSheetByName(CONFIG_SHEET);
-  const keys = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map((r) => r[0]) : [];
-  const i = keys.indexOf(key);
-  const json = JSON.stringify(value);
-  if (json.length > 49000) throw new Error('Value for "' + key + '" is too large.');
-  if (i >= 0) sh.getRange(i + 2, 2).setValue(json); else sh.appendRow([key, json]);
-}
-
-function rows_() {
-  const sh = ss_().getSheetByName(REG_SHEET);
+function table_(name, headers) {
+  const sh = sheet_(name);
   if (sh.getLastRow() < 2) return [];
-  return sh.getRange(2, 1, sh.getLastRow() - 1, HEADERS.length).getValues().map((r, i) => {
+  return sh.getRange(2, 1, sh.getLastRow() - 1, headers.length).getValues().map((r, i) => {
     const o = { _row: i + 2 };
-    HEADERS.forEach((h, j) => { o[h] = r[j] instanceof Date ? r[j].toISOString() : r[j]; });
+    headers.forEach((h, j) => { o[h] = r[j] instanceof Date ? r[j].toISOString() : r[j]; });
     return o;
   });
 }
+const regs_ = () => table_(SH.REG, REG_HEADERS);
+function setCell_(name, headers, row, header, value) { sheet_(name).getRange(row, headers.indexOf(header) + 1).setValue(value); }
 
-function isoMs_(s, fallback) { const t = Date.parse(s); return isNaN(t) ? fallback : t; }
+function getConfig_() {
+  const sh = sheet_(SH.CFG);
+  const cfg = {};
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().forEach(([k, v]) => { if (k) { try { cfg[k] = JSON.parse(v); } catch (e) { /* skip */ } } });
+  return cfg;
+}
+function setConfigKey_(key, value) {
+  const sh = sheet_(SH.CFG);
+  const keys = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map((r) => r[0]) : [];
+  const json = JSON.stringify(value);
+  if (json.length > 49000) throw new Error('"' + key + '" is too large to save.');
+  const i = keys.indexOf(key);
+  if (i >= 0) sh.getRange(i + 2, 2).setValue(json); else sh.appendRow([key, json]);
+}
+const settings_ = () => getConfig_().settings || {};
+const criteria_ = () => getConfig_().criteria || DEFAULT_CRITERIA;
 
-function settings_() { return (getConfig_().settings) || {}; }
+function members_(r) {
+  const out = [];
+  for (let i = 1; i <= MAX_MEMBERS; i++) {
+    if (!r['M' + i + ' Name']) continue;
+    const m = {}; MKEYS.forEach((k, j) => { m[k] = String(r['M' + i + ' ' + MF[j]] || ''); }); m.index = i; out.push(m);
+  }
+  return out;
+}
+const emailsOf_ = (r) => members_(r).map((m) => m.email).filter((e) => /@/.test(e));
 
-function checkToken_(token) {
-  if (!token) throw new Error('Please log in again.');
-  const ok = CacheService.getScriptCache().get('tok_' + token);
-  if (!ok) throw new Error('Session expired. Please log in again.');
+function mail_(to, subject, title, inner) {
+  const list = (Array.isArray(to) ? to : [to]).filter(Boolean);
+  if (!list.length) return false;
+  if (MailApp.getRemainingDailyQuota() < list.length) return false;
+  MailApp.sendEmail({
+    to: list.join(','), subject: subject, name: 'SANKALP 2.0 — MVGRCE(A)',
+    htmlBody: '<div style="font-family:Arial,sans-serif;max-width:620px;margin:auto;border:1px solid #dde3ee;border-radius:12px;overflow:hidden">' +
+      '<div style="background:#0B1530;color:#fff;padding:18px 24px"><div style="font-size:20px;font-weight:bold">SANKALP 2.0 · Hackathon 2027</div><div style="opacity:.8">' + title + '</div></div>' +
+      '<div style="padding:20px 24px;color:#0B1530;line-height:1.55">' + inner + '</div>' +
+      '<div style="background:#f3f6fb;padding:12px 24px;font-size:12px;color:#64748b">' + COLLEGE + ', Vizianagaram · sankalpmvgrce@gmail.com</div></div>',
+  });
+  return true;
+}
+const memberTable_ = (r) => '<table cellpadding="5" style="border-collapse:collapse;font-size:14px">' +
+  members_(r).map((m) => '<tr><td>' + (m.index === 1 ? '<b>Leader</b>' : 'Member ' + m.index) + '</td><td>' + esc_(m.name) + '</td><td>' + esc_(m.roll) + '</td><td>' + esc_(m.branch) + '</td></tr>').join('') + '</table>';
+const teamHead_ = (r) => '<p style="font-size:15px">Team name: <b>' + esc_(r['Team name']) + '</b><br>Team ID: <b style="font-size:18px">' + r['Team ID'] + '</b></p>';
+
+function saveFile_(folder, f, base, allowed, maxMb) {
+  const ext = String(f && f.name || '').split('.').pop().toLowerCase();
+  if (allowed.indexOf(ext) < 0) throw new Error('File type .' + ext + ' is not allowed.');
+  const bytes = Utilities.base64Decode(String(f.data || ''));
+  if (!bytes.length) throw new Error('A file is empty.');
+  if (bytes.length > maxMb * 1048576) throw new Error('A file is larger than ' + maxMb + ' MB.');
+  return folder.createFile(Utilities.newBlob(bytes, f.type || 'application/octet-stream', base + '.' + ext));
 }
 
-/* ------------------------------------------------------------------- GET */
+function cleanMember_(m) {
+  return {
+    name: clean_(m.name, 80), roll: clean_(m.roll, 20).toUpperCase().replace(/\s+/g, ''), branch: clean_(m.branch, 40), batch: clean_(m.batch, 20),
+    year: clean_(m.year, 10), section: clean_(m.section, 10), phone: clean_(m.phone, 15).replace(/\D/g, ''), email: clean_(m.email, 120).toLowerCase(),
+  };
+}
+function memberError_(m, label) {
+  if (!m.name || !m.roll || !m.branch || !m.batch || !m.year) return label + ': fill in all details.';
+  if (!/^[6-9]\d{9}$/.test(m.phone)) return label + ': enter a valid 10-digit mobile number.';
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m.email)) return label + ': enter a valid email.';
+  return null;
+}
+
+/* ===================================================================== GET */
 
 function doGet(e) {
   try {
-    const action = (e.parameter.action || 'config');
-    if (action === 'config') return out_(publicConfig_());
-    if (action === 'status') return out_(status_(e.parameter.teamId, e.parameter.email));
+    const a = e.parameter.action || 'config';
+    if (a === 'config') return out_(publicConfig_());
+    if (a === 'status') return out_(status_(e.parameter.teamId, e.parameter.email));
     return out_({ ok: false, error: 'Unknown action' });
-  } catch (err) {
-    return out_({ ok: false, error: String(err.message || err) });
-  }
+  } catch (err) { return out_({ ok: false, error: String(err.message || err) }); }
 }
 
-/** Everything the public website needs. Event-day problems stay hidden until the reveal time. */
 function publicConfig_() {
   const cfg = getConfig_();
   const s = cfg.settings || {};
-  const res = { ok: true, config: {} };
-  const PRIVATE = ['whatsappShortlisted', 'whatsappWaitlisted', 'paymentLink'];
-  const pubSettings = {}; Object.keys(s).forEach((k) => { if (PRIVATE.indexOf(k) < 0) pubSettings[k] = s[k]; });
-  res.config.settings = pubSettings;
-  ['updates', 'keyDates', 'schedule', 'problems', 'team', 'judges', 'gallery', 'faq', 'winners'].forEach((k) => { if (cfg[k] !== undefined) res.config[k] = cfg[k]; });
-  if (cfg.dayProblems && now_() >= isoMs_(s.dayRevealAt, Infinity)) res.config.dayProblems = cfg.dayProblems;
+  const pub = {}; Object.keys(s).forEach((k) => { if (PRIVATE_SETTINGS.indexOf(k) < 0) pub[k] = s[k]; });
+  const res = { ok: true, config: { settings: pub } };
+  Object.keys(cfg).forEach((k) => { if (k !== 'settings' && k !== 'dayProblems') res.config[k] = cfg[k]; });
+  if (cfg.dayProblems && now_() >= ms_(s.dayRevealAt, Infinity)) res.config.dayProblems = cfg.dayProblems;
   if (s.resultsPublished) {
-    const pub = (r) => ({ team: r['Team name'], leader: r['Leader name'], dept: r['Leader branch'], ps: r['Problem ID'], paid: r['Fee paid'] === true });
-    const all = rows_();
-    res.config.shortlist = all.filter((r) => r['Status'] === 'Shortlisted').map(pub);
-    res.config.waitlist = all.filter((r) => r['Status'] === 'Waitlisted').map(pub);
+    const row = (r) => ({ team: r['Team name'], leader: r['M1 Name'], dept: r['M1 Branch'], ps: r['Problem ID'], paid: r['Fee paid'] === true });
+    const all = regs_();
+    res.config.shortlist = all.filter((r) => r['Status'] === 'Shortlisted').map(row);
+    res.config.waitlist = all.filter((r) => r['Status'] === 'Waitlisted').map(row);
   }
   return res;
 }
 
-/** A team checks its own status with Team ID + leader email. WhatsApp link only for its own status. */
+function findTeam_(teamId, email) {
+  teamId = clean_(teamId, 20).toUpperCase().replace(/\s+/g, ''); email = clean_(email, 120).toLowerCase();
+  if (!teamId || !email) return null;
+  return regs_().find((r) => String(r['Team ID']).toUpperCase() === teamId && emailsOf_(r).indexOf(email) >= 0) || null;
+}
+
 function status_(teamId, email) {
-  teamId = clean_(teamId, 20).toUpperCase(); email = clean_(email, 120).toLowerCase();
-  if (!teamId || !email) return { ok: false, error: 'Enter your Team ID and the team leader’s email.' };
-  const r = rows_().find((x) => String(x['Team ID']).toUpperCase() === teamId && String(x['Leader email']).toLowerCase() === email);
+  const r = findTeam_(teamId, email);
   if (!r) return { ok: false, error: 'No team found with this Team ID and email.' };
   const s = settings_();
   const published = !!s.resultsPublished;
   const st = published ? r['Status'] : 'Submitted';
-  const res = { ok: true, team: r['Team name'], teamId: r['Team ID'], problem: r['Problem ID'], status: st, paid: r['Fee paid'] === true, published };
+  const res = { ok: true, team: r['Team name'], teamId: r['Team ID'], problem: r['Problem ID'], status: st, paid: r['Fee paid'] === true, published,
+    members: members_(r).map((m) => ({ index: m.index, name: m.name, roll: m.roll, branch: m.branch })), modification: String(r['Modification'] || '') };
   if (published && st === 'Shortlisted') { res.whatsapp = s.whatsappShortlisted || ''; res.paymentLink = s.paymentLink || ''; }
   if (published && st === 'Waitlisted') res.whatsapp = s.whatsappWaitlisted || '';
   return res;
 }
 
-/* ------------------------------------------------------------------ POST */
+/* ==================================================================== POST */
 
 function doPost(e) {
   const lock = LockService.getScriptLock();
   try {
-    const body = JSON.parse(e.postData.contents || '{}');
-    const a = body.action;
-    if (a === 'register') { lock.waitLock(20000); return out_(register_(body)); }
-    if (a === 'login') return out_(login_(body));
-    checkToken_(body.token);
-    if (a === 'listRegs') return out_({ ok: true, rows: rows_(), statuses: STATUSES });
+    const b = JSON.parse(e.postData.contents || '{}');
+    const a = b.action;
+    // public
+    if (a === 'register') { lock.waitLock(25000); return out_(register_(b)); }
+    if (a === 'requestChange') { lock.waitLock(25000); return out_(requestChange_(b)); }
+    if (a === 'login') return out_(adminLogin_(b));
+    if (a === 'judgeLogin') return out_(judgeLogin_(b));
+    // jury
+    if (a === 'judgeData') return out_(judgeData_(b));
+    if (a === 'judgeScore') { lock.waitLock(20000); return out_(judgeScore_(b)); }
+    // admin
+    checkAdmin_(b.token);
+    if (a === 'listRegs') return out_({ ok: true, rows: regs_(), statuses: STATUSES });
     if (a === 'getConfig') return out_({ ok: true, config: getConfig_() });
-    if (a === 'saveConfig') { lock.waitLock(20000); setConfigKey_(clean_(body.key, 40), body.value); return out_({ ok: true }); }
-    if (a === 'setStatus') { lock.waitLock(20000); return out_(setStatus_(body.updates || [])); }
-    if (a === 'notify') return out_(notify_(body.status, !!body.resend));
-    if (a === 'uploadImage') return out_(uploadImage_(body));
+    if (a === 'saveConfig') { lock.waitLock(20000); setConfigKey_(clean_(b.key, 40), b.value); return out_({ ok: true }); }
+    if (a === 'setStatus') { lock.waitLock(20000); return out_(setStatus_(b.updates || [])); }
+    if (a === 'notify') return out_(notify_(b.status));
+    if (a === 'resendRegEmails') return out_(resendRegEmails_());
+    if (a === 'uploadImage') return out_(uploadImage_(b));
+    if (a === 'listRequests') return out_({ ok: true, rows: table_(SH.REQ, REQ_HEADERS) });
+    if (a === 'decideRequest') { lock.waitLock(20000); return out_(decideRequest_(b)); }
+    if (a === 'listJudges') return out_({ ok: true, rows: table_(SH.JURY, JURY_HEADERS).map((j) => ({ username: j['Username'], name: j['Name'], designation: j['Designation'], rounds: String(j['Rounds']).split(',').filter(Boolean), active: j['Active'] === true })) });
+    if (a === 'saveJudge') { lock.waitLock(20000); return out_(saveJudge_(b)); }
+    if (a === 'removeJudge') { lock.waitLock(20000); return out_(removeJudge_(b)); }
+    if (a === 'scoreSummary') return out_(scoreSummary_(b.round));
     return out_({ ok: false, error: 'Unknown action' });
   } catch (err) {
     return out_({ ok: false, error: String(err.message || err) });
-  } finally {
-    try { lock.releaseLock(); } catch (e) { /* not held */ }
-  }
+  } finally { try { lock.releaseLock(); } catch (x) { /* not held */ } }
 }
 
-function login_(body) {
-  const p = PropertiesService.getScriptProperties();
-  const user = p.getProperty('ADMIN_USER'), pass = p.getProperty('ADMIN_PASS');
-  if (!user || !pass) return { ok: false, error: 'Admin login is not set up yet (add ADMIN_USER and ADMIN_PASS in Script properties).' };
-  const cache = CacheService.getScriptCache();
-  const fails = Number(cache.get('fails') || 0);
+/* ============================================================ ADMIN LOGIN */
+
+function adminLogin_(b) {
+  const user = P().getProperty('ADMIN_USER'), pass = P().getProperty('ADMIN_PASS');
+  if (!user || !pass) return { ok: false, error: 'Admin login is not set up (Script properties ADMIN_USER / ADMIN_PASS).' };
+  const c = CacheService.getScriptCache();
+  const fails = Number(c.get('afails') || 0);
   if (fails >= 10) return { ok: false, error: 'Too many attempts. Try again in 10 minutes.' };
-  if (body.username !== user || body.password !== pass) { cache.put('fails', String(fails + 1), 600); Utilities.sleep(800); return { ok: false, error: 'Wrong username or password.' }; }
-  const token = Utilities.getUuid();
-  cache.put('tok_' + token, '1', 6 * 3600);
+  if (b.username !== user || b.password !== pass) { c.put('afails', String(fails + 1), 600); Utilities.sleep(800); return { ok: false, error: 'Wrong username or password.' }; }
+  const token = Utilities.getUuid(); c.put('atok_' + token, '1', 6 * 3600);
   return { ok: true, token };
 }
+function checkAdmin_(t) { if (!t || !CacheService.getScriptCache().get('atok_' + t)) throw new Error('Session expired. Please log in again.'); }
 
-/* ------------------------------------------------------------- register */
+/* ================================================================ REGISTER */
 
 function register_(b) {
-  if (b.website) return { ok: false, error: 'Rejected.' }; // honeypot field — bots fill it
+  if (b.website) return { ok: false, error: 'Rejected.' };
   const s = settings_();
-  const opens = isoMs_(s.registrationOpens, isoMs_('2026-11-30T00:00:00+05:30', 0));
-  const closes = isoMs_(s.registrationCloses, isoMs_('2026-12-14T23:59:59+05:30', 0));
-  if (s.registrationPaused) return { ok: false, error: 'Registration is paused right now. Please try again later.' };
-  if (now_() < opens) return { ok: false, error: 'Registration has not opened yet.' };
-  if (now_() > closes) return { ok: false, error: 'Registration is closed.' };
+  if (s.registrationPaused) return { ok: false, error: 'Registration is paused right now.' };
+  if (now_() < ms_(s.registrationOpens, ms_('2026-11-30T00:00:00+05:30', 0))) return { ok: false, error: 'Registration has not opened yet.' };
+  if (now_() > ms_(s.registrationCloses, ms_('2026-12-14T23:59:59+05:30', 0))) return { ok: false, error: 'Registration is closed.' };
 
   const team = clean_(b.teamName, 60);
-  const members = (b.members || []).slice(0, MAX_MEMBERS).map((m) => ({
-    name: clean_(m.name, 80), roll: clean_(m.roll, 20).toUpperCase(), branch: clean_(m.branch, 40), batch: clean_(m.batch, 20),
-    year: clean_(m.year, 10), section: clean_(m.section, 10), phone: clean_(m.phone, 15).replace(/\D/g, ''), email: clean_(m.email, 120).toLowerCase(),
-  }));
+  const raw = (b.members || []).slice(0, MAX_MEMBERS);
+  const members = raw.map(cleanMember_);
   if (!team) return { ok: false, error: 'Team name is required.' };
-  if (members.length < MIN_MEMBERS) return { ok: false, error: 'A team needs at least 2 members.' };
-  for (let i = 0; i < members.length; i++) {
-    const m = members[i];
-    if (!m.name || !m.roll || !m.branch || !m.batch || !m.year || !/^[6-9]\d{9}$/.test(m.phone)) return { ok: false, error: 'Please complete all details for member ' + (i + 1) + ' (10-digit mobile number).' };
-    if ((i === 0 || m.email) && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m.email)) return { ok: false, error: 'Enter a valid email for member ' + (i + 1) + '.' };
-  }
+  if (members.length < MIN_MEMBERS) return { ok: false, error: 'A team needs 2 to 4 members.' };
+  for (let i = 0; i < members.length; i++) { const er = memberError_(members[i], i ? 'Member ' + (i + 1) : 'Team leader'); if (er) return { ok: false, error: er }; }
+  for (let i = 0; i < raw.length; i++) if (!raw[i].idCard || !raw[i].idCard.data) return { ok: false, error: 'Upload the college ID card for ' + (i ? 'member ' + (i + 1) : 'the team leader') + '.' };
   const rolls = members.map((m) => m.roll);
   if (new Set(rolls).size !== rolls.length) return { ok: false, error: 'The same roll number is entered twice.' };
+  const emails = members.map((m) => m.email);
+  if (new Set(emails).size !== emails.length) return { ok: false, error: 'Each member needs a different email.' };
 
-  const existing = rows_();
-  const usedRolls = new Set(existing.flatMap((r) => String(r['All roll numbers']).split(',').map((x) => x.trim()).filter(Boolean)));
-  const clash = rolls.find((r) => usedRolls.has(r));
-  if (clash) return { ok: false, error: 'Roll number ' + clash + ' is already registered in another team. Each student can be in only one team.' };
-  if (existing.some((r) => String(r['Team name']).toLowerCase() === team.toLowerCase())) return { ok: false, error: 'This team name is already taken. Please choose another.' };
+  const existing = regs_();
+  const used = new Set(existing.flatMap((r) => String(r['All roll numbers']).split(',').map((x) => x.trim()).filter(Boolean)));
+  const clash = rolls.find((r) => used.has(r));
+  if (clash) return { ok: false, error: 'Roll number ' + clash + ' is already in another team. Each student can be in only one team.' };
+  if (existing.some((r) => String(r['Team name']).toLowerCase() === team.toLowerCase())) return { ok: false, error: 'This team name is already taken.' };
 
-  // file
-  const f = b.file || {};
-  const ext = String(f.name || '').split('.').pop().toLowerCase();
-  if (ALLOWED_EXT.indexOf(ext) < 0) return { ok: false, error: 'Upload a .pptx, .ppt or .pdf file.' };
-  const bytes = Utilities.base64Decode(String(f.data || ''));
-  if (!bytes.length) return { ok: false, error: 'The PPT file is empty.' };
-  if (bytes.length > MAX_FILE_MB * 1024 * 1024) return { ok: false, error: 'File is larger than ' + MAX_FILE_MB + ' MB.' };
-
-  const maxNo = existing.reduce((m, r) => Math.max(m, Number(String(r['Team ID']).replace(/\D/g, '').slice(2)) || 0), 0);
-  const teamId = 'SK27-' + String(maxNo + 1).padStart(3, '0');
+  const maxNo = existing.reduce((m, r) => Math.max(m, Number(String(r['Team ID']).replace(/\D/g, '')) || 0), ID_START - 1);
+  const teamId = 'SANKALP' + (maxNo + 1);
   const safe = team.replace(/[^\w\- ]+/g, '').replace(/\s+/g, '_').slice(0, 40);
-  const folder = DriveApp.getFolderById(PropertiesService.getScriptProperties().getProperty('FOLDER_ID'));
-  const file = folder.createFile(Utilities.newBlob(bytes, f.type || 'application/octet-stream', teamId + '_' + safe + '.' + ext));
-  file.setDescription(team + ' · ' + clean_(b.problemId, 20) + ' · ' + members[0].name);
-
-  const fmt = (m) => m ? [m.name, m.roll, m.branch, m.batch + ' / ' + m.year + ' ' + m.section, m.phone, m.email].join(' | ') : '';
-  const L = members[0];
-  const row = [teamId, new Date(), team, clean_(b.problemId, 20), clean_(b.problemTitle, 120), members.length,
-    L.name, L.roll, L.branch, L.batch, L.year, L.section, "'" + L.phone, L.email,
-    fmt(members[1]), fmt(members[2]), fmt(members[3]),
-    rolls.join(', '), file.getName(), file.getUrl(), 'Submitted', false, '', ''];
-  ss_().getSheetByName(REG_SHEET).appendRow(row);
-
+  const root = DriveApp.getFolderById(P().getProperty('FOLDER_ID'));
+  const folder = root.createFolder(teamId + '_' + safe);
+  let ppt;
   try {
-    MailApp.sendEmail({
-      to: L.email,
-      subject: 'SANKALP 2.0 — Registration received (' + teamId + ')',
-      htmlBody: mailWrap_('Registration received',
-        '<p>Dear ' + esc_(L.name) + ',</p><p>Your team <b>' + esc_(team) + '</b> is registered for SANKALP 2.0.</p>' +
-        '<table cellpadding="6" style="border-collapse:collapse"><tr><td><b>Team ID</b></td><td style="font-size:18px"><b>' + teamId + '</b></td></tr>' +
-        '<tr><td><b>Problem statement</b></td><td>' + esc_(clean_(b.problemId, 20)) + ' — ' + esc_(clean_(b.problemTitle, 120)) + '</td></tr>' +
-        '<tr><td><b>Members</b></td><td>' + members.map((m) => esc_(m.name + ' (' + m.roll + ')')).join('<br>') + '</td></tr>' +
-        '<tr><td><b>PPT</b></td><td>' + esc_(file.getName()) + '</td></tr></table>' +
-        '<p>Keep your Team ID safe. Shortlisted teams will be announced on 18 December 2026. You can check your status on the website using your Team ID and this email address.</p>'),
-    });
-  } catch (err) { /* email quota reached — registration is still saved */ }
+    ppt = saveFile_(folder, b.file, teamId + '_PPT_' + safe, ['ppt', 'pptx', 'pdf'], MAX_PPT_MB);
+    ppt.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); // jury can preview with the link
+    raw.forEach((m, i) => { members[i].idCard = saveFile_(folder, m.idCard, teamId + '_ID_' + (i + 1) + '_' + members[i].roll, ['jpg', 'jpeg', 'png', 'webp', 'pdf'], MAX_ID_MB).getUrl(); });
+  } catch (err) { folder.setTrashed(true); return { ok: false, error: err.message }; }
 
-  return { ok: true, teamId, team };
+  const row = [teamId, new Date(), team, clean_(b.problemId, 20), clean_(b.problemTitle, 120), members.length];
+  for (let i = 0; i < MAX_MEMBERS; i++) { const m = members[i]; row.push.apply(row, m ? MKEYS.map((k) => (k === 'phone' ? "'" + m[k] : m[k])) : MKEYS.map(() => '')); }
+  row.push(rolls.join(', '), folder.getUrl(), ppt.getUrl(), 'Submitted', false, '', '', '');
+  sheet_(SH.REG).appendRow(row);
+
+  const r = regs_().find((x) => x['Team ID'] === teamId);
+  const sent = sendRegEmail_(r);
+  return { ok: true, teamId, team, emailed: sent };
 }
 
-/* ---------------------------------------------------------------- admin */
+function sendRegEmail_(r) {
+  const ok = mail_(emailsOf_(r), 'SANKALP 2.0 — Registration received · ' + r['Team ID'] + ' · ' + r['Team name'], 'Registration received',
+    '<p>Dear team,</p><p>Your team is registered for <b>SANKALP 2.0</b>.</p>' + teamHead_(r) +
+    '<p>Screening problem: <b>' + esc_(r['Problem ID']) + '</b> — ' + esc_(r['Problem title']) + '</p>' + memberTable_(r) +
+    '<p>Keep your Team ID safe. Shortlisted teams are announced on <b>18 December 2026</b>. Any member can check the status on the website with the Team ID and their email.</p>' +
+    '<p>Need to change the team name or one member? The team leader can raise <b>one</b> change request on the website; it applies only after the organisers approve it.</p>');
+  if (ok) addEmailed_(r, 'Registration ✓');
+  return ok;
+}
+function addEmailed_(r, tag) { setCell_(SH.REG, REG_HEADERS, r._row, 'Emailed', (r['Emailed'] ? r['Emailed'] + ', ' : '') + tag); r['Emailed'] = (r['Emailed'] ? r['Emailed'] + ', ' : '') + tag; }
+
+function resendRegEmails_() {
+  let sent = 0, left = 0;
+  regs_().forEach((r) => { if (String(r['Emailed']).indexOf('Registration ✓') < 0) { if (sendRegEmail_(r)) sent++; else left++; } });
+  return { ok: true, sent, left, quotaLeft: MailApp.getRemainingDailyQuota() };
+}
+
+/* ========================================================= CHANGE REQUEST */
+
+function requestChange_(b) {
+  const s = settings_();
+  if (now_() > ms_(s.changeRequestsCloseAt, ms_('2027-01-05T23:59:59+05:30', 0))) return { ok: false, error: 'Change requests are closed.' };
+  const r = findTeam_(b.teamId, b.email);
+  if (!r) return { ok: false, error: 'No team found with this Team ID and email.' };
+  if (String(r['M1 Email']).toLowerCase() !== clean_(b.email, 120).toLowerCase()) return { ok: false, error: 'Only the team leader can raise a change request (use the leader’s email).' };
+  if (r['Modification'] || table_(SH.REQ, REQ_HEADERS).some((q) => q['Team ID'] === r['Team ID'])) return { ok: false, error: 'Your team has already used its one change request.' };
+  const reason = clean_(b.reason, 300);
+  if (!reason) return { ok: false, error: 'Please give a reason.' };
+  let details;
+  if (b.type === 'name') {
+    const nn = clean_(b.newName, 60);
+    if (!nn) return { ok: false, error: 'Enter the new team name.' };
+    if (regs_().some((x) => String(x['Team name']).toLowerCase() === nn.toLowerCase())) return { ok: false, error: 'That team name is already taken.' };
+    details = { newName: nn, oldName: r['Team name'] };
+  } else if (b.type === 'member') {
+    const idx = Number(b.memberIndex);
+    const cur = members_(r).find((m) => m.index === idx);
+    if (!cur || idx === 1) return { ok: false, error: 'Choose a member to replace (the leader cannot be replaced).' };
+    const m = cleanMember_(b.member || {});
+    const er = memberError_(m, 'New member'); if (er) return { ok: false, error: er };
+    if (!b.idCard || !b.idCard.data) return { ok: false, error: 'Upload the new member’s college ID card.' };
+    const used = new Set(regs_().flatMap((x) => String(x['All roll numbers']).split(',').map((y) => y.trim())));
+    if (used.has(m.roll)) return { ok: false, error: 'Roll number ' + m.roll + ' is already in a team.' };
+    const folder = DriveApp.getFolderById(fileId_(r['Team folder']));
+    m.idCard = saveFile_(folder, b.idCard, r['Team ID'] + '_ID_change_' + m.roll, ['jpg', 'jpeg', 'png', 'webp', 'pdf'], MAX_ID_MB).getUrl();
+    details = { memberIndex: idx, oldMember: { name: cur.name, roll: cur.roll }, newMember: m };
+  } else return { ok: false, error: 'Choose what to change.' };
+
+  const id = 'REQ-' + r['Team ID'] + '-' + Utilities.getUuid().slice(0, 4).toUpperCase();
+  sheet_(SH.REQ).appendRow([id, r['Team ID'], r['Team name'], b.type === 'name' ? 'Team name' : 'Member', JSON.stringify(details), reason, 'Pending', new Date(), '', '']);
+  setCell_(SH.REG, REG_HEADERS, r._row, 'Modification', 'Requested (' + id + ')');
+  mail_(emailsOf_(r), 'SANKALP 2.0 — Change request received · ' + r['Team ID'], 'Change request received',
+    '<p>Dear team,</p>' + teamHead_(r) + '<p>Your request <b>' + id + '</b> (' + (b.type === 'name' ? 'team name → <b>' + esc_(details.newName) + '</b>' : 'replace member ' + esc_(details.oldMember.name) + ' with <b>' + esc_(details.newMember.name) + '</b>') + ') is waiting for approval. Nothing changes until the organisers approve it.</p>');
+  return { ok: true, requestId: id };
+}
+
+function decideRequest_(b) {
+  const q = table_(SH.REQ, REQ_HEADERS).find((x) => x['Request ID'] === b.requestId);
+  if (!q) return { ok: false, error: 'Request not found.' };
+  if (q['Status'] !== 'Pending') return { ok: false, error: 'This request is already ' + q['Status'] + '.' };
+  const r = regs_().find((x) => x['Team ID'] === q['Team ID']);
+  if (!r) return { ok: false, error: 'Team not found.' };
+  const d = JSON.parse(q['Details (JSON)']);
+  const note = clean_(b.note, 300);
+  if (b.approve) {
+    if (q['Type'] === 'Team name') {
+      if (regs_().some((x) => x['Team ID'] !== r['Team ID'] && String(x['Team name']).toLowerCase() === d.newName.toLowerCase())) return { ok: false, error: 'That team name is now taken by another team.' };
+      setCell_(SH.REG, REG_HEADERS, r._row, 'Team name', d.newName);
+      r['Team name'] = d.newName;
+    } else {
+      const used = new Set(regs_().filter((x) => x['Team ID'] !== r['Team ID']).flatMap((x) => String(x['All roll numbers']).split(',').map((y) => y.trim())));
+      if (used.has(d.newMember.roll)) return { ok: false, error: 'The new roll number is now in another team.' };
+      MKEYS.forEach((k, j) => setCell_(SH.REG, REG_HEADERS, r._row, 'M' + d.memberIndex + ' ' + MF[j], k === 'phone' ? "'" + d.newMember[k] : d.newMember[k]));
+      const rolls = String(r['All roll numbers']).split(',').map((y) => y.trim()).map((x) => (x === d.oldMember.roll ? d.newMember.roll : x));
+      setCell_(SH.REG, REG_HEADERS, r._row, 'All roll numbers', rolls.join(', '));
+    }
+  }
+  const sh = sheet_(SH.REQ);
+  const row = table_(SH.REQ, REQ_HEADERS).find((x) => x['Request ID'] === b.requestId)._row;
+  sh.getRange(row, REQ_HEADERS.indexOf('Status') + 1, 1, 4).setValues([[b.approve ? 'Approved' : 'Rejected', q['Requested at'], new Date(), note]]);
+  setCell_(SH.REG, REG_HEADERS, r._row, 'Modification', (b.approve ? 'Approved' : 'Rejected') + ' (' + q['Type'] + ')');
+  const fresh = regs_().find((x) => x['Team ID'] === r['Team ID']);
+  const to = emailsOf_(fresh);
+  mail_(to, 'SANKALP 2.0 — Change request ' + (b.approve ? 'approved' : 'rejected') + ' · ' + r['Team ID'], 'Change request ' + (b.approve ? 'approved' : 'rejected'),
+    '<p>Dear team,</p>' + teamHead_(fresh) + '<p>Your change request <b>' + q['Request ID'] + '</b> is <b>' + (b.approve ? 'approved — the change is applied' : 'rejected — no change was made') + '</b>.' + (note ? '<br>Note: ' + esc_(note) : '') + '</p>' +
+    (b.approve ? memberTable_(fresh) : '') + '<p>No further change requests are possible for this team.</p>');
+  return { ok: true };
+}
+
+/* ================================================================= STATUS */
 
 function setStatus_(updates) {
-  const sh = ss_().getSheetByName(REG_SHEET);
-  const all = rows_();
+  const all = regs_();
   updates.forEach((u) => {
     const r = all.find((x) => x['Team ID'] === u.teamId);
     if (!r) return;
-    if (u.status && STATUSES.indexOf(u.status) >= 0) sh.getRange(r._row, COL['Status']).setValue(u.status);
-    if (typeof u.paid === 'boolean') sh.getRange(r._row, COL['Fee paid']).setValue(u.paid);
-    if (typeof u.notes === 'string') sh.getRange(r._row, COL['Notes']).setValue(clean_(u.notes, 300));
+    if (u.status && STATUSES.indexOf(u.status) >= 0) setCell_(SH.REG, REG_HEADERS, r._row, 'Status', u.status);
+    if (typeof u.paid === 'boolean') setCell_(SH.REG, REG_HEADERS, r._row, 'Fee paid', u.paid);
+    if (typeof u.notes === 'string') setCell_(SH.REG, REG_HEADERS, r._row, 'Notes', clean_(u.notes, 300));
   });
   return { ok: true };
 }
 
-/** Email every team with the given status (skips teams already emailed for that status unless resend). */
-function notify_(status, resend) {
+function notify_(status) {
   if (STATUSES.indexOf(status) < 1) return { ok: false, error: 'Choose Shortlisted, Waitlisted or Not shortlisted.' };
   const s = settings_();
-  const sh = ss_().getSheetByName(REG_SHEET);
   let sent = 0, skipped = 0, failed = 0;
-  const left = MailApp.getRemainingDailyQuota();
-  rows_().filter((r) => r['Status'] === status).forEach((r) => {
+  regs_().filter((r) => r['Status'] === status).forEach((r) => {
     const tag = status + ' ✓';
-    if (!resend && String(r['Emailed']).indexOf(tag) >= 0) { skipped++; return; }
-    if (sent >= left) { failed++; return; }
+    if (String(r['Emailed']).indexOf(tag) >= 0) { skipped++; return; }
     let body;
     if (status === 'Shortlisted') {
-      body = '<p>Congratulations! Team <b>' + esc_(r['Team name']) + '</b> (' + r['Team ID'] + ') is <b>shortlisted</b> for the 24-hour SANKALP 2.0 hackathon on 8–9 January 2027.</p>' +
+      body = '<p>Congratulations! Your team is <b>shortlisted</b> for the 24-hour SANKALP 2.0 hackathon on <b>8–9 January 2027</b>.</p>' +
         '<ol><li><b>Pay the fee</b> (₹600 per member, one payment by the team leader) by <b>23 December 2026, 11:59 PM</b>' + (s.paymentLink ? ': <a href="' + s.paymentLink + '">payment link</a>' : '.') + '</li>' +
         '<li><b>Join the official WhatsApp group</b>' + (s.whatsappShortlisted ? ': <a href="' + s.whatsappShortlisted + '">' + s.whatsappShortlisted + '</a>' : ' (link will follow).') + '</li></ol>' +
-        '<p>Your place is confirmed only after payment. Note: the event-day problem statements are different from the screening problem and are revealed on 8 January.</p>';
+        '<p>Your place is confirmed only after payment. The event-day problem statements are different from the screening problem and are revealed on 8 January.</p>';
     } else if (status === 'Waitlisted') {
-      body = '<p>Team <b>' + esc_(r['Team name']) + '</b> (' + r['Team ID'] + ') is on the <b>waitlist</b>. Unpaid places are offered to waitlisted teams from 24 to 26 December 2026.</p>' +
-        (s.whatsappWaitlisted ? '<p>Join the waitlist group for updates: <a href="' + s.whatsappWaitlisted + '">' + s.whatsappWaitlisted + '</a></p>' : '');
+      body = '<p>Your team is on the <b>waitlist</b>. Unpaid places are offered to waitlisted teams from 24 to 26 December 2026.</p>' +
+        (s.whatsappWaitlisted ? '<p>Waitlist group: <a href="' + s.whatsappWaitlisted + '">' + s.whatsappWaitlisted + '</a></p>' : '');
     } else {
-      body = '<p>Thank you for registering team <b>' + esc_(r['Team name']) + '</b> for SANKALP 2.0. After careful review by the industry experts, your team is not shortlisted this time.</p><p>We encourage you to keep building and to take part in future events.</p>';
+      body = '<p>Thank you for taking part. After review by the industry experts, your team is not shortlisted this time. Keep building — we hope to see you at future events.</p>';
     }
-    try {
-      MailApp.sendEmail({ to: r['Leader email'], subject: 'SANKALP 2.0 — Round 1 result (' + r['Team ID'] + ')', htmlBody: mailWrap_('Round 1 result', '<p>Dear ' + esc_(r['Leader name']) + ',</p>' + body) });
-      sh.getRange(r._row, COL['Emailed']).setValue(String(r['Emailed'] || '') + (r['Emailed'] ? ', ' : '') + tag);
-      sent++;
-    } catch (err) { failed++; }
+    if (mail_(emailsOf_(r), 'SANKALP 2.0 — Round 1 result · ' + r['Team ID'] + ' · ' + r['Team name'], 'Round 1 result', '<p>Dear team,</p>' + teamHead_(r) + body + memberTable_(r))) { addEmailed_(r, tag); sent++; }
+    else failed++;
   });
   return { ok: true, sent, skipped, failed, quotaLeft: MailApp.getRemainingDailyQuota() };
 }
 
 function uploadImage_(b) {
   const bytes = Utilities.base64Decode(String(b.data || ''));
-  if (!bytes.length || bytes.length > 3 * 1024 * 1024) return { ok: false, error: 'Image must be under 3 MB.' };
+  if (!bytes.length || bytes.length > 5 * 1048576) return { ok: false, error: 'Image must be under 5 MB.' };
   if (!/^image\/(png|jpe?g|webp|gif|svg\+xml)$/.test(b.type || '')) return { ok: false, error: 'Upload a PNG, JPG, WEBP or SVG image.' };
-  const folder = DriveApp.getFolderById(PropertiesService.getScriptProperties().getProperty('ASSET_FOLDER_ID'));
-  const file = folder.createFile(Utilities.newBlob(bytes, b.type, clean_(b.name, 80) || 'image'));
+  const file = DriveApp.getFolderById(P().getProperty('ASSET_FOLDER_ID')).createFile(Utilities.newBlob(bytes, b.type, clean_(b.name, 80) || 'image'));
   file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
   return { ok: true, url: 'https://lh3.googleusercontent.com/d/' + file.getId() };
 }
 
-function esc_(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+/* =================================================================== JURY */
 
-function mailWrap_(title, inner) {
-  return '<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;border:1px solid #dde3ee;border-radius:12px;overflow:hidden">' +
-    '<div style="background:#0B1530;color:#fff;padding:18px 24px"><div style="font-size:20px;font-weight:bold">SANKALP 2.0</div><div style="opacity:.8">' + title + '</div></div>' +
-    '<div style="padding:20px 24px;color:#0B1530;line-height:1.5">' + inner + '</div>' +
-    '<div style="background:#f3f6fb;padding:12px 24px;font-size:12px;color:#64748b">Department of CSE, MVGR College of Engineering (A), Vizianagaram · sankalpmvgrce@gmail.com</div></div>';
+function hash_(salt, pw) { return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + '|' + pw, Utilities.Charset.UTF_8)); }
+
+function saveJudge_(b) {
+  const u = clean_(b.username, 40).toLowerCase().replace(/[^a-z0-9._-]/g, '');
+  if (!u) return { ok: false, error: 'Username: letters, numbers, dot, dash or underscore.' };
+  const rounds = (b.rounds || []).filter((x) => x === 'round1' || x === 'final');
+  if (!rounds.length) return { ok: false, error: 'Give access to at least one round.' };
+  const j = table_(SH.JURY, JURY_HEADERS).find((x) => x['Username'] === u);
+  const pw = String(b.password || '');
+  if (!j && pw.length < 6) return { ok: false, error: 'Password must have at least 6 characters.' };
+  if (j) {
+    setCell_(SH.JURY, JURY_HEADERS, j._row, 'Name', clean_(b.name, 80));
+    setCell_(SH.JURY, JURY_HEADERS, j._row, 'Designation', clean_(b.designation, 120));
+    setCell_(SH.JURY, JURY_HEADERS, j._row, 'Rounds', rounds.join(','));
+    setCell_(SH.JURY, JURY_HEADERS, j._row, 'Active', b.active !== false);
+    if (pw) { if (pw.length < 6) return { ok: false, error: 'Password must have at least 6 characters.' }; const salt = Utilities.getUuid(); setCell_(SH.JURY, JURY_HEADERS, j._row, 'Salt', salt); setCell_(SH.JURY, JURY_HEADERS, j._row, 'Hash', hash_(salt, pw)); }
+  } else {
+    const salt = Utilities.getUuid();
+    sheet_(SH.JURY).appendRow([u, clean_(b.name, 80), clean_(b.designation, 120), rounds.join(','), salt, hash_(salt, pw), true, new Date()]);
+  }
+  return { ok: true };
+}
+function removeJudge_(b) {
+  const j = table_(SH.JURY, JURY_HEADERS).find((x) => x['Username'] === b.username);
+  if (!j) return { ok: false, error: 'Judge not found.' };
+  sheet_(SH.JURY).deleteRow(j._row); // access ends immediately — scores already given are kept
+  return { ok: true };
+}
+
+function judgeLogin_(b) {
+  const c = CacheService.getScriptCache();
+  const fails = Number(c.get('jfails') || 0);
+  if (fails >= 20) return { ok: false, error: 'Too many attempts. Try again in 10 minutes.' };
+  const u = clean_(b.username, 40).toLowerCase();
+  const j = table_(SH.JURY, JURY_HEADERS).find((x) => x['Username'] === u && x['Active'] === true);
+  if (!j || hash_(j['Salt'], String(b.password || '')) !== j['Hash']) { c.put('jfails', String(fails + 1), 600); Utilities.sleep(800); return { ok: false, error: 'Wrong username or password, or access removed.' }; }
+  const token = Utilities.getUuid(); c.put('jtok_' + token, u, 8 * 3600);
+  return { ok: true, token, name: j['Name'], rounds: String(j['Rounds']).split(',') };
+}
+function judge_(token) {
+  const u = token && CacheService.getScriptCache().get('jtok_' + token);
+  if (!u) throw new Error('Session expired. Please log in again.');
+  const j = table_(SH.JURY, JURY_HEADERS).find((x) => x['Username'] === u && x['Active'] === true);
+  if (!j) throw new Error('Your access has been removed. Please log in again.');
+  return { username: u, name: j['Name'], rounds: String(j['Rounds']).split(',') };
+}
+
+function judgeData_(b) {
+  const j = judge_(b.token);
+  const round = b.round === 'final' ? 'final' : 'round1';
+  if (j.rounds.indexOf(round) < 0) return { ok: false, error: 'You do not have access to this round.' };
+  const teams = regs_().filter((r) => (round === 'final' ? r['Status'] === 'Shortlisted' : true));
+  const mine = {}; table_(SH.SCORES, SCORE_HEADERS).forEach((s) => { if (s['Round'] === round && s['Judge'] === j.username) mine[s['Team ID']] = { scores: JSON.parse(s['Scores (JSON)'] || '{}'), total: s['Total'], comment: s['Comment'] }; });
+  return {
+    ok: true, judge: j, round, criteria: criteria_()[round],
+    teams: teams.map((r) => ({ teamId: r['Team ID'], team: r['Team name'], problemId: r['Problem ID'], problemTitle: r['Problem title'], size: r['Team size'],
+      branches: members_(r).map((m) => m.branch), ppt: fileId_(r['PPT link']) ? 'https://drive.google.com/file/d/' + fileId_(r['PPT link']) + '/preview' : '', mine: mine[r['Team ID']] || null })),
+  };
+}
+
+function judgeScore_(b) {
+  const j = judge_(b.token);
+  const round = b.round === 'final' ? 'final' : 'round1';
+  if (j.rounds.indexOf(round) < 0) return { ok: false, error: 'You do not have access to this round.' };
+  if (!regs_().some((r) => r['Team ID'] === b.teamId)) return { ok: false, error: 'Team not found.' };
+  const items = criteria_()[round].items;
+  const scores = {}; let total = 0;
+  for (const [label, max] of items) {
+    const v = Number((b.scores || {})[label]);
+    if (isNaN(v) || v < 0 || v > max) return { ok: false, error: label + ': enter a score from 0 to ' + max + '.' };
+    scores[label] = v; total += v;
+  }
+  const key = round + '|' + b.teamId + '|' + j.username;
+  const row = [key, round, b.teamId, j.username, JSON.stringify(scores), total, clean_(b.comment, 500), new Date()];
+  const ex = table_(SH.SCORES, SCORE_HEADERS).find((s) => s['Key'] === key);
+  if (ex) sheet_(SH.SCORES).getRange(ex._row, 1, 1, row.length).setValues([row]); else sheet_(SH.SCORES).appendRow(row);
+  return { ok: true, total };
+}
+
+function scoreSummary_(round) {
+  round = round === 'final' ? 'final' : 'round1';
+  const judges = {}; table_(SH.JURY, JURY_HEADERS).forEach((j) => { judges[j['Username']] = j['Name']; });
+  const by = {};
+  table_(SH.SCORES, SCORE_HEADERS).filter((s) => s['Round'] === round).forEach((s) => { (by[s['Team ID']] = by[s['Team ID']] || []).push({ judge: judges[s['Judge']] || s['Judge'] + ' (removed)', total: Number(s['Total']), comment: s['Comment'] }); });
+  const rows = regs_().filter((r) => (round === 'final' ? r['Status'] === 'Shortlisted' : true)).map((r) => {
+    const list = by[r['Team ID']] || [];
+    const avg = list.length ? list.reduce((a, x) => a + x.total, 0) / list.length : null;
+    return { teamId: r['Team ID'], team: r['Team name'], problemId: r['Problem ID'], status: r['Status'], count: list.length, average: avg == null ? null : Math.round(avg * 100) / 100, judges: list };
+  }).sort((a, b2) => (b2.average || -1) - (a.average || -1));
+  return { ok: true, round, rows, judgeCount: Object.keys(judges).length };
 }

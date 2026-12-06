@@ -1,18 +1,13 @@
-# Gallery photos
+# SANKALP 2025 gallery (63 photos)
 
-Put photos here with these exact names (or change the names in `src/data/gallery.ts`):
+Put the photos here named by number: `1.jpg`, `2.jpg` … `63.jpg`
+(`.jpeg`, `.JPG`, `.png` and `.webp` also work — the site tries each).
 
-| File | Caption on the site |
-|---|---|
-| 2025-winners.jpg | SANKALP 2025 — Winning team |
-| 2025-runners-up.jpg | SANKALP 2025 — Runners-up |
-| 2025-teams-1.jpg | Teams at work during the 24 hours |
-| 2025-night.jpg | Building through the night |
-| 2025-review.jpg | Mentoring review with the judges |
-| 2025-organisers.jpg | SANKALP 2025 organising team |
-| 2025-volunteers.jpg | Student volunteers |
-| 2025-inauguration.jpg | Inauguration |
-| 2025-valedictory.jpg | Valedictory and prize distribution |
+Groups (already set in `src/data/gallery.ts`):
+- Winners: 33, 34, 35, 36, 37, 38, 39, 41
+- Evaluation: 51, 52, 53, 54, 55, 56, 57, 59, 61
+- Moments: all the others
 
-Landscape photos work best: about 1600 × 1000 px, JPG, under 400 KB each.
-To add more slides, copy a line in `src/data/gallery.ts` and change the file name and caption.
+Tip: phone photos are often 3–6 MB. Resize them to about 1600 px wide (under 400 KB each) before pushing,
+so the gallery loads quickly on mobile data. Windows: select all → right-click → Resize pictures (PowerToys),
+or use any bulk image resizer.

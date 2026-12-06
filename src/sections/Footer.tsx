@@ -56,7 +56,7 @@ export function Footer() {
             <span className="rounded-2xl bg-white p-3 shadow-xl"><img src={EVENT.logo} alt="SANKALP 2.0 Hackathon 2027" className="h-20 w-auto sm:h-24" /></span>
             <span className="rounded-2xl bg-white p-3 shadow-xl"><img src="/logos/mvgr-logo.png" alt="MVGR College of Engineering (Autonomous)" className="h-20 w-auto sm:h-24" /></span>
           </div>
-          <p className="mt-6 max-w-sm text-sm text-slate-400">SANKALP 2.0 is organised by the {EVENT.organiser}, {EVENT.institution}, {EVENT.city}.</p>
+          <p className="mt-6 max-w-sm text-sm text-slate-400">SANKALP 2.0 is organised by {EVENT.institution} — {EVENT.short}, {EVENT.city}.</p>
           <div className="mt-5 inline-flex items-center gap-3 rounded-xl border border-white/10 bg-white/5 px-4 py-2">
             <span className="text-xs text-slate-400">{EVENT.partner.label}</span>
             <img src={EVENT.partner.logo} alt="HackerRank" className="h-5 w-auto" />
@@ -81,7 +81,7 @@ export function Footer() {
       </div>
       <div className="border-t border-white/10 py-6">
         <div className="container-x flex flex-col items-center justify-between gap-2 text-center text-xs text-slate-500 lg:flex-row lg:text-left">
-          <p>© 2026–2027 SANKALP · Department of CSE, MVGR College of Engineering · Designed and developed by Team-SANKALP</p>
+          <p>© 2026–2027 SANKALP · MVGR College of Engineering · Designed and developed by <a href="https://drprsnaidu.in/" target="_blank" rel="noopener noreferrer" className="font-semibold text-slate-300 hover:text-brand-cyan">Dr.PRSN</a></p>
           <p>All times in IST · Details may be updated by the organising committee</p>
         </div>
       </div>

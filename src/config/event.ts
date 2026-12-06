@@ -35,8 +35,12 @@ export const EVENT = {
   name: 'SANKALP 2.0',
   tagline: 'Build what matters.',
   format: '24-hour offline software hackathon',
-  organiser: 'Department of Computer Science and Engineering',
-  institution: 'MVGR College of Engineering (Autonomous)',
+  organiser: 'MVGRCE(A)',
+  institution: 'Maharaj Vijayaram Gajapathi Raj College of Engineering (Autonomous)',
+  short: 'MVGRCE(A)',
+  heroLead: '24 hours. One problem. One team from any department. Build a working solution from scratch at MVGRCE(A)’s flagship offline software hackathon.',
+  aboutLead: 'SANKALP is the 24-hour offline software hackathon of Maharaj Vijayaram Gajapathi Raj College of Engineering (Autonomous). It is not tied to any one branch: students from every department and year team up, mix their skills and build a working software solution to a real problem — from scratch, on campus, through the night.',
+  changeRequestsCloseAt: '2027-01-05T23:59:59+05:30',
   city: 'Vizianagaram, Andhra Pradesh',
   partner: { name: 'HackerRank', logo: '/logos/hackerrank-logo-white.png', label: 'In collaboration with' },
   datesLabel: '8–9 January 2027',
@@ -49,6 +53,7 @@ export const EVENT = {
   logo: '/logos/sankalp-logo.webp',
   logoSmall: '/logos/sankalp-logo-sm.webp',
   registrationPaused: false,
+  introEnabled: true, // poster intro screen
   teamSize: { min: 2, max: 4 },
   feePerParticipant: 600, // Round 2 only, payable after shortlisting
   prizePool: 30000,
@@ -153,8 +158,8 @@ export const RULE_GROUPS: { title: string; icon: string; points: string[] }[] = 
     icon: 'users',
     points: [
       'Teams have 2 to 4 members. Cross-department and cross-year teams are allowed.',
-      'Only the team leader registers. Team details are locked on submission.',
-      'Each participant can be in only one team. Members cannot be changed after registration.',
+      'Only the team leader registers. Proof for every member: roll number and college ID card.',
+      'Each participant can be in only one team. The team name or one member can be changed only once, through a request by the team leader approved by the organisers.',
     ],
   },
   {
@@ -240,7 +245,8 @@ export const FAQ: { q: string; a: string; tag: string }[] = [
   { tag: 'Registration', q: 'How many members can a team have?', a: 'Each team must have 2 to 4 members.' },
   { tag: 'Registration', q: 'Can students from different departments or years form a team?', a: 'Yes. Cross-department and cross-year teams are allowed.' },
   { tag: 'Registration', q: 'Can one student be in more than one team?', a: 'No. Each participant can be in only one team.' },
-  { tag: 'Registration', q: 'Can we change team members after registering?', a: 'No. Team details are locked once the registration is submitted.' },
+  { tag: 'Registration', q: 'Can we change team members after registering?', a: 'Only once. The team leader can request to change the team name or replace one member (Register → Request a change). The change applies only after the organisers approve it; if rejected, nothing changes.' },
+  { tag: 'Registration', q: 'What proof is needed?', a: 'The roll number and a photo of the college ID card for every member. The Team ID (like SANKALP214) is emailed to all members after registration.' },
   { tag: 'Round 1', q: 'Do we choose the Round 1 problem from the list?', a: 'Yes. Choose one of the screening problem statements in the Problems section and write its ID (for example SK-CSE-01) on slide 2 of the official PPT template.' },
   { tag: 'Round 1', q: 'Does Round 1 need a working project?', a: 'No. A clear idea, approach and plan in the 7-slide template is enough. Screenshots or links are optional.' },
   { tag: 'Event day', q: 'Will the event-day problem be the same as our Round 1 problem?', a: 'No. Original problem statements are revealed only on 8 January at 1:40 PM, with the same number for every department. Each team picks one fresh problem.' },

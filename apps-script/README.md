@@ -1,4 +1,15 @@
-# SANKALP 2.0 — Google backend setup (one time, about 15 minutes)
+# SANKALP 2.0 — Google backend setup
+
+## ⚡ Updating to the new version (you already did the first setup)
+
+1. Open the **Registrations** Sheet and **delete all test rows** (keep row 1). Delete test folders/files in Drive.
+2. Open your Apps Script project → `Code.gs` → select all → paste the new `apps-script/Code.gs` → **Ctrl + S**.
+3. Choose **`setup`** → **Run** (allow any new permission). This adds the new columns and the Jury, Scores and Requests sheets.
+4. **Deploy → Manage deployments → ✏ Edit → Version: New version → Deploy.** The URL stays the same.
+
+---
+
+# First-time setup (about 15 minutes)
 
 This connects the website to **your** Google account:
 
@@ -92,7 +103,11 @@ The server keeps them hidden until the reveal time set in Settings, then the web
 
 ## Good to know
 
-- **Email limit:** a free Gmail account can send about **100 emails per day**; Google Workspace accounts about 1,500. The panel shows the quota left. Teams already emailed are skipped, so you can click again the next day.
+- **Email limit:** emails go to **every team member**, so each team email uses 2–4 of the daily quota. A free Gmail account allows about **100 recipients per day**; a Google Workspace account (for example an @mvgrce.edu.in account) allows about **1,500**. For many teams, run the backend from a Workspace account. If the quota runs out, registrations are still saved; use **Send pending registration emails** the next day. Teams already emailed are always skipped.
+- **Team IDs** are SANKALP201, SANKALP202, … Each team gets its own Drive folder with the PPT and every member's ID card.
+- **PPT links** are viewable by anyone who has the link (needed for the jury preview). ID cards stay private.
+- **Change requests:** one per team (team name or one member). Admin → Change requests → Approve applies it to the Sheet and emails all members.
+- **Jury:** Admin → Jury → add a judge (username, password, rounds). Share `https://sankalp2027.vercel.app/jury` with them. Removing a judge ends their access immediately; their scores stay.
 - **File limit:** PPT/PDF up to 10 MB.
 - **Checks done by the server:** registration window, required details, 10-digit mobile, valid email, team name not repeated, **one team per roll number**, file type and size.
 - **Changing the code later:** after pasting a new `Code.gs`, use **Deploy → Manage deployments → Edit (pencil) → Version: New version → Deploy**. The URL stays the same.

@@ -1,3 +1,4 @@
+import { motion } from 'framer-motion';
 import { Brain, Code2, Cpu, Globe, Leaf, Rocket, ShieldCheck, Sparkles } from 'lucide-react';
 import { EVENT } from '../config/event';
 import { CountUp, Reveal, SectionHead, TiltCard } from '../components/ui';
@@ -20,6 +21,46 @@ const DOMAINS = [
   { icon: Code2, label: 'Open innovation' },
 ];
 
+
+function Collab() {
+  const depts = EVENT.departments;
+  return (
+    <Reveal className="mt-20">
+      <div className="relative overflow-hidden rounded-[2rem] border border-brand-cyan/30 bg-gradient-to-br from-navy-700/70 via-navy-900 to-ink p-6 sm:p-12">
+        <div className="grid-bg absolute inset-0 opacity-60" />
+        <div className="relative grid grid-cols-1 items-center gap-10 lg:grid-cols-2">
+          <div>
+            <p className="eyebrow">Not a CSE event. A campus event.</p>
+            <h3 className="mt-4 font-display text-3xl font-bold leading-tight sm:text-5xl">Best ideas come from <span className="text-gradient">mixed teams.</span></h3>
+            <p className="mt-5 text-slate-300">SANKALP is not tied to any single programme. A civil student who knows roads, a mechanical student who knows machines, an ECE student who knows sensors and a CSE student who writes code — together they build what none could alone.</p>
+            <ul className="mt-6 grid gap-3 sm:grid-cols-2">
+              {['Any branch, any year', 'Cross-department teams welcome', 'Problem tracks for all 8 departments', 'Domain knowledge + code = real impact'].map((x) => (
+                <li key={x} className="flex items-center gap-2 text-sm"><span className="grid h-6 w-6 place-items-center rounded-full bg-brand-lime/15 text-brand-lime">✓</span>{x}</li>
+              ))}
+            </ul>
+          </div>
+          <div className="relative mx-auto aspect-square w-full max-w-[420px]">
+            <motion.div className="absolute inset-[12%] rounded-full border border-dashed border-white/15" animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 60, ease: 'linear' }} />
+            <div className="absolute inset-[30%] grid place-items-center rounded-full bg-gradient-to-br from-brand-cyan to-brand-blue text-center text-ink shadow-[0_0_60px_-5px_rgba(56,225,255,0.7)]">
+              <span className="font-display text-lg font-bold leading-tight sm:text-2xl">Your<br />team</span>
+            </div>
+            <motion.div className="absolute inset-0" animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 60, ease: 'linear' }}>
+              {depts.map((d, i) => {
+                const a = (i / depts.length) * Math.PI * 2 - Math.PI / 2;
+                return (
+                  <motion.span key={d} animate={{ rotate: -360 }} transition={{ repeat: Infinity, duration: 60, ease: 'linear' }}
+                    className="absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border border-white/15 bg-navy-900/90 px-3 py-1.5 text-[11px] font-semibold sm:text-xs"
+                    style={{ left: `${50 + 40 * Math.cos(a)}%`, top: `${50 + 40 * Math.sin(a)}%` }}>{d}</motion.span>
+                );
+              })}
+            </motion.div>
+          </div>
+        </div>
+      </div>
+    </Reveal>
+  );
+}
+
 export function About() {
   return (
     <section id="about" className="relative">
@@ -36,7 +77,7 @@ export function About() {
           <SectionHead
             eyebrow="01 · About"
             title={<>Your idea. <span className="text-gradient">Your code.</span> 24 hours.</>}
-            lead={<>SANKALP is the 24-hour offline software hackathon of the {EVENT.organiser}, {EVENT.institution}. Teams of 2–4 students from any year and any department build a working software solution to a real problem — from scratch, on campus, through the night.</>}
+            lead={<>{EVENT.aboutLead}</>}
           />
           <Reveal delay={0.15} className="grid grid-cols-2 gap-4">
             {[
@@ -64,6 +105,8 @@ export function About() {
             </Reveal>
           ))}
         </div>
+
+        <Collab />
 
         <Reveal className="mt-16">
           <p className="text-center font-mono text-xs uppercase tracking-[0.25em] text-slate-500">Build in any domain · problem statements announced on the day</p>

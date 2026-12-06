@@ -4,10 +4,12 @@ import { loadRemoteConfig } from './lib/api';
 import './styles/globals.css';
 
 async function start() {
-  const isAdmin = window.location.pathname.replace(/\/+$/, '') === '/admin';
+  const path = window.location.pathname.replace(/\/+$/, '');
   let Page: ComponentType;
-  if (isAdmin) {
+  if (path === '/admin') {
     Page = (await import('./admin/Admin')).default;
+  } else if (path === '/jury') {
+    Page = (await import('./jury/Jury')).default;
   } else {
     await loadRemoteConfig(); // apply live settings from the admin panel before the page draws
     Page = (await import('./App')).default;

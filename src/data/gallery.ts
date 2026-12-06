@@ -1,21 +1,19 @@
 /**
  * ============================================================
- *  GALLERY / SLIDER
- *  Put photos in /public/gallery/ with these names (or change them).
- *  Landscape photos work best (1600 × 1000 px, JPG, under 400 KB).
- *  Until a file exists, the slide shows a styled placeholder.
+ *  SANKALP 2025 GALLERY — 63 photos in /public/gallery/
+ *  Files are named 1, 2, 3 … 63 (.jpg, .jpeg, .png or .webp — any works).
+ *  Winners: 33–39, 41 · Evaluation: 51–57, 59, 61 · All others: Moments.
+ *  Editable in Admin → Content → Gallery.
  * ============================================================
  */
-export type Shot = { src: string; caption: string; category: 'Winners' | 'Teams at work' | 'Organisers' | 'Moments' };
+export type Shot = { src: string; caption: string; category: string };
 
-export const GALLERY: Shot[] = [
-  { src: '/gallery/2025-winners.jpg', caption: 'SANKALP 2025 — Winning team', category: 'Winners' },
-  { src: '/gallery/2025-runners-up.jpg', caption: 'SANKALP 2025 — Runners-up', category: 'Winners' },
-  { src: '/gallery/2025-teams-1.jpg', caption: 'Teams at work during the 24 hours', category: 'Teams at work' },
-  { src: '/gallery/2025-night.jpg', caption: 'Building through the night', category: 'Teams at work' },
-  { src: '/gallery/2025-review.jpg', caption: 'Mentoring review with the judges', category: 'Teams at work' },
-  { src: '/gallery/2025-organisers.jpg', caption: 'SANKALP 2025 organising team', category: 'Organisers' },
-  { src: '/gallery/2025-volunteers.jpg', caption: 'Student volunteers', category: 'Organisers' },
-  { src: '/gallery/2025-inauguration.jpg', caption: 'Inauguration', category: 'Moments' },
-  { src: '/gallery/2025-valedictory.jpg', caption: 'Valedictory and prize distribution', category: 'Moments' },
-];
+const WINNERS = [33, 34, 35, 36, 37, 38, 39, 41];
+const EVALUATION = [51, 52, 53, 54, 55, 56, 57, 59, 61];
+
+export const GALLERY: Shot[] = Array.from({ length: 63 }, (_, i) => {
+  const n = i + 1;
+  const category = WINNERS.includes(n) ? 'Winners' : EVALUATION.includes(n) ? 'Evaluation' : 'Moments';
+  const caption = category === 'Winners' ? 'SANKALP 2025 · Winners' : category === 'Evaluation' ? 'SANKALP 2025 · Evaluation by the jury' : 'SANKALP 2025 · Moments';
+  return { src: `/gallery/${n}`, caption, category };
+});

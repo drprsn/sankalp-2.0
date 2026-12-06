@@ -114,7 +114,7 @@ export function Hero({ now }: { now: number }) {
             </h1>
 
             <motion.p initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.9 }} className="mt-6 max-w-xl text-lg text-slate-300 sm:text-xl">
-              24 hours. One problem. Your team. Build a working solution from scratch at MVGR’s flagship <span className="font-semibold text-white">offline software hackathon</span>.
+              {EVENT.heroLead}
             </motion.p>
 
             <motion.ul initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.05 }} className="mt-7 flex flex-wrap gap-x-6 gap-y-3 text-sm text-slate-300">

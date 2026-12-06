@@ -1,4 +1,5 @@
 import { MotionConfig } from 'framer-motion';
+import { Intro } from './components/Intro';
 import { Navbar } from './components/Navbar';
 import { useNow } from './hooks/useNow';
 import { About } from './sections/About';
@@ -23,6 +24,7 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <a href="#about" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-full focus:bg-white focus:px-4 focus:py-2 focus:text-ink">Skip to content</a>
+      <Intro />
       <Navbar now={now} />
       <main>
         <Hero now={now} />

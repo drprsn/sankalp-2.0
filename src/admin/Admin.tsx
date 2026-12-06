@@ -1,4 +1,4 @@
-import { CheckCircle2, Download, ExternalLink, Eye, EyeOff, FileJson, Image as ImageIcon, Loader2, LogOut, Mail, Megaphone, Plus, RefreshCw, Save, Settings, Trash2, Users } from 'lucide-react';
+import { CheckCircle2, Download, Gavel, Repeat2, ExternalLink, Eye, EyeOff, FileJson, Image as ImageIcon, Loader2, LogOut, Mail, Megaphone, Plus, RefreshCw, Save, Settings, Trash2, Users } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { API_URL, EVENT } from '../config/event';
 import { DEFAULTS, api, fileToBase64, isoToLocal, localToIso } from '../lib/api';
@@ -91,24 +91,25 @@ function Registrations({ call, cfg, saveSettings }: { call: Call; cfg: Cfg; save
         <button onClick={() => saveSettings({ ...cfg.settings, resultsPublished: !published })} className="btn-ghost !px-3 !py-1.5 text-xs">{published ? 'Hide results' : 'Publish results'}</button>
         <span className="mx-2 hidden h-5 w-px bg-white/15 sm:block" />
         {['Shortlisted', 'Waitlisted', 'Not shortlisted'].map((s) => <button key={s} onClick={() => notify(s)} className="btn-ghost !px-3 !py-1.5 text-xs"><Mail size={12} /> Email {s.toLowerCase()}</button>)}
+        <button onClick={async () => { setBusy(true); const r = await call<{ sent: number; left: number; quotaLeft: number }>({ action: 'resendRegEmails' }); if (r) setMsg(`Registration emails sent: ${r.sent}. Still pending: ${r.left}. Quota left today: ${r.quotaLeft}.`); setBusy(false); }} className="btn-ghost !px-3 !py-1.5 text-xs"><Mail size={12} /> Send pending registration emails</button>
       </div>
       {msg && <p className="mt-3 text-sm text-brand-cyan">{msg}</p>}
 
       <div className="mt-4 overflow-x-auto rounded-2xl border border-white/10">
         <table className="w-full min-w-[980px] text-left text-sm">
           <thead className="bg-white/5 text-xs uppercase tracking-wider text-slate-400">
-            <tr>{['Team ID', 'Team', 'Leader', 'Contact', 'Problem', 'Size', 'PPT', 'Status', 'Paid', 'Emailed'].map((h) => <th key={h} className="px-3 py-3">{h}</th>)}</tr>
+            <tr>{['Team ID', 'Team', 'Leader', 'Contact', 'Problem', 'Size', 'Files', 'Status', 'Paid', 'Emailed'].map((h) => <th key={h} className="px-3 py-3">{h}</th>)}</tr>
           </thead>
           <tbody className="divide-y divide-white/5">
             {list.map((r) => (
               <tr key={r['Team ID']} className={edits[r['Team ID']] ? 'bg-brand-cyan/[0.06]' : ''}>
                 <td className="px-3 py-2 font-mono text-xs">{r['Team ID']}</td>
-                <td className="px-3 py-2 font-semibold">{r['Team name']}</td>
-                <td className="px-3 py-2">{r['Leader name']}<div className="text-xs text-slate-400">{r['Leader roll no']} · {r['Leader branch']} · {r['Leader batch']}</div></td>
-                <td className="px-3 py-2 text-xs">{String(r['Leader phone'])}<div className="text-slate-400">{r['Leader email']}</div></td>
+                <td className="px-3 py-2 font-semibold">{r['Team name']}{r['Modification'] ? <div className="text-[11px] font-normal text-amber-300">{String(r['Modification'])}</div> : null}</td>
+                <td className="px-3 py-2">{r['M1 Name']}<div className="text-xs text-slate-400">{r['M1 Roll no']} · {r['M1 Branch']} · {r['M1 Batch']}</div></td>
+                <td className="px-3 py-2 text-xs">{String(r['M1 Phone'])}<div className="text-slate-400">{r['M1 Email']}</div></td>
                 <td className="px-3 py-2 font-mono text-xs">{r['Problem ID']}</td>
-                <td className="px-3 py-2">{r['Team size']}</td>
-                <td className="px-3 py-2"><a href={String(r['PPT link'])} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-brand-cyan hover:underline">Open <ExternalLink size={12} /></a></td>
+                <td className="px-3 py-2 text-xs" title={[2, 3, 4].map((i) => r[`M${i} Name`] ? `${r[`M${i} Name`]} · ${r[`M${i} Roll no`]} · ${r[`M${i} Branch`]}` : '').filter(Boolean).join('\n')}>{r['Team size']}<div className="text-slate-500">{[...new Set([1, 2, 3, 4].map((i) => r[`M${i} Branch`]).filter(Boolean))].join(', ')}</div></td>
+                <td className="px-3 py-2 text-xs"><a href={String(r['PPT link'])} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-brand-cyan hover:underline">PPT <ExternalLink size={11} /></a><br /><a href={String(r['Team folder'])} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-slate-400 hover:underline">ID cards <ExternalLink size={11} /></a></td>
                 <td className="px-3 py-2">
                   <select value={val(r, 'status')} onChange={(e) => setEdits({ ...edits, [r['Team ID']]: { ...edits[r['Team ID']], status: e.target.value } })} className={`rounded-lg border border-white/15 bg-navy-900 px-2 py-1 text-xs ${tone[val(r, 'status')]}`}>
                     {STATUSES.map((s) => <option key={s}>{s}</option>)}
@@ -130,10 +131,16 @@ function Registrations({ call, cfg, saveSettings }: { call: Call; cfg: Cfg; save
 /* --------------------------------------------------------------- Settings */
 type FieldDef = { k: string; l: string; type: 'datetime' | 'number' | 'text' | 'url' | 'bool' | 'image'; hint?: string };
 const GROUPS: { title: string; fields: FieldDef[] }[] = [
+  { title: 'Home page text', fields: [
+    { k: 'tagline', l: 'Tagline', type: 'text' }, { k: 'datesLabel', l: 'Dates label', type: 'text' },
+    { k: 'heroLead', l: 'Hero paragraph', type: 'text' }, { k: 'aboutLead', l: 'About paragraph', type: 'text' },
+    { k: 'venue', l: 'Venue', type: 'text' }, { k: 'introEnabled', l: 'Show poster intro before the website', type: 'bool' },
+  ] },
   { title: 'Dates and times (IST)', fields: [
     { k: 'registrationOpens', l: 'Registration opens', type: 'datetime' }, { k: 'registrationCloses', l: 'Registration closes', type: 'datetime' },
     { k: 'resultsPublishAt', l: 'Shortlist shown from', type: 'datetime' }, { k: 'dayRevealAt', l: 'Event-day problems revealed at', type: 'datetime' },
     { k: 'start', l: 'Hackathon starts (hour 0)', type: 'datetime' }, { k: 'end', l: 'Code freeze (hour 24)', type: 'datetime' },
+    { k: 'changeRequestsCloseAt', l: 'Change requests close', type: 'datetime' },
   ] },
   { title: 'Registration and results', fields: [
     { k: 'registrationPaused', l: 'Pause registration form', type: 'bool' }, { k: 'resultsPublished', l: 'Results published on website', type: 'bool' },
@@ -240,6 +247,13 @@ const CONTENT: { k: string; l: string; hint: string }[] = [
   { k: 'gallery', l: 'Gallery photos', hint: 'src, caption, category (Winners | Teams at work | Organisers | Moments)' },
   { k: 'faq', l: 'FAQ', hint: 'q, a, tag' },
   { k: 'winners', l: 'Final winners', hint: 'place, team, leader, prize' },
+  { k: 'posters', l: 'Intro posters', hint: 'src (e.g. /posters/poster-1.jpeg or an uploaded link), title, text, cta {label, href}' },
+  { k: 'rules', l: 'Rules', hint: 'Groups: title, icon (users | presentation | wallet | code | map | trophy | shield), points [ ]' },
+  { k: 'facilities', l: 'Facilities', hint: 'title, text, icon (utensils | zap | bed | sparkles | heart | badge)' },
+  { k: 'bring', l: 'What to bring', hint: 'List of text lines' },
+  { k: 'criteria', l: 'Judging criteria', hint: 'round1 and final: label, items [[criterion, max marks], …]. The jury portal uses these.' },
+  { k: 'pptStructure', l: 'PPT slide list', hint: 'List of slide titles shown on the website' },
+  { k: 'functions', l: 'Function teams', hint: 'List of names' },
 ];
 function ContentTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Call }) {
   const [k, setK] = useState(CONTENT[0].k);
@@ -248,7 +262,7 @@ function ContentTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: 
   useEffect(() => { setText(initial); setErr(''); setMsg(''); }, [initial]);
   const meta = CONTENT.find((c) => c.k === k)!;
   const save = async () => {
-    try { const v = JSON.parse(text); if (!Array.isArray(v)) throw new Error('Must be a list [ … ]'); setErr(''); if (await saveKey(k, v)) setMsg('Saved.'); }
+    try { const v = JSON.parse(text); if (k === 'criteria' ? !(v && v.round1 && v.final) : !Array.isArray(v)) throw new Error(k === 'criteria' ? 'Needs round1 and final' : 'Must be a list [ … ]'); setErr(''); if (await saveKey(k, v)) setMsg('Saved.'); }
     catch (e) { setErr('Not valid: ' + (e instanceof Error ? e.message : '')); }
   };
   const upload = async (f?: File) => { if (!f) return; setImg('…'); const r = await call<{ url: string }>({ action: 'uploadImage', name: f.name, type: f.type, data: await fileToBase64(f) }); setImg(r ? r.url : ''); };
@@ -273,11 +287,133 @@ function ContentTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: 
   );
 }
 
+
+/* ------------------------------------------------------------- Requests */
+type Req = Record<string, string>;
+function RequestsTab({ call }: { call: Call }) {
+  const [rows, setRows] = useState<Req[]>([]); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');
+  const load = useCallback(async () => { setBusy(true); const r = await call<{ rows: Req[] }>({ action: 'listRequests' }); if (r) setRows(r.rows.reverse()); setBusy(false); }, [call]);
+  useEffect(() => { load(); }, [load]);
+  const decide = async (q: Req, approve: boolean) => {
+    const note = prompt(approve ? 'Approve — optional note to the team:' : 'Reject — reason for the team:') ?? null;
+    if (note === null) return;
+    setBusy(true); const r = await call({ action: 'decideRequest', requestId: q['Request ID'], approve, note });
+    if (r) setMsg(`${q['Request ID']} ${approve ? 'approved and applied' : 'rejected'}. The team has been emailed.`); await load();
+  };
+  const pending = rows.filter((q) => q['Status'] === 'Pending').length;
+  return (
+    <div>
+      <div className="flex items-center gap-3"><p className="font-display text-xl font-semibold">Change requests</p><span className="rounded-full bg-amber-300/15 px-3 py-1 text-xs text-amber-300">{pending} pending</span>
+        <button onClick={load} className="btn-ghost !py-1.5 text-xs"><RefreshCw size={12} className={busy ? 'animate-spin' : ''} /> Refresh</button></div>
+      <p className="mt-1 text-sm text-slate-400">Each team can raise only one request (team name or one member). Approving applies the change to the Sheet and emails all members.</p>
+      {msg && <p className="mt-3 text-sm text-brand-cyan">{msg}</p>}
+      <div className="mt-5 space-y-3">
+        {rows.map((q) => {
+          const d = (() => { try { return JSON.parse(q['Details (JSON)']); } catch { return {}; } })();
+          return (
+            <div key={q['Request ID']} className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+              <div className="flex flex-wrap items-center gap-2 text-xs"><span className="font-mono">{q['Request ID']}</span><span className="rounded-full bg-white/10 px-2 py-0.5">{q['Type']}</span>
+                <span className={q['Status'] === 'Pending' ? 'text-amber-300' : q['Status'] === 'Approved' ? 'text-brand-lime' : 'text-red-300'}>{q['Status']}</span><span className="text-slate-500">{new Date(q['Requested at']).toLocaleString('en-IN')}</span></div>
+              <p className="mt-2 font-semibold">{q['Team ID']} · {q['Team name']}</p>
+              <p className="mt-1 text-sm text-slate-300">{q['Type'] === 'Team name' ? <>Rename to <b>{d.newName}</b></> : <>Replace <b>{d.oldMember?.name}</b> ({d.oldMember?.roll}) with <b>{d.newMember?.name}</b> ({d.newMember?.roll} · {d.newMember?.branch} · {d.newMember?.batch} · {d.newMember?.phone} · {d.newMember?.email}) {d.newMember?.idCard && <a href={d.newMember.idCard} target="_blank" rel="noopener noreferrer" className="text-brand-cyan underline">ID card</a>}</>}</p>
+              <p className="mt-1 text-xs text-slate-400">Reason: {q['Reason']}{q['Admin note'] ? ` · Note: ${q['Admin note']}` : ''}</p>
+              {q['Status'] === 'Pending' && <div className="mt-3 flex gap-2"><button onClick={() => decide(q, true)} className="btn-primary !px-4 !py-1.5 text-xs">Approve & apply</button><button onClick={() => decide(q, false)} className="btn-ghost !px-4 !py-1.5 text-xs">Reject</button></div>}
+            </div>
+          );
+        })}
+        {!rows.length && <p className="py-10 text-center text-slate-400">{busy ? 'Loading…' : 'No change requests yet.'}</p>}
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ Jury */
+type Judge = { username: string; name: string; designation: string; rounds: string[]; active: boolean };
+type Sum = { teamId: string; team: string; problemId: string; status: string; count: number; average: number | null; judges: { judge: string; total: number; comment: string }[] };
+function JuryTab({ call }: { call: Call }) {
+  const [judges, setJudges] = useState<Judge[]>([]); const [msg, setMsg] = useState('');
+  const [f, setF] = useState({ username: '', name: '', designation: '', password: '', round1: true, final: true });
+  const [round, setRound] = useState<'round1' | 'final'>('round1'); const [sum, setSum] = useState<Sum[]>([]); const [busy, setBusy] = useState(false);
+  const loadJ = useCallback(async () => { const r = await call<{ rows: Judge[] }>({ action: 'listJudges' }); if (r) setJudges(r.rows); }, [call]);
+  const loadS = useCallback(async () => { setBusy(true); const r = await call<{ rows: Sum[] }>({ action: 'scoreSummary', round }); if (r) setSum(r.rows); setBusy(false); }, [call, round]);
+  useEffect(() => { loadJ(); }, [loadJ]);
+  useEffect(() => { loadS(); }, [loadS]);
+  const save = async () => {
+    const r = await call({ action: 'saveJudge', ...f, rounds: [f.round1 && 'round1', f.final && 'final'].filter(Boolean) });
+    if (r) { setMsg(`Saved ${f.username}. Share the username and password with the judge: ${location.origin}/jury`); setF({ username: '', name: '', designation: '', password: '', round1: true, final: true }); loadJ(); }
+  };
+  const remove = async (u: string) => { if (!confirm(`Remove ${u}? They lose access immediately (their scores are kept).`)) return; if (await call({ action: 'removeJudge', username: u })) loadJ(); };
+  const csv = () => {
+    const text = [['Rank', 'Team ID', 'Team', 'Problem', 'Status', 'Judges scored', 'Average'], ...sum.map((x, i) => [i + 1, x.teamId, x.team, x.problemId, x.status, x.count, x.average ?? ''])].map((l) => l.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+    Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv' })), download: `scores-${round}.csv` }).click();
+  };
+  return (
+    <div className="grid grid-cols-1 gap-6 xl:grid-cols-[380px_1fr]">
+      <div className="space-y-4">
+        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+          <p className="font-display text-lg font-semibold">Add or update a judge</p>
+          <div className="mt-4 space-y-3">
+            <input className={inp} placeholder="Username (e.g. judge.ravi)" value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} />
+            <input className={inp} placeholder="Full name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+            <input className={inp} placeholder="Designation, company" value={f.designation} onChange={(e) => setF({ ...f, designation: e.target.value })} />
+            <input className={inp} placeholder="Password (min 6; leave empty to keep)" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
+            <div className="flex gap-4 text-sm"><label className="flex items-center gap-2"><input type="checkbox" checked={f.round1} onChange={(e) => setF({ ...f, round1: e.target.checked })} /> Round 1 screening</label><label className="flex items-center gap-2"><input type="checkbox" checked={f.final} onChange={(e) => setF({ ...f, final: e.target.checked })} /> Final round</label></div>
+            <button onClick={save} disabled={!f.username || !f.name} className="btn-primary w-full !py-2 disabled:opacity-50"><Plus size={14} /> Save judge</button>
+            {msg && <p className="break-all text-xs text-brand-lime">{msg}</p>}
+          </div>
+        </div>
+        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+          <p className="font-display text-lg font-semibold">Judges ({judges.length})</p>
+          <ul className="mt-3 divide-y divide-white/5">
+            {judges.map((j) => (
+              <li key={j.username} className="flex items-center gap-3 py-2 text-sm">
+                <div className="flex-1"><p className="font-semibold">{j.name}</p><p className="text-xs text-slate-400">{j.username} · {j.rounds.map((r) => (r === 'round1' ? 'Round 1' : 'Final')).join(' + ')}</p></div>
+                <button onClick={() => setF({ username: j.username, name: j.name, designation: j.designation, password: '', round1: j.rounds.includes('round1'), final: j.rounds.includes('final') })} className="text-xs text-brand-cyan">Edit</button>
+                <button onClick={() => remove(j.username)} className="text-slate-400 hover:text-red-300" aria-label="Remove"><Trash2 size={15} /></button>
+              </li>
+            ))}
+            {!judges.length && <li className="py-4 text-sm text-slate-400">No judges yet.</li>}
+          </ul>
+          <p className="mt-3 text-xs text-slate-500">Jury portal: <a href="/jury" target="_blank" className="text-brand-cyan">{location.origin}/jury</a></p>
+        </div>
+      </div>
+      <div>
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="mr-2 font-display text-xl font-semibold">Scores</p>
+          {(['round1', 'final'] as const).map((r) => <button key={r} onClick={() => setRound(r)} className={`rounded-full px-4 py-1.5 text-xs font-semibold ${round === r ? 'bg-white text-ink' : 'border border-white/15 text-slate-300'}`}>{r === 'round1' ? 'Round 1 screening' : 'Final round'}</button>)}
+          <button onClick={loadS} className="btn-ghost !py-1.5 text-xs"><RefreshCw size={12} className={busy ? 'animate-spin' : ''} /> Refresh</button>
+          <button onClick={csv} className="btn-ghost !py-1.5 text-xs"><Download size={12} /> CSV</button>
+        </div>
+        <div className="mt-4 overflow-x-auto rounded-2xl border border-white/10">
+          <table className="w-full min-w-[700px] text-left text-sm">
+            <thead className="bg-white/5 text-xs uppercase tracking-wider text-slate-400"><tr>{['#', 'Team', 'Problem', 'Status', 'Judges', 'Average /100', 'Per judge'].map((h) => <th key={h} className="px-3 py-3">{h}</th>)}</tr></thead>
+            <tbody className="divide-y divide-white/5">
+              {sum.map((x, i) => (
+                <tr key={x.teamId}>
+                  <td className="px-3 py-2 font-mono text-xs">{x.average == null ? '—' : i + 1}</td>
+                  <td className="px-3 py-2"><b>{x.team}</b><div className="font-mono text-xs text-slate-400">{x.teamId}</div></td>
+                  <td className="px-3 py-2 font-mono text-xs">{x.problemId}</td>
+                  <td className={`px-3 py-2 text-xs ${tone[x.status] ?? ''}`}>{x.status}</td>
+                  <td className="px-3 py-2">{x.count}</td>
+                  <td className="px-3 py-2 font-display text-lg font-bold text-brand-cyan">{x.average ?? '—'}</td>
+                  <td className="px-3 py-2 text-xs text-slate-400">{x.judges.map((j) => <div key={j.judge} title={j.comment}>{j.judge}: <b className="text-white">{j.total}</b></div>)}</td>
+                </tr>
+              ))}
+              {!sum.length && <tr><td colSpan={7} className="px-3 py-10 text-center text-slate-400">{busy ? 'Loading…' : 'No teams yet.'}</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-3 text-xs text-slate-500">Use the Round 1 ranking to set Shortlisted / Waitlisted in Registrations. Final round lists only shortlisted teams.</p>
+      </div>
+    </div>
+  );
+}
+
 /* ------------------------------------------------------------------- Shell */
 type Call = <T = Record<string, unknown>>(body: Record<string, unknown>) => Promise<(T & { ok: boolean }) | null>;
 type SaveKey = (key: string, value: unknown) => Promise<boolean>;
 const TABS = [
-  { id: 'regs', l: 'Registrations', i: Users }, { id: 'settings', l: 'Settings', i: Settings },
+  { id: 'regs', l: 'Registrations', i: Users }, { id: 'requests', l: 'Change requests', i: Repeat2 }, { id: 'jury', l: 'Jury', i: Gavel }, { id: 'settings', l: 'Settings', i: Settings },
   { id: 'updates', l: 'Announcements', i: Megaphone }, { id: 'content', l: 'Content', i: FileJson },
 ] as const;
 
@@ -321,6 +457,8 @@ export default function Admin() {
         {!cfg ? <p className="flex items-center gap-2 text-slate-400"><Loader2 className="animate-spin" size={16} /> Loading…</p> : (
           <>
             {tab === 'regs' && <Registrations call={call} cfg={cfg} saveSettings={saveSettings} />}
+            {tab === 'requests' && <RequestsTab call={call} />}
+            {tab === 'jury' && <JuryTab call={call} />}
             {tab === 'settings' && <SettingsTab cfg={cfg} saveSettings={saveSettings} call={call} />}
             {tab === 'updates' && <UpdatesTab cfg={cfg} saveKey={saveKey} />}
             {tab === 'content' && <ContentTab cfg={cfg} saveKey={saveKey} call={call} />}
