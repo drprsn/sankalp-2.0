@@ -1,7 +1,8 @@
 import { motion } from 'framer-motion';
-import { ArrowUp, Instagram, Mail, MapPin, Share2 } from 'lucide-react';
+import { ArrowUp, Instagram, Mail, MapPin, Phone, Share2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { EVENT, LINKS, NAV } from '../config/event';
+import { CONTACTS } from '../data/team';
 import { RegisterButton } from '../components/RegisterButton';
 import { Reveal } from '../components/ui';
 import { t } from '../lib/time';
@@ -71,10 +72,13 @@ export function Footer() {
           </ul>
         </div>
         <div>
-          <p className="font-display font-semibold">Contact</p>
+          <p className="font-display font-semibold">Contact &amp; queries</p>
           <ul className="mt-4 space-y-3 text-sm text-slate-400">
             <li><a href={`mailto:${LINKS.email}`} className="flex items-center gap-2 hover:text-white"><Mail size={16} className="text-brand-cyan" />{LINKS.email}</a></li>
             <li><a href={LINKS.instagram} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 hover:text-white"><Instagram size={16} className="text-brand-cyan" />@mvgr_sankalp</a></li>
+            {CONTACTS.map((c) => (
+              <li key={c.phone}><a href={`tel:${c.phone.replace(/\s/g, '')}`} className="flex items-start gap-2 hover:text-white"><Phone size={16} className="mt-0.5 shrink-0 text-brand-cyan" /><span><span className="text-white">{c.name}</span>{c.role && <span className="text-slate-500"> · {c.role}</span>}<br />{c.phone}</span></a></li>
+            ))}
             <li><a href={LINKS.map} target="_blank" rel="noopener noreferrer" className="flex items-start gap-2 hover:text-white"><MapPin size={16} className="mt-0.5 shrink-0 text-brand-cyan" />MVGR College of Engineering, Vizianagaram, Andhra Pradesh</a></li>
           </ul>
         </div>
@@ -82,7 +86,7 @@ export function Footer() {
       <div className="border-t border-white/10 py-6">
         <div className="container-x flex flex-col items-center justify-between gap-2 text-center text-xs text-slate-500 lg:flex-row lg:text-left">
           <p>© 2026–2027 SANKALP · MVGR College of Engineering · Designed and developed by <a href="https://drprsnaidu.in/" target="_blank" rel="noopener noreferrer" className="font-semibold text-slate-300 hover:text-brand-cyan">Dr.PRSN</a></p>
-          <p>All times in IST · Details may be updated by the organising committee</p>
+          <p className="font-display italic text-slate-300">“{EVENT.footerTagline}”</p>
         </div>
       </div>
 

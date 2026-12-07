@@ -1,4 +1,4 @@
-import { CheckCircle2, Download, Gavel, Repeat2, ExternalLink, Eye, EyeOff, FileJson, Image as ImageIcon, Loader2, LogOut, Mail, Megaphone, Plus, RefreshCw, Save, Settings, Trash2, Users } from 'lucide-react';
+import { CheckCircle2, Download, Gavel, Repeat2, UserCog, ExternalLink, Eye, EyeOff, FileJson, Image as ImageIcon, Loader2, LogOut, Mail, Megaphone, Plus, RefreshCw, Save, Settings, Trash2, Users } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { API_URL, EVENT } from '../config/event';
 import { DEFAULTS, api, fileToBase64, isoToLocal, localToIso } from '../lib/api';
@@ -134,6 +134,7 @@ const GROUPS: { title: string; fields: FieldDef[] }[] = [
   { title: 'Home page text', fields: [
     { k: 'tagline', l: 'Tagline', type: 'text' }, { k: 'datesLabel', l: 'Dates label', type: 'text' },
     { k: 'heroLead', l: 'Hero paragraph', type: 'text' }, { k: 'aboutLead', l: 'About paragraph', type: 'text' },
+    { k: 'footerTagline', l: 'Footer tagline', type: 'text' },
     { k: 'venue', l: 'Venue', type: 'text' }, { k: 'introEnabled', l: 'Show poster intro before the website', type: 'bool' },
   ] },
   { title: 'Dates and times (IST)', fields: [
@@ -242,7 +243,6 @@ const CONTENT: { k: string; l: string; hint: string }[] = [
   { k: 'dayProblems', l: 'Event-day problem statements', hint: 'Kept secret by the server until the reveal time. Same fields as screening problems, e.g. id "D-CSE-01".' },
   { k: 'keyDates', l: 'Key dates timeline', hint: 'title, start, end, detail, highlight' },
   { k: 'schedule', l: 'Event-day schedule', hint: 'Day 1 / Day 2 slots: time, start, end, title, type' },
-  { k: 'team', l: 'Organising team', hint: 'Groups with members: name, role, dept, photo, linkedin, website' },
   { k: 'judges', l: 'Judges and mentors', hint: 'name, role, dept, photo, linkedin' },
   { k: 'gallery', l: 'Gallery photos', hint: 'src, caption, category (Winners | Teams at work | Organisers | Moments)' },
   { k: 'faq', l: 'FAQ', hint: 'q, a, tag' },
@@ -409,11 +409,159 @@ function JuryTab({ call }: { call: Call }) {
   );
 }
 
+
+/* ------------------------------------------------------ Team & faculty */
+type M = { name: string; role: string; dept?: string; photo?: string; linkedin?: string; website?: string; bio?: string; roll?: string; phone?: string };
+type G = { id: string; title: string; short: string; subtitle?: string; members: M[] };
+type F = { name: string; designation: string; dept: string };
+const DEPTS = ['CSE', 'DE', 'IECT', 'ECE', 'ME', 'EEE', 'Chemical Engineering', 'Civil Engineering'];
+const normDept = (raw: string) => {
+  const u = raw.toUpperCase();
+  if (/\(CSE\)|COMPUTER SCIENCE|^CSE$/.test(u)) return 'CSE';
+  if (/\(DE\)|DATA ENG|^DE$/.test(u)) return 'DE';
+  if (/IECT|INFORMATION ENG|^IT$/.test(u)) return 'IECT';
+  if (/\(ECE\)|ELECTRONICS AND COMM|^ECE$/.test(u)) return 'ECE';
+  if (/\(EEE\)|ELECTRICAL|^EEE$/.test(u)) return 'EEE';
+  if (/\(ME\)|MECHANICAL|^ME$/.test(u)) return 'ME';
+  if (/CHEM/.test(u)) return 'Chemical Engineering';
+  if (/CIVIL|\(CE\)|^CE$/.test(u)) return 'Civil Engineering';
+  return raw.trim();
+};
+
+function TeamTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Call }) {
+  const [part, setPart] = useState<'team' | 'faculty' | 'contacts'>('team');
+  const [groups, setGroups] = useState<G[]>(() => JSON.parse(JSON.stringify((cfg.team as G[]) ?? DEF.team)));
+  const [gi, setGi] = useState(0);
+  const [fac, setFac] = useState<F[]>(() => (cfg.faculty as F[]) ?? (DEF.faculty as F[]));
+  const [contacts, setContacts] = useState<{ name: string; role: string; phone: string }[]>(() => (cfg.contacts as never) ?? (DEF.contacts as never));
+  const [fd, setFd] = useState('All'); const [paste, setPaste] = useState(''); const [msg, setMsg] = useState(''); const [up, setUp] = useState('');
+  const g = groups[gi];
+  const vol = g?.id === 'volunteers';
+  const setMember = (i: number, patch: Partial<M>) => setGroups((gs) => gs.map((x, j) => (j === gi ? { ...x, members: x.members.map((m, k) => (k === i ? { ...m, ...patch } : m)) } : x)));
+  const move = (i: number, d: number) => setGroups((gs) => gs.map((x, j) => { if (j !== gi) return x; const ms = [...x.members]; const t = i + d; if (t < 0 || t >= ms.length) return x; [ms[i], ms[t]] = [ms[t], ms[i]]; return { ...x, members: ms }; }));
+  const photo = async (i: number, f?: File) => {
+    if (!f) return; setUp(String(i));
+    const r = await call<{ url: string }>({ action: 'uploadImage', name: f.name, type: f.type, data: await fileToBase64(f) });
+    if (r) setMember(i, { photo: r.url }); setUp('');
+  };
+  const parsePaste = (mode: 'replace' | 'add') => {
+    const rows = paste.split(/\r?\n/).map((l) => l.split('\t').map((c) => c.trim())).filter((c) => c.length >= 3)
+      .map((c) => (/^\d+$/.test(c[0]) ? c.slice(1) : c)).filter((c) => c[0] && !/^name$/i.test(c[0]))
+      .map((c) => ({ name: c[0], designation: c[1] ?? '', dept: normDept(c[2] ?? '') }));
+    if (!rows.length) { setMsg('Nothing found. Copy rows from Excel with columns: (S.No) · Name · Designation · Department.'); return; }
+    setFac(mode === 'replace' ? rows : [...fac, ...rows]); setPaste(''); setMsg(`${rows.length} faculty ${mode === 'replace' ? 'loaded' : 'added'}. Click Save.`);
+  };
+  const shownFac = fac.map((f, i) => ({ f, i })).filter(({ f }) => fd === 'All' || f.dept === fd);
+
+  return (
+    <div>
+      <div className="flex flex-wrap gap-2">
+        {([['team', 'Organising team (with photos)'], ['faculty', `Faculty list (${fac.length})`], ['contacts', 'Query contacts']] as const).map(([k, l]) => (
+          <button key={k} onClick={() => { setPart(k); setMsg(''); }} className={`rounded-full px-4 py-2 text-sm ${part === k ? 'bg-white text-ink' : 'border border-white/15 text-slate-300'}`}>{l}</button>
+        ))}
+      </div>
+      {msg && <p className="mt-3 text-sm text-brand-cyan">{msg}</p>}
+
+      {part === 'team' && g && (
+        <div className="mt-5">
+          <div className="flex flex-wrap gap-2">{groups.map((x, j) => <button key={x.id} onClick={() => setGi(j)} className={`rounded-xl px-3 py-2 text-xs ${gi === j ? 'bg-brand-cyan text-ink' : 'border border-white/15 text-slate-300'}`}>{x.short} · {x.members.length}</button>)}</div>
+          <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+            <input className={inp} value={g.title} onChange={(e) => setGroups((gs) => gs.map((x, j) => (j === gi ? { ...x, title: e.target.value } : x)))} placeholder="Section title" />
+            <input className={inp} value={g.subtitle ?? ''} onChange={(e) => setGroups((gs) => gs.map((x, j) => (j === gi ? { ...x, subtitle: e.target.value } : x)))} placeholder="Subtitle" />
+          </div>
+          <div className="mt-4 space-y-3">
+            {g.members.map((m, i) => (
+              <div key={i} className="grid grid-cols-1 gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4 md:grid-cols-[110px_1fr_auto]">
+                <div className="flex flex-col items-center gap-2">
+                  <span className="grid h-24 w-24 place-items-center overflow-hidden rounded-xl bg-navy-800 text-xs text-slate-500">{m.photo ? <img src={m.photo} alt="" className="h-full w-full object-cover" /> : 'No photo'}</span>
+                  <span className="btn-ghost relative !px-3 !py-1 text-[11px]">{up === String(i) ? <Loader2 size={12} className="animate-spin" /> : <ImageIcon size={12} />} Photo<input type="file" accept="image/*" className="absolute inset-0 cursor-pointer opacity-0" onChange={(e) => photo(i, e.target.files?.[0])} /></span>
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <input className={inp} placeholder="Name" value={m.name} onChange={(e) => setMember(i, { name: e.target.value })} />
+                  <input className={inp} placeholder="Role (e.g. Student Coordinator · F7)" value={m.role} onChange={(e) => setMember(i, { role: e.target.value })} />
+                  <input className={inp} placeholder="Department / designation" value={m.dept ?? ''} onChange={(e) => setMember(i, { dept: e.target.value })} />
+                  {vol ? <>
+                    <input className={inp} placeholder="Roll number" value={m.roll ?? ''} onChange={(e) => setMember(i, { roll: e.target.value })} />
+                    <input className={inp} placeholder="Contact number" value={m.phone ?? ''} onChange={(e) => setMember(i, { phone: e.target.value })} />
+                  </> : <>
+                    <input className={inp} placeholder="LinkedIn URL (optional)" value={m.linkedin ?? ''} onChange={(e) => setMember(i, { linkedin: e.target.value })} />
+                    <input className={inp} placeholder="Website / profile URL (optional)" value={m.website ?? ''} onChange={(e) => setMember(i, { website: e.target.value })} />
+                    <textarea className={inp + ' sm:col-span-2'} rows={2} placeholder="Short bio shown with typing effect (optional)" value={m.bio ?? ''} onChange={(e) => setMember(i, { bio: e.target.value })} />
+                  </>}
+                  <input className={inp + ' sm:col-span-2'} placeholder="…or paste a photo link (e.g. /team/name.jpg)" value={m.photo ?? ''} onChange={(e) => setMember(i, { photo: e.target.value })} />
+                </div>
+                <div className="flex gap-2 md:flex-col">
+                  <button onClick={() => move(i, -1)} className="rounded-lg border border-white/15 px-2 py-1 text-xs">↑</button>
+                  <button onClick={() => move(i, 1)} className="rounded-lg border border-white/15 px-2 py-1 text-xs">↓</button>
+                  <button onClick={() => setGroups((gs) => gs.map((x, j) => (j === gi ? { ...x, members: x.members.filter((_, k) => k !== i) } : x)))} className="text-slate-400 hover:text-red-300" aria-label="Remove"><Trash2 size={16} /></button>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="sticky bottom-4 mt-4 flex w-max flex-wrap gap-2 rounded-full border border-white/10 bg-ink/90 p-2 backdrop-blur">
+            <button onClick={() => setGroups((gs) => gs.map((x, j) => (j === gi ? { ...x, members: [...x.members, { name: '', role: '' }] } : x)))} className="btn-ghost !py-2"><Plus size={14} /> Add person</button>
+            <button onClick={async () => { if (await saveKey('team', groups)) setMsg('Team saved. It shows on the website on the next page load.'); }} className="btn-primary !py-2"><Save size={14} /> Save team</button>
+          </div>
+        </div>
+      )}
+
+      {part === 'faculty' && (
+        <div className="mt-5 grid grid-cols-1 gap-6 xl:grid-cols-[1fr_360px]">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <select value={fd} onChange={(e) => setFd(e.target.value)} className={inp + ' max-w-xs bg-navy-900'}><option value="All">All departments</option>{DEPTS.map((d) => <option key={d}>{d}</option>)}</select>
+              <span className="text-xs text-slate-400">{shownFac.length} shown</span>
+            </div>
+            <div className="mt-3 max-h-[60vh] space-y-1.5 overflow-y-auto pr-1">
+              {shownFac.map(({ f, i }) => (
+                <div key={i} className="grid grid-cols-[1fr_1fr_170px_auto] gap-2">
+                  <input className={inp} value={f.name} onChange={(e) => setFac(fac.map((x, k) => (k === i ? { ...x, name: e.target.value } : x)))} />
+                  <input className={inp} value={f.designation} onChange={(e) => setFac(fac.map((x, k) => (k === i ? { ...x, designation: e.target.value } : x)))} />
+                  <select className={inp + ' bg-navy-900'} value={f.dept} onChange={(e) => setFac(fac.map((x, k) => (k === i ? { ...x, dept: e.target.value } : x)))}>{DEPTS.map((d) => <option key={d}>{d}</option>)}</select>
+                  <button onClick={() => setFac(fac.filter((_, k) => k !== i))} className="text-slate-400 hover:text-red-300" aria-label="Remove"><Trash2 size={15} /></button>
+                </div>
+              ))}
+            </div>
+            <div className="mt-3 flex gap-2">
+              <button onClick={() => setFac([...fac, { name: '', designation: 'Assistant Professor', dept: fd === 'All' ? 'CSE' : fd }])} className="btn-ghost !py-2"><Plus size={14} /> Add faculty</button>
+              <button onClick={async () => { if (await saveKey('faculty', fac.filter((f) => f.name.trim()))) setMsg('Faculty list saved.'); }} className="btn-primary !py-2"><Save size={14} /> Save faculty list</button>
+            </div>
+          </div>
+          <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+            <p className="font-semibold">Paste from Excel</p>
+            <p className="mt-1 text-xs text-slate-400">Copy rows with columns: S.No (optional) · Name · Designation · Department. Department can be the full name, e.g. “ELECTRONICS AND COMMUNICATION ENGINEERING (ECE)”.</p>
+            <textarea value={paste} onChange={(e) => setPaste(e.target.value)} rows={10} className={inp + ' mt-3 font-mono text-xs'} placeholder={'1\tDr. A. Name\tProfessor\tCSE'} />
+            <div className="mt-2 flex gap-2"><button onClick={() => parsePaste('add')} className="btn-ghost !py-1.5 text-xs">Add to list</button><button onClick={() => parsePaste('replace')} className="btn-ghost !py-1.5 text-xs">Replace whole list</button></div>
+          </div>
+        </div>
+      )}
+
+      {part === 'contacts' && (
+        <div className="mt-5 max-w-3xl space-y-2">
+          <p className="text-sm text-slate-400">Shown in the footer under “Contact &amp; queries”. Tapping a number calls it on phones.</p>
+          {contacts.map((c, i) => (
+            <div key={i} className="grid grid-cols-[1fr_1fr_160px_auto] gap-2">
+              <input className={inp} placeholder="Name" value={c.name} onChange={(e) => setContacts(contacts.map((x, k) => (k === i ? { ...x, name: e.target.value } : x)))} />
+              <input className={inp} placeholder="Role" value={c.role} onChange={(e) => setContacts(contacts.map((x, k) => (k === i ? { ...x, role: e.target.value } : x)))} />
+              <input className={inp} placeholder="Phone" value={c.phone} onChange={(e) => setContacts(contacts.map((x, k) => (k === i ? { ...x, phone: e.target.value } : x)))} />
+              <button onClick={() => setContacts(contacts.filter((_, k) => k !== i))} className="text-slate-400 hover:text-red-300" aria-label="Remove"><Trash2 size={15} /></button>
+            </div>
+          ))}
+          <div className="flex gap-2 pt-2">
+            <button onClick={() => setContacts([...contacts, { name: '', role: '', phone: '' }])} className="btn-ghost !py-2"><Plus size={14} /> Add contact</button>
+            <button onClick={async () => { if (await saveKey('contacts', contacts.filter((c) => c.name && c.phone))) setMsg('Contacts saved.'); }} className="btn-primary !py-2"><Save size={14} /> Save contacts</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* ------------------------------------------------------------------- Shell */
 type Call = <T = Record<string, unknown>>(body: Record<string, unknown>) => Promise<(T & { ok: boolean }) | null>;
 type SaveKey = (key: string, value: unknown) => Promise<boolean>;
 const TABS = [
-  { id: 'regs', l: 'Registrations', i: Users }, { id: 'requests', l: 'Change requests', i: Repeat2 }, { id: 'jury', l: 'Jury', i: Gavel }, { id: 'settings', l: 'Settings', i: Settings },
+  { id: 'regs', l: 'Registrations', i: Users }, { id: 'requests', l: 'Change requests', i: Repeat2 }, { id: 'jury', l: 'Jury', i: Gavel }, { id: 'team', l: 'Team & faculty', i: UserCog }, { id: 'settings', l: 'Settings', i: Settings },
   { id: 'updates', l: 'Announcements', i: Megaphone }, { id: 'content', l: 'Content', i: FileJson },
 ] as const;
 
@@ -459,6 +607,7 @@ export default function Admin() {
             {tab === 'regs' && <Registrations call={call} cfg={cfg} saveSettings={saveSettings} />}
             {tab === 'requests' && <RequestsTab call={call} />}
             {tab === 'jury' && <JuryTab call={call} />}
+            {tab === 'team' && <TeamTab cfg={cfg} saveKey={saveKey} call={call} />}
             {tab === 'settings' && <SettingsTab cfg={cfg} saveSettings={saveSettings} call={call} />}
             {tab === 'updates' && <UpdatesTab cfg={cfg} saveKey={saveKey} />}
             {tab === 'content' && <ContentTab cfg={cfg} saveKey={saveKey} call={call} />}

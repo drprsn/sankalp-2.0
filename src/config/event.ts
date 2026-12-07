@@ -54,12 +54,13 @@ export const EVENT = {
   logoSmall: '/logos/sankalp-logo-sm.webp',
   registrationPaused: false,
   introEnabled: true, // poster intro screen
+  footerTagline: 'Twenty-four hours. One team. One idea. When we push the code, the bugs step aside. Mind it!',
   teamSize: { min: 2, max: 4 },
   feePerParticipant: 600, // Round 2 only, payable after shortlisting
   prizePool: 30000,
   prizeNote: 'The prize pool may increase depending on the number of participants.',
   eligibility: 'MVGR College of Engineering students — any year, any department',
-  departments: ['CSE', 'IT', 'ECE', 'EEE', 'Data Engineering', 'Mechanical', 'Civil', 'Chemical'],
+  departments: ['CSE', 'DE', 'IECT', 'ECE', 'ME', 'EEE', 'Chemical Engineering', 'Civil Engineering'],
   venue: 'CSE laboratories, MVGR College of Engineering, Vizianagaram',
 };
 

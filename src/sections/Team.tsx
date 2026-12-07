@@ -1,6 +1,8 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { Globe, Linkedin, UserPlus } from 'lucide-react';
-import { useState } from 'react';
+import { ChevronDown, Globe, GraduationCap, Linkedin, Phone, Search, UserPlus, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { EVENT } from '../config/event';
+import { FACULTY } from '../data/faculty';
 import { FUNCTIONS, TEAM, type Member } from '../data/team';
 import { Reveal, SectionHead } from '../components/ui';
 
@@ -9,76 +11,201 @@ const initials = (name: string) => {
   return ((w[0]?.[0] ?? '') + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase();
 };
 
-function Avatar({ m }: { m: Member }) {
+function Photo({ m, className = '' }: { m: Member; className?: string }) {
   const [failed, setFailed] = useState(false);
-  const link = m.website || m.linkedin;
-  const inner = (
-    <div className="relative mx-auto h-28 w-28 sm:h-36 sm:w-36">
-      <div className="absolute -inset-1 rounded-full bg-gradient-to-br from-brand-cyan via-brand-blue to-brand-lime opacity-50 blur-sm transition duration-500 group-hover:opacity-100 group-hover:blur-md" />
-      <div className="relative h-full w-full overflow-hidden rounded-full border-2 border-white/25 bg-navy-800">
-        {m.photo && !failed ? (
-          <img src={m.photo} alt={m.name} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} className="h-full w-full object-cover object-top transition duration-500 group-hover:scale-110" />
-        ) : (
-          <span className="grid h-full w-full place-items-center bg-gradient-to-br from-navy-700 to-navy-900 font-display text-3xl font-bold text-brand-cyan">{initials(m.name)}</span>
-        )}
-      </div>
-    </div>
-  );
-  return link ? <a href={link} target="_blank" rel="noopener noreferrer" aria-label={`${m.name} — profile`}>{inner}</a> : inner;
+  useEffect(() => setFailed(false), [m.photo]);
+  return m.photo && !failed
+    ? <img src={m.photo} alt={m.name} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} className={`object-cover object-top ${className}`} />
+    : <span className={`grid place-items-center bg-gradient-to-br from-navy-700 to-navy-900 font-display font-bold text-brand-cyan ${className}`}>{initials(m.name)}</span>;
 }
 
-function Card({ m, i }: { m: Member; i: number }) {
+/** Types text out character by character. */
+function Typed({ text, delay = 0, speed = 22, className = '' }: { text: string; delay?: number; speed?: number; className?: string }) {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    setN(0);
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { setN(text.length); return; }
+    let id = 0;
+    const start = window.setTimeout(() => { id = window.setInterval(() => setN((x) => { if (x >= text.length) { clearInterval(id); return x; } return x + 1; }), speed); }, delay);
+    return () => { clearTimeout(start); clearInterval(id); };
+  }, [text, delay, speed]);
+  return <span className={className}>{text.slice(0, n)}{n < text.length && <span className="ml-0.5 inline-block h-[1em] w-[2px] translate-y-[2px] animate-pulse bg-brand-cyan" />}</span>;
+}
+
+function Profile({ m, group, onClose }: { m: Member; group: string; onClose: () => void }) {
+  useEffect(() => {
+    document.body.style.overflow = 'hidden';
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', k);
+    return () => { document.body.style.overflow = ''; window.removeEventListener('keydown', k); };
+  }, [onClose]);
+  const lines = [m.role, m.dept, group].filter(Boolean) as string[];
   return (
-    <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i * 0.04, 0.4) }}
-      className="group card card-hover flex flex-col items-center !p-4 text-center sm:!p-6">
-      <Avatar m={m} />
-      <h3 className="mt-4 font-display text-base font-semibold leading-tight sm:text-lg">{m.name}</h3>
-      <p className="mt-1 text-xs text-brand-cyan sm:text-sm">{m.role}</p>
-      {m.dept && <p className="mt-1 text-[11px] leading-snug text-slate-400 sm:text-xs">{m.dept}</p>}
-      {(m.linkedin || m.website) && (
-        <div className="mt-auto flex gap-2 pt-3">
-          {m.linkedin && <a href={m.linkedin} target="_blank" rel="noopener noreferrer" aria-label={`${m.name} on LinkedIn`} className="grid h-8 w-8 place-items-center rounded-full border border-white/15 text-slate-300 transition hover:border-[#0A66C2] hover:bg-[#0A66C2] hover:text-white"><Linkedin size={14} /></a>}
-          {m.website && <a href={m.website} target="_blank" rel="noopener noreferrer" aria-label={`${m.name} — website`} className="grid h-8 w-8 place-items-center rounded-full border border-white/15 text-slate-300 transition hover:border-brand-cyan hover:bg-brand-cyan hover:text-ink"><Globe size={14} /></a>}
+    <motion.div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
+      <motion.div role="dialog" aria-modal="true" aria-label={m.name} onClick={(e) => e.stopPropagation()}
+        className="relative grid w-full max-w-3xl grid-cols-1 overflow-hidden rounded-3xl border border-white/10 bg-navy-900 shadow-2xl sm:grid-cols-[1fr_1.2fr]"
+        initial={{ scale: 0.85, y: 30, opacity: 0 }} animate={{ scale: 1, y: 0, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }} transition={{ type: 'spring', damping: 24, stiffness: 260 }}>
+        <div className="relative aspect-square bg-navy-800 sm:aspect-auto sm:min-h-[380px]">
+          <Photo m={m} className="absolute inset-0 h-full w-full text-7xl" />
+          <div className="absolute inset-0 bg-gradient-to-t from-navy-900 via-transparent to-transparent sm:bg-gradient-to-r sm:from-transparent sm:to-navy-900/60" />
         </div>
-      )}
+        <div className="relative flex flex-col p-6 sm:p-8">
+          <button onClick={onClose} aria-label="Close" className="absolute right-4 top-4 grid h-10 w-10 place-items-center rounded-full border border-white/15 hover:bg-white/10"><X size={18} /></button>
+          <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-brand-cyan">SANKALP 2.0 · Team</p>
+          <h3 className="mt-3 pr-10 font-display text-2xl font-bold leading-tight sm:text-3xl"><Typed text={m.name} speed={30} /></h3>
+          <div className="mt-4 space-y-1.5 font-mono text-sm text-slate-300">
+            {lines.map((l, i) => <p key={i}><span className="text-brand-cyan">&gt; </span><Typed text={l} delay={m.name.length * 30 + i * 450} /></p>)}
+          </div>
+          {m.bio && <p className="mt-5 text-sm leading-relaxed text-slate-300"><Typed text={m.bio} delay={m.name.length * 30 + lines.length * 450 + 200} speed={14} /></p>}
+          <div className="mt-auto flex flex-wrap gap-2 pt-6">
+            {m.website && <a href={m.website} target="_blank" rel="noopener noreferrer" className="btn-ghost !px-4 !py-2 text-xs"><Globe size={14} /> {m.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '').slice(0, 34)}</a>}
+            {m.linkedin && <a href={m.linkedin} target="_blank" rel="noopener noreferrer" className="btn !bg-[#0A66C2] !px-4 !py-2 text-xs text-white"><Linkedin size={14} /> LinkedIn</a>}
+          </div>
+        </div>
+      </motion.div>
     </motion.div>
   );
 }
 
+function Card({ m, i, onOpen }: { m: Member; i: number; onOpen: () => void }) {
+  return (
+    <motion.button onClick={onOpen} initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i * 0.04, 0.4) }}
+      className="group card card-hover flex flex-col items-center !p-4 text-center sm:!p-6" aria-label={`Open profile of ${m.name}`}>
+      <span className="relative mx-auto block h-28 w-28 sm:h-36 sm:w-36">
+        <span className="absolute -inset-1 rounded-full bg-gradient-to-br from-brand-cyan via-brand-blue to-brand-lime opacity-50 blur-sm transition duration-500 group-hover:opacity-100 group-hover:blur-md" />
+        <span className="relative block h-full w-full overflow-hidden rounded-full border-2 border-white/25"><Photo m={m} className="h-full w-full text-3xl transition duration-500 group-hover:scale-110" /></span>
+      </span>
+      <span className="mt-4 font-display text-base font-semibold leading-tight sm:text-lg">{m.name}</span>
+      <span className="mt-1 text-xs text-brand-cyan sm:text-sm">{m.role}</span>
+      {m.dept && <span className="mt-1 text-[11px] leading-snug text-slate-400 sm:text-xs">{m.dept}</span>}
+      <span className="mt-3 text-[11px] text-slate-500 opacity-0 transition group-hover:opacity-100">Tap to view</span>
+    </motion.button>
+  );
+}
+
+/** Volunteers: two scrolling rows of photos; hover or tap shows name, department, roll number and contact. */
+function Volunteers({ members }: { members: Member[] }) {
+  const [hover, setHover] = useState<string | null>(null);
+  const rows = [members, [...members].reverse()];
+  return (
+    <div className="-my-6">
+      {rows.map((row, r) => (
+        <div key={r} className={`group/row relative overflow-hidden ${r ? 'pb-4 pt-32' : 'pb-32 pt-4'} [mask-image:linear-gradient(90deg,transparent,black_8%,black_92%,transparent)]`}>
+          <div className={`flex w-max gap-6 group-hover/row:[animation-play-state:paused] ${r ? 'animate-[marquee_45s_linear_infinite_reverse]' : 'animate-[marquee_40s_linear_infinite]'}`}>
+            {[...row, ...row, ...(row.length < 6 ? [...row, ...row] : [])].map((m, i) => {
+              const key = `${r}-${i}`;
+              return (
+                <button key={key} onMouseEnter={() => setHover(key)} onMouseLeave={() => setHover(null)} onClick={() => setHover(hover === key ? null : key)} className="relative shrink-0" aria-label={m.name}>
+                  <span className={`block h-24 w-24 overflow-hidden rounded-2xl border-2 transition sm:h-28 sm:w-28 ${hover === key ? 'scale-110 border-brand-cyan' : 'border-white/15'}`}><Photo m={m} className="h-full w-full text-2xl" /></span>
+                  <AnimatePresence>
+                    {hover === key && (
+                      <motion.span initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+                        className={`absolute left-1/2 z-20 w-56 -translate-x-1/2 rounded-xl border border-white/15 bg-navy-900/95 p-3 text-left text-xs shadow-xl backdrop-blur ${r ? 'bottom-full mb-3' : 'top-full mt-3'}`}>
+                        <span className="block font-display text-sm font-semibold text-white">{m.name}</span>
+                        {m.dept && <span className="block text-slate-300">{m.dept}</span>}
+                        {m.roll && <span className="block font-mono text-slate-400">{m.roll}</span>}
+                        {m.phone && <a href={`tel:${m.phone}`} onClick={(e) => e.stopPropagation()} className="mt-1 flex items-center gap-1 text-brand-cyan"><Phone size={11} />{m.phone}</a>}
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function FacultyDirectory() {
+  const depts = EVENT.departments;
+  const [dept, setDept] = useState('All');
+  const [q, setQ] = useState('');
+  const list = useMemo(() => FACULTY.filter((f) => (dept === 'All' || f.dept === dept) && (!q || `${f.name} ${f.designation}`.toLowerCase().includes(q.toLowerCase()))), [dept, q]);
+  const groups = (dept === 'All' ? depts : [dept]).map((d) => ({ d, items: list.filter((f) => f.dept === d) })).filter((g) => g.items.length);
+  return (
+    <div>
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <label className="relative sm:w-72">
+          <span className="sr-only">Department</span>
+          <select value={dept} onChange={(e) => setDept(e.target.value)} className="w-full appearance-none rounded-full border border-white/15 bg-navy-900 py-3 pl-5 pr-10 text-sm focus:border-brand-cyan/60 focus:outline-none">
+            <option value="All">All departments ({FACULTY.length})</option>
+            {depts.map((d) => <option key={d} value={d}>{d} ({FACULTY.filter((f) => f.dept === d).length})</option>)}
+          </select>
+          <ChevronDown size={16} className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-slate-400" />
+        </label>
+        <label className="relative flex-1">
+          <span className="sr-only">Search faculty</span>
+          <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or designation…" className="w-full rounded-full border border-white/15 bg-white/5 py-3 pl-11 pr-4 text-sm placeholder:text-slate-500 focus:border-brand-cyan/60 focus:outline-none" />
+        </label>
+      </div>
+      <div className="mt-6 space-y-6">
+        {groups.map((g) => (
+          <motion.div key={g.d} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+            <p className="mb-3 flex items-center gap-2 font-display font-semibold"><GraduationCap size={18} className="text-brand-cyan" />{g.d} <span className="text-xs font-normal text-slate-500">{g.items.length}</span></p>
+            <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {g.items.map((f) => (
+                <li key={f.name + f.dept} className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5">
+                  <p className="text-sm font-semibold text-white">{f.name}</p><p className="text-xs text-slate-400">{f.designation}</p>
+                </li>
+              ))}
+            </ul>
+          </motion.div>
+        ))}
+        {!groups.length && <p className="py-10 text-center text-slate-400">No faculty match “{q}”.</p>}
+      </div>
+    </div>
+  );
+}
+
 export function Team() {
-  const [tab, setTab] = useState(TEAM[0].id);
-  const active = TEAM.find((g) => g.id === tab) ?? TEAM[0];
+  const tabs = [...TEAM.map((g) => ({ id: g.id, short: g.short, n: g.members.length })), { id: 'faculty', short: 'Faculty', n: FACULTY.length }];
+  const [tab, setTab] = useState(TEAM[0]?.id ?? 'faculty');
+  const [open, setOpen] = useState<Member | null>(null);
+  const active = TEAM.find((g) => g.id === tab);
+  const isVol = active?.id === 'volunteers';
 
   return (
     <section id="team" className="section">
       <div className="container-x">
-        <SectionHead center eyebrow="10 · The people" title={<>Meet the <span className="text-gradient">organising team</span></>} lead="Leadership, faculty and students who make SANKALP happen. Tap a photo to open their profile." />
+        <SectionHead center eyebrow="10 · The people" title={<>Meet the <span className="text-gradient">organising team</span></>} lead="Leadership, faculty and students from every department who make SANKALP happen. Tap a photo to know more." />
 
         <Reveal className="-mx-5 mt-10 flex gap-2 overflow-x-auto px-5 pb-2 sm:mx-0 sm:flex-wrap sm:justify-center sm:px-0 [&::-webkit-scrollbar]:hidden">
-          {TEAM.map((g) => (
+          {tabs.map((g) => (
             <button key={g.id} onClick={() => setTab(g.id)} className={`relative shrink-0 rounded-full px-4 py-2.5 text-sm font-semibold transition ${tab === g.id ? 'text-ink' : 'border border-white/15 text-slate-300 hover:text-white'}`}>
               {tab === g.id && <motion.span layoutId="team-pill" className="absolute inset-0 rounded-full bg-gradient-to-r from-brand-cyan to-brand-blue" />}
-              <span className="relative">{g.short}{g.members.length > 0 && <span className="ml-1.5 opacity-60">{g.members.length}</span>}</span>
+              <span className="relative">{g.short}{g.n > 0 && <span className="ml-1.5 opacity-60">{g.n}</span>}</span>
             </button>
           ))}
         </Reveal>
 
         <AnimatePresence mode="wait">
-          <motion.div key={active.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="mt-10">
-            <div className="mb-8 text-center">
-              <h3 className="font-display text-2xl font-semibold">{active.title}</h3>
-              {active.subtitle && <p className="mt-1 text-sm text-slate-400">{active.subtitle}</p>}
-            </div>
-            {active.members.length > 0 ? (
-              <div className={`mx-auto grid gap-3 sm:gap-5 ${({ 1: 'max-w-xs grid-cols-1', 2: 'max-w-xl grid-cols-2', 3: 'max-w-4xl grid-cols-2 sm:grid-cols-3', 4: 'max-w-5xl grid-cols-2 lg:grid-cols-4' } as Record<number, string>)[active.members.length] ?? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5'}`}>
-                {active.members.map((m, i) => <Card key={m.name + i} m={m} i={i} />)}
-              </div>
-            ) : (
-              <div className="mx-auto max-w-md rounded-3xl border border-dashed border-white/20 bg-white/[0.02] p-10 text-center">
-                <UserPlus className="mx-auto text-brand-cyan" size={36} />
-                <p className="mt-4 font-display text-lg font-semibold">Team being finalised</p>
-                <p className="mt-1 text-sm text-slate-400">Names and photos will be added here soon.</p>
-              </div>
+          <motion.div key={tab} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="mt-10">
+            {tab === 'faculty' ? (
+              <>
+                <div className="mb-8 text-center"><h3 className="font-display text-2xl font-semibold">Faculty of MVGRCE(A)</h3><p className="mt-1 text-sm text-slate-400">Faculty from all eight departments supporting SANKALP 2.0</p></div>
+                <FacultyDirectory />
+              </>
+            ) : active && (
+              <>
+                <div className="mb-8 text-center">
+                  <h3 className="font-display text-2xl font-semibold">{active.title}</h3>
+                  {active.subtitle && <p className="mt-1 text-sm text-slate-400">{active.subtitle}</p>}
+                </div>
+                {active.members.length === 0 ? (
+                  <div className="mx-auto max-w-md rounded-3xl border border-dashed border-white/20 bg-white/[0.02] p-10 text-center">
+                    <UserPlus className="mx-auto text-brand-cyan" size={36} />
+                    <p className="mt-4 font-display text-lg font-semibold">Team being finalised</p>
+                    <p className="mt-1 text-sm text-slate-400">Names and photos will be added here soon.</p>
+                  </div>
+                ) : isVol ? <Volunteers members={active.members} /> : (
+                  <div className={`mx-auto grid gap-3 sm:gap-5 ${({ 1: 'max-w-xs grid-cols-1', 2: 'max-w-xl grid-cols-2', 3: 'max-w-4xl grid-cols-2 sm:grid-cols-3', 4: 'max-w-5xl grid-cols-2 lg:grid-cols-4' } as Record<number, string>)[active.members.length] ?? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5'}`}>
+                    {active.members.map((m, i) => <Card key={m.name + i} m={m} i={i} onOpen={() => setOpen(m)} />)}
+                  </div>
+                )}
+              </>
             )}
           </motion.div>
         </AnimatePresence>
@@ -90,6 +217,7 @@ export function Team() {
           </div>
         </Reveal>
       </div>
+      <AnimatePresence>{open && <Profile m={open} group={active?.title ?? ''} onClose={() => setOpen(null)} />}</AnimatePresence>
     </section>
   );
 }

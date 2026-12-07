@@ -3,7 +3,8 @@ import { POSTERS } from '../data/posters';
 import { GALLERY } from '../data/gallery';
 import { DAY_PROBLEMS, SCREENING_PROBLEMS } from '../data/problems';
 import { SHORTLISTED, WAITLISTED, WINNERS } from '../data/results';
-import { FUNCTIONS, JUDGES, TEAM } from '../data/team';
+import { FACULTY } from '../data/faculty';
+import { CONTACTS, FUNCTIONS, JUDGES, TEAM } from '../data/team';
 import { UPDATES } from '../data/updates';
 
 export const apiReady = () => !!API_URL;
@@ -24,7 +25,7 @@ export async function apiGet<T = Record<string, unknown>>(params: Record<string,
 export const SETTING_KEYS = [
   'registrationOpens', 'registrationCloses', 'resultsPublishAt', 'dayRevealAt', 'start', 'end',
   'prizePool', 'feePerParticipant', 'prizeNote', 'tagline', 'logo', 'logoSmall',
-  'heroLead', 'aboutLead', 'changeRequestsCloseAt', 'introEnabled', 'registrationPaused', 'venue', 'datesLabel',
+  'heroLead', 'aboutLead', 'footerTagline', 'changeRequestsCloseAt', 'introEnabled', 'registrationPaused', 'venue', 'datesLabel',
 ] as const;
 export const LINK_KEYS = ['email', 'instagram', 'rulebook', 'consentLetter', 'pptTemplate', 'problemStatements'] as const;
 
@@ -32,6 +33,7 @@ export const LINK_KEYS = ['email', 'instagram', 'rulebook', 'consentLetter', 'pp
 export const LISTS = {
   updates: UPDATES, keyDates: KEY_DATES, schedule: SCHEDULE, problems: SCREENING_PROBLEMS, dayProblems: DAY_PROBLEMS,
   team: TEAM, judges: JUDGES, gallery: GALLERY, faq: FAQ, winners: WINNERS,
+  faculty: FACULTY, contacts: CONTACTS,
   posters: POSTERS, rules: RULE_GROUPS, facilities: FACILITIES, bring: BRING_LIST, pptStructure: PPT_STRUCTURE, functions: FUNCTIONS,
 } as const;
 export const DEFAULTS = JSON.parse(JSON.stringify({ ...LISTS, criteria: CRITERIA, settings: { ...EVENT, ...LINKS } }));
