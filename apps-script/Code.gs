@@ -64,8 +64,9 @@ function setup() {
   };
   const reg = ensure(SH.REG, REG_HEADERS);
   const col = (h) => REG_HEADERS.indexOf(h) + 1;
-  reg.getRange(2, col('Status'), 2000, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(STATUSES, true).build());
-  reg.getRange(2, col('Fee paid'), 2000, 1).insertCheckboxes();
+  const rowsTotal = Math.max(reg.getMaxRows() - 1, 1);
+  reg.getRange(2, col('Status'), rowsTotal, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(STATUSES, true).build());
+  tidyRegistrations_(reg);
   ensure(SH.CFG, ['Key', 'Value (JSON)']);
   ensure(SH.JURY, JURY_HEADERS);
   ensure(SH.SCORES, SCORE_HEADERS);
@@ -81,9 +82,37 @@ function setup() {
   Logger.log('Teams folder: https://drive.google.com/drive/folders/' + props.getProperty('FOLDER_ID'));
 }
 
+/**
+ * Older versions pre-filled 2000 "Fee paid" checkboxes, which made Google treat every row as used: new teams were added
+ * far below and the admin page counted empty rows. This moves real teams back to the top and removes empty checkboxes.
+ */
+function tidyRegistrations_(reg) {
+  const width = REG_HEADERS.length; const last = reg.getLastRow();
+  if (last < 2) return;
+  const all = reg.getRange(2, 1, last - 1, width).getValues();
+  const real = all.filter((r) => String(r[0]).trim() !== '');
+  const feeCol = REG_HEADERS.indexOf('Fee paid') + 1;
+  reg.getRange(2, 1, last - 1, width).clearContent();
+  try { reg.getRange(2, feeCol, last - 1, 1).removeCheckboxes(); } catch (e) { /* none */ }
+  if (real.length) {
+    reg.getRange(2, 1, real.length, width).setValues(real);
+    reg.getRange(2, feeCol, real.length, 1).insertCheckboxes();
+    reg.getRange(2, feeCol, real.length, 1).setValues(real.map((r) => [r[feeCol - 1] === true]));
+  }
+  Logger.log('Registrations tidied: ' + real.length + ' teams kept at the top.');
+}
+
 /* ================================================================= HELPERS */
 
 const P = () => PropertiesService.getScriptProperties();
+/** Adds a row right after the last row that has something in column A (blank checkbox rows do not count). */
+function addRow_(name, row) {
+  const sh = sheet_(name); const last = sh.getLastRow();
+  let n = last;
+  if (last > 1) { const a = sh.getRange(1, 1, last, 1).getValues(); n = 1; for (let i = a.length - 1; i >= 0; i--) if (String(a[i][0]).trim() !== '') { n = i + 1; break; } }
+  sh.getRange(n + 1, 1, 1, row.length).setValues([row]);
+  return n + 1;
+}
 const ss_ = () => SpreadsheetApp.openById(P().getProperty('SHEET_ID'));
 const sheet_ = (n) => ss_().getSheetByName(n);
 const out_ = (o) => ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
@@ -100,7 +129,7 @@ function table_(name, headers) {
     const o = { _row: i + 2 };
     headers.forEach((h, j) => { o[h] = r[j] instanceof Date ? r[j].toISOString() : r[j]; });
     return o;
-  });
+  }).filter((o) => String(o[headers[0]]).trim() !== ''); // ignore empty rows (e.g. leftover checkboxes)
 }
 const regs_ = () => table_(SH.REG, REG_HEADERS);
 function setCell_(name, headers, row, header, value) { sheet_(name).getRange(row, headers.indexOf(header) + 1).setValue(value); }
@@ -117,7 +146,7 @@ function setConfigKey_(key, value) {
   const json = JSON.stringify(value);
   if (json.length > 49000) throw new Error('"' + key + '" is too large to save.');
   const i = keys.indexOf(key);
-  if (i >= 0) sh.getRange(i + 2, 2).setValue(json); else sh.appendRow([key, json]);
+  if (i >= 0) sh.getRange(i + 2, 2).setValue(json); else addRow_(SH.CFG, [key, json]);
   bust_();
 }
 const settings_ = () => getConfig_().settings || {};
@@ -293,6 +322,7 @@ function doPost(e) {
     if (a === 'uploadImage') return out_(uploadImage_(b));
     if (a === 'uploadDoc') return out_(uploadDoc_(b));
     if (a === 'deleteTeam') { lock.waitLock(20000); return out_(deleteTeam_(b.teamId)); }
+    if (a === 'deleteTeams') { lock.waitLock(25000); const ids = (Array.isArray(b.teamIds) ? b.teamIds : []).slice(0, 500); const res = ids.map((id) => deleteTeam_(id)); return out_({ ok: true, deleted: res.filter((x) => x.ok).length, failed: res.filter((x) => !x.ok).map((x) => x.error), next: 'SANKALP' + nextTeamNo_(regs_()) }); }
     if (a === 'nextTeamId') return out_({ ok: true, next: 'SANKALP' + nextTeamNo_(regs_()), count: regs_().length });
     if (a === 'listRequests') return out_({ ok: true, rows: table_(SH.REQ, REQ_HEADERS) });
     if (a === 'decideRequest') { lock.waitLock(20000); return out_(decideRequest_(b)); }
@@ -374,7 +404,8 @@ function register_(b) {
   const row = [teamId, new Date(), team, clean_(b.problemId, 20), clean_(b.problemTitle, 120), members.length];
   for (let i = 0; i < MAX_MEMBERS; i++) { const m = members[i]; row.push.apply(row, m ? MKEYS.map((k) => (k === 'phone' ? "'" + m[k] : m[k])) : MKEYS.map(() => '')); }
   row.push(rolls.join(', '), folder.getUrl(), ppt.getUrl(), 'Submitted', false, '', '', '', mentor, mentorDept);
-  sheet_(SH.REG).appendRow(row);
+  const at = addRow_(SH.REG, row);
+  try { const fc = REG_HEADERS.indexOf('Fee paid') + 1; sheet_(SH.REG).getRange(at, fc).insertCheckboxes().setValue(false); } catch (e) { /* plain value is fine */ }
   bust_();
 
   const r = regs_().find((x) => x['Team ID'] === teamId);
@@ -435,7 +466,7 @@ function requestChange_(b) {
   } else return { ok: false, error: 'Choose what to change.' };
 
   const id = 'REQ-' + r['Team ID'] + '-' + Utilities.getUuid().slice(0, 4).toUpperCase();
-  sheet_(SH.REQ).appendRow([id, r['Team ID'], r['Team name'], b.type === 'name' ? 'Team name' : 'Member', JSON.stringify(details), reason, 'Pending', new Date(), '', '']);
+  addRow_(SH.REQ, [id, r['Team ID'], r['Team name'], b.type === 'name' ? 'Team name' : 'Member', JSON.stringify(details), reason, 'Pending', new Date(), '', '']);
   setCell_(SH.REG, REG_HEADERS, r._row, 'Modification', 'Requested (' + id + ')');
   mail_(emailsOf_(r), 'SANKALP 2.0 — Change request received · ' + r['Team ID'], 'Change request received',
     '<p>Dear team,</p>' + teamHead_(r) + '<p>Your request <b>' + id + '</b> (' + (b.type === 'name' ? 'team name → <b>' + esc_(details.newName) + '</b>' : 'replace member ' + esc_(details.oldMember.name) + ' with <b>' + esc_(details.newMember.name) + '</b>') + ') is waiting for approval. Nothing changes until the organisers approve it.</p>');
@@ -589,7 +620,7 @@ function saveJudge_(b) {
     if (pw) { if (pw.length < 6) return { ok: false, error: 'Password must have at least 6 characters.' }; const salt = Utilities.getUuid(); setCell_(SH.JURY, JURY_HEADERS, j._row, 'Salt', salt); setCell_(SH.JURY, JURY_HEADERS, j._row, 'Hash', hash_(salt, pw)); }
   } else {
     const salt = Utilities.getUuid();
-    sheet_(SH.JURY).appendRow([u, clean_(b.name, 80), clean_(b.designation, 120), rounds.join(','), salt, hash_(salt, pw), true, new Date()]);
+    addRow_(SH.JURY, [u, clean_(b.name, 80), clean_(b.designation, 120), rounds.join(','), salt, hash_(salt, pw), true, new Date()]);
   }
   return { ok: true };
 }
@@ -648,7 +679,7 @@ function judgeScore_(b) {
   const key = round + '|' + b.teamId + '|' + j.username;
   const row = [key, round, b.teamId, j.username, JSON.stringify(scores), total, clean_(b.comment, 500), new Date()];
   const ex = table_(SH.SCORES, SCORE_HEADERS).find((s) => s['Key'] === key);
-  if (ex) sheet_(SH.SCORES).getRange(ex._row, 1, 1, row.length).setValues([row]); else sheet_(SH.SCORES).appendRow(row);
+  if (ex) sheet_(SH.SCORES).getRange(ex._row, 1, 1, row.length).setValues([row]); else addRow_(SH.SCORES, row);
   return { ok: true, total };
 }
 
@@ -719,7 +750,7 @@ function teamUpdate_(b) {
   const key = r['Team ID'] + '|' + cp.id;
   const row = [key, r['Team ID'], cp.id, JSON.stringify(data), new Date(), false];
   const ex = table_(SH.PROG, PROG_HEADERS).find((x) => x['Key'] === key);
-  if (ex) sheet_(SH.PROG).getRange(ex._row, 1, 1, row.length).setValues([row]); else sheet_(SH.PROG).appendRow(row);
+  if (ex) sheet_(SH.PROG).getRange(ex._row, 1, 1, row.length).setValues([row]); else addRow_(SH.PROG, row);
   return { ok: true };
 }
 function listProgress_() {

@@ -47,3 +47,10 @@ export const EDITIONS: { year: string; name: string; text: string; href: string;
   { year: '2025', name: 'SANKALP', text: 'The first edition of MVGR’s 24-hour hackathon.', href: '' },
   { year: '2027', name: 'SANKALP 2.0', text: 'All departments, screening by judges, in collaboration with HackerRank.', href: '#top', current: true },
 ];
+
+/** Extras provided by the partner (shown under the prize pool). icon: award | cert | sparkles | gift */
+export const PARTNER_PERKS: { icon: string; title: string; text: string }[] = [
+  { icon: 'award', title: 'SkillUp certifications', text: 'Original HackerRank SkillUp certifications for the top three winning teams.' },
+  { icon: 'cert', title: 'Certificates for all', text: 'Participation certificates for every participant.' },
+  { icon: 'sparkles', title: '1,000+ AI tools', text: 'Access to 1,000+ AI tools for the winners.' },
+];

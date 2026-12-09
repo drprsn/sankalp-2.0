@@ -65,7 +65,7 @@ export const TEAM: TeamGroup[] = [
   ] },
   { id: 'organising-secretaries', tier: 'faculty', title: 'Organising Secretaries', short: 'Organising Secretaries', subtitle: 'Faculty members', members: [] },
   { id: 'liaisons', tier: 'faculty', title: 'Departmental Liaisons', short: 'Departmental Liaisons', subtitle: 'Department-wise faculty representatives', members: [] },
-  { id: 'associates', tier: 'faculty', title: 'Faculty Associates', short: 'Faculty Associates', subtitle: 'Other associated faculty members', members: [] },
+  { id: 'associates', tier: 'faculty', title: 'Faculty Associates', short: 'Faculty Associates', subtitle: 'Faculty of MVGRCE(A)', members: [] },
   { id: 'student-organisers', tier: 'students', title: 'Student Organisers', short: 'Student Organisers', subtitle: 'Final-year students', members: [] },
   { id: 'student-coordinators', tier: 'students', title: 'Student Coordinators', short: 'Student Coordinators', subtitle: 'Third-year students', members: [] },
   { id: 'volunteers', tier: 'students', title: 'Student Volunteers', short: 'Volunteers', subtitle: 'Second-year students', members: [] },

@@ -7,7 +7,7 @@ import { FACULTY } from '../data/faculty';
 import { CONTACTS, FUNCTIONS, JUDGES, MENTORS, PARTNERS, TEAM, type TeamGroup } from '../data/team';
 import { UPDATES } from '../data/updates';
 import { MENTOR_STATE } from './mentors';
-import { CHECKLIST, EDITIONS, MARQUEE, MISSION_BADGES, ROUND_STEPS } from '../data/content';
+import { CHECKLIST, EDITIONS, MARQUEE, MISSION_BADGES, PARTNER_PERKS, ROUND_STEPS } from '../data/content';
 
 export const apiReady = () => !!API_URL;
 
@@ -37,7 +37,7 @@ export const LISTS = {
   updates: UPDATES, keyDates: KEY_DATES, schedule: SCHEDULE, problems: SCREENING_PROBLEMS, dayProblems: DAY_PROBLEMS,
   team: TEAM, judges: JUDGES, mentors: MENTORS, partners: PARTNERS, gallery: GALLERY, faq: FAQ, winners: WINNERS,
   faculty: FACULTY, contacts: CONTACTS,
-  posters: POSTERS, missionBadges: MISSION_BADGES, roundSteps: ROUND_STEPS, checklist: CHECKLIST, marquee: MARQUEE, editions: EDITIONS, rules: RULE_GROUPS, facilities: FACILITIES, bring: BRING_LIST, pptStructure: PPT_STRUCTURE, functions: FUNCTIONS,
+  posters: POSTERS, missionBadges: MISSION_BADGES, roundSteps: ROUND_STEPS, checklist: CHECKLIST, marquee: MARQUEE, editions: EDITIONS, partnerPerks: PARTNER_PERKS, rules: RULE_GROUPS, facilities: FACILITIES, bring: BRING_LIST, pptStructure: PPT_STRUCTURE, functions: FUNCTIONS,
 } as const;
 export const DEFAULTS = JSON.parse(JSON.stringify({ ...LISTS, criteria: CRITERIA, settings: { ...EVENT, ...LINKS } }));
 

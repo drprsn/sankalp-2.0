@@ -165,78 +165,126 @@ function FacultyDirectory() {
   );
 }
 
-const TIERS: { id: Tier | 'faculty-list'; short: string; title: string }[] = [
-  { id: 'leadership', short: 'Leadership', title: 'Patrons and Convenors' },
-  { id: 'faculty', short: 'Faculty team', title: 'Faculty organising team' },
-  { id: 'students', short: 'Student team', title: 'Student organising team' },
-  { id: 'faculty-list', short: 'All faculty', title: 'Faculty of MVGRCE(A)' },
+const COLS: { id: Tier; title: string; hint: string }[] = [
+  { id: 'leadership', title: 'Leadership', hint: 'Patrons and Convenors' },
+  { id: 'faculty', title: 'Faculty team', hint: 'Co-convenors to faculty associates' },
+  { id: 'students', title: 'Student team', hint: 'Organisers, coordinators and volunteers' },
 ];
 const tierOf = (g: TeamGroup): Tier => g.tier ?? (/student|volunteer/.test(g.id) ? 'students' : /patron|convenor|leadership/.test(g.id) && g.id !== 'co-convenors' ? 'leadership' : 'faculty');
-const gridFor = (n: number) => ({ 1: 'max-w-xs grid-cols-1', 2: 'max-w-xl grid-cols-2', 3: 'max-w-4xl grid-cols-2 sm:grid-cols-3', 4: 'max-w-5xl grid-cols-2 lg:grid-cols-4' } as Record<number, string>)[n] ?? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5';
+/** "Faculty Associates" are all faculty of MVGRCE(A): the level shows the faculty directory. */
+const isFacultyLevel = (g: TeamGroup) => g.id === 'associates';
+const FACULTY_AS_MEMBERS: Member[] = FACULTY.map((f) => ({ name: f.name, role: f.designation || 'Faculty', dept: f.dept }));
+const peopleOf = (g: TeamGroup) => (isFacultyLevel(g) ? FACULTY_AS_MEMBERS : g.members);
 
-function Group({ g, onOpen }: { g: TeamGroup; onOpen: (m: Member) => void }) {
+/** Overlapping photo circles; each shows the name on hover. They spread out when the row is hovered. */
+function AvatarStack({ list, max = 5 }: { list: Member[]; max?: number }) {
+  const shown = list.slice(0, max); const more = list.length - shown.length;
   return (
-    <div className="relative">
-      <div className="mb-6 flex items-center justify-center gap-3 text-center">
-        <span className="hidden h-px flex-1 bg-gradient-to-r from-transparent to-white/15 sm:block" />
-        <div>
-          <h3 className="font-display text-2xl font-semibold">{g.title}</h3>
-          {g.subtitle && <p className="mt-1 text-sm text-slate-400">{g.subtitle}</p>}
-        </div>
-        <span className="hidden h-px flex-1 bg-gradient-to-l from-transparent to-white/15 sm:block" />
-      </div>
-      {g.members.length === 0 ? (
-        <p className="mx-auto flex max-w-sm items-center justify-center gap-2 rounded-2xl border border-dashed border-white/20 bg-white/[0.02] px-5 py-4 text-sm text-slate-400"><UserPlus size={16} className="text-brand-cyan" /> Names will be added soon</p>
-      ) : g.id === 'volunteers' ? <Volunteers members={g.members} /> : (
-        <div className={`mx-auto grid gap-3 sm:gap-5 ${gridFor(g.members.length)}`}>
-          {g.members.map((m, i) => <Card key={m.name + i} m={m} i={i} onOpen={() => onOpen(m)} />)}
-        </div>
-      )}
+    <div className="flex items-center -space-x-3 transition-all duration-300 group-hover:-space-x-1">
+      {shown.map((m, i) => (
+        <motion.span key={m.name + i} className="group/av relative" initial={{ opacity: 0, scale: 0.6 }} whileInView={{ opacity: 1, scale: 1 }} viewport={{ once: true }} transition={{ delay: i * 0.05 }}>
+          <Photo m={m} className="h-10 w-10 rounded-full border-2 border-snow text-[11px] shadow-sm" />
+          <span className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 -translate-x-1/2 whitespace-nowrap rounded-md bg-ink px-2 py-1 text-[11px] text-snow opacity-0 transition group-hover/av:opacity-100">{m.name}</span>
+        </motion.span>
+      ))}
+      {more > 0 && <span className="relative grid h-10 min-w-10 place-items-center rounded-full border-2 border-snow bg-brand-yellow px-1.5 text-[11px] font-bold text-ink">+{more}</span>}
     </div>
   );
 }
 
-export function Team() {
-  const [tab, setTab] = useState<(typeof TIERS)[number]['id']>('leadership');
-  const [open, setOpen] = useState<Member | null>(null);
-  const groups = TEAM.filter((g) => tierOf(g) === tab);
-  const count = (id: string) => (id === 'faculty-list' ? FACULTY.length : TEAM.filter((g) => tierOf(g) === id).reduce((a, g) => a + g.members.length, 0));
+function LevelRow({ g, i, onGroup, onPerson }: { g: TeamGroup; i: number; onGroup: () => void; onPerson: (m: Member) => void }) {
+  const people = peopleOf(g);
+  const single = people.length === 1 && !isFacultyLevel(g) ? people[0] : null;
+  if (!people.length) {
+    return (
+      <Reveal delay={i * 0.04} className="rounded-2xl border-2 border-dashed border-ink/15 px-4 py-3">
+        <p className="font-semibold">{g.title}</p>
+        <p className="flex items-center gap-1.5 text-xs text-slate-500"><UserPlus size={12} /> {g.subtitle ? g.subtitle + ' · ' : ''}names coming soon</p>
+      </Reveal>
+    );
+  }
+  return (
+    <Reveal delay={i * 0.04}>
+      <button onClick={() => (single ? onPerson(single) : onGroup())}
+        className="group flex w-full items-center gap-3 rounded-2xl border-2 border-ink bg-snow px-4 py-3 text-left shadow-[0_4px_0_#0B1D30] transition hover:-translate-y-0.5 hover:shadow-[0_6px_0_#0B1D30] active:translate-y-0.5 active:shadow-[0_2px_0_#0B1D30]">
+        {single ? (
+          <>
+            <Photo m={single} className="h-14 w-14 shrink-0 rounded-xl border-2 border-ink/10 text-sm" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[11px] font-semibold uppercase tracking-wider text-brand-cyan">{g.title}</span>
+              <span className="block truncate font-display font-semibold">{single.name}</span>
+              {single.dept && <span className="block truncate text-xs text-slate-500">{single.dept}</span>}
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="min-w-0 flex-1">
+              <span className="block font-display font-semibold">{g.title}</span>
+              <span className="block truncate text-xs text-slate-500">{isFacultyLevel(g) ? 'Faculty of MVGRCE(A) · ' : g.subtitle ? g.subtitle + ' · ' : ''}{people.length}</span>
+            </span>
+            <AvatarStack list={people} max={isFacultyLevel(g) ? 4 : 5} />
+          </>
+        )}
+        <span className="text-slate-500 transition group-hover:translate-x-0.5 group-hover:text-ink">›</span>
+      </button>
+    </Reveal>
+  );
+}
 
+/** Opens one level: photos and details of everyone in it. */
+function GroupPanel({ g, onClose, onPerson }: { g: TeamGroup; onClose: () => void; onPerson: (m: Member) => void }) {
+  useEffect(() => {
+    document.body.style.overflow = 'hidden';
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', k);
+    return () => { document.body.style.overflow = ''; window.removeEventListener('keydown', k); };
+  }, [onClose]);
+  const people = peopleOf(g);
+  return (
+    <motion.div className="fixed inset-0 z-[65] flex items-end justify-center bg-black/50 p-0 backdrop-blur-sm sm:items-center sm:p-6" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
+      <motion.div role="dialog" aria-modal="true" aria-label={g.title} onClick={(e) => e.stopPropagation()}
+        className="relative flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-t-3xl border-2 border-ink bg-paper shadow-[0_10px_0_#0B1D30] sm:rounded-3xl"
+        initial={{ y: 60, opacity: 0, scale: 0.97 }} animate={{ y: 0, opacity: 1, scale: 1 }} exit={{ y: 40, opacity: 0 }} transition={{ type: 'spring', damping: 26, stiffness: 280 }}>
+        <div className="flex items-center gap-4 border-b-2 border-ink bg-brand-yellow px-6 py-4">
+          <div className="min-w-0 flex-1">
+            <p className="font-head text-xl font-bold">{g.title}</p>
+            <p className="text-sm text-ink/70">{isFacultyLevel(g) ? 'Faculty of MVGRCE(A)' : g.subtitle}{` · ${people.length}`}</p>
+          </div>
+          <button onClick={onClose} aria-label="Close" className="grid h-10 w-10 place-items-center rounded-full border-2 border-ink bg-snow hover:bg-paper"><X size={18} /></button>
+        </div>
+        <div className="overflow-y-auto p-5 sm:p-6">
+          {isFacultyLevel(g) ? <FacultyDirectory />
+            : g.id === 'volunteers' ? <Volunteers members={people} />
+            : <div className={`mx-auto grid gap-3 sm:gap-5 ${gridFor(people.length)}`}>{people.map((m, i) => <Card key={m.name + i} m={m} i={i} onOpen={() => onPerson(m)} />)}</div>}
+        </div>
+      </motion.div>
+    </motion.div>
+  );
+}
+
+const gridFor = (n: number) => ({ 1: 'max-w-xs grid-cols-1', 2: 'max-w-xl grid-cols-2', 3: 'max-w-4xl grid-cols-2 sm:grid-cols-3' } as Record<number, string>)[n] ?? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4';
+
+export function Team() {
+  const [group, setGroup] = useState<TeamGroup | null>(null);
+  const [open, setOpen] = useState<Member | null>(null);
+  const total = (id: Tier) => TEAM.filter((g) => tierOf(g) === id).reduce((a, g) => a + peopleOf(g).length, 0);
   return (
     <section id="team" className="section">
       <div className="container-x">
-        <SectionHead center eyebrow="The people" title={<>Meet the <span className="text-gradient">organising committee</span></>} lead="From the Chief Patron to the student volunteers — the people of MVGRCE(A) who make SANKALP happen. Tap a photo to know more." />
+        <SectionHead center eyebrow="The people" title={<>Meet the <span className="text-gradient">organising committee</span></>}
+          lead="From the Chief Patron to the student volunteers. Hover a photo to see the name; tap a row to see everyone in it." />
 
-        <Reveal className="mx-auto mt-8 flex max-w-5xl flex-wrap justify-center gap-1.5">
-          {TEAM.map((g, i) => (
-            <span key={g.id} className="flex items-center gap-1.5 text-[11px] text-slate-400">
-              <span className="rounded-md border border-ink/15 bg-snow px-2 py-1">{g.short}</span>
-              {i < TEAM.length - 1 && <span className="text-slate-600">›</span>}
-            </span>
+        <div className="mt-12 grid grid-cols-1 gap-6 lg:grid-cols-3">
+          {COLS.map((c, ci) => (
+            <div key={c.id} className="flex flex-col gap-3">
+              <Reveal delay={ci * 0.08} className="flex items-end justify-between px-1">
+                <div><p className="font-head text-lg font-bold">{c.title}</p><p className="text-xs text-slate-500">{c.hint}</p></div>
+                <span className="chip">{total(c.id)}</span>
+              </Reveal>
+              {TEAM.filter((g) => tierOf(g) === c.id).map((g, i) => <LevelRow key={g.id} g={g} i={i} onGroup={() => setGroup(g)} onPerson={setOpen} />)}
+            </div>
           ))}
-        </Reveal>
-
-        <Reveal className="-mx-5 mt-8 flex gap-2 overflow-x-auto px-5 pb-2 sm:mx-0 sm:flex-wrap sm:justify-center sm:px-0 [&::-webkit-scrollbar]:hidden">
-          {TIERS.map((g) => (
-            <button key={g.id} onClick={() => setTab(g.id)} className={`relative shrink-0 rounded-full px-4 py-2.5 text-sm font-semibold transition ${tab === g.id ? 'text-ink' : 'border border-white/15 text-slate-300 hover:text-white'}`}>
-              {tab === g.id && <motion.span layoutId="team-pill" className="absolute inset-0 rounded-full bg-brand-yellow" />}
-              <span className="relative">{g.short}{count(g.id) > 0 && <span className="ml-1.5 opacity-60">{count(g.id)}</span>}</span>
-            </button>
-          ))}
-        </Reveal>
-
-        <AnimatePresence mode="wait">
-          <motion.div key={tab} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="mt-12">
-            {tab === 'faculty-list' ? (
-              <>
-                <div className="mb-8 text-center"><h3 className="font-display text-2xl font-semibold">Faculty of MVGRCE(A)</h3><p className="mt-1 text-sm text-slate-400">Faculty from all departments supporting SANKALP 2.0</p></div>
-                <FacultyDirectory />
-              </>
-            ) : (
-              <div className="space-y-16">{groups.map((g) => <Group key={g.id} g={g} onOpen={setOpen} />)}</div>
-            )}
-          </motion.div>
-        </AnimatePresence>
+        </div>
 
         <Reveal className="mt-16">
           <p className="text-center font-mono text-xs uppercase tracking-[0.25em] text-slate-500">Nine function teams behind the scenes</p>
@@ -245,6 +293,7 @@ export function Team() {
           </div>
         </Reveal>
       </div>
+      <AnimatePresence>{group && <GroupPanel g={group} onClose={() => setGroup(null)} onPerson={setOpen} />}</AnimatePresence>
       <AnimatePresence>{open && <Profile m={open} onClose={() => setOpen(null)} />}</AnimatePresence>
     </section>
   );

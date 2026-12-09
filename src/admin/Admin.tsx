@@ -141,8 +141,9 @@ function Registrations({ call, cfg, saveSettings }: { call: Call; cfg: Cfg; save
   const faculty = useMemo(() => (Array.isArray(cfg.faculty) ? mergeFaculty(DEF.faculty as F[], cfg.faculty as F[]) : (DEF.faculty as F[])) as F[], [cfg.faculty]);
   const mentorOf = (r: Row) => String(edits[r['Team ID']]?.mentor ?? r['Mentor'] ?? '');
   const [nextId, setNextId] = useState('');
+  const [sel, setSel] = useState<Set<string>>(new Set());
   const load = useCallback(async () => {
-    setBusy(true); const r = await call<{ rows: Row[] }>({ action: 'listRegs' }); if (r) setRows(r.rows); setEdits({}); setBusy(false);
+    setBusy(true); const r = await call<{ rows: Row[] }>({ action: 'listRegs' }); if (r) setRows(r.rows.filter((x) => String(x['Team ID'] ?? '').trim())); setEdits({}); setBusy(false);
     const n = await call<{ next: string }>({ action: 'nextTeamId' }); if (n) setNextId(n.next);
   }, [call]);
   useEffect(() => { load(); }, [load]);
@@ -153,6 +154,17 @@ function Registrations({ call, cfg, saveSettings }: { call: Call; cfg: Cfg; save
     if (typed.trim().toUpperCase() !== id) { setMsg('Not deleted — the Team ID did not match.'); return; }
     const res = await call<{ files: string; next: string }>({ action: 'deleteTeam', teamId: id });
     if (res) { setMsg(`${id} deleted. Files ${res.files}. Next new team will get ${res.next}.`); setRows((x) => x.filter((y) => y['Team ID'] !== id)); setNextId(res.next); }
+  };
+  const removeMany = async (ids: string[]) => {
+    if (!ids.length) return;
+    const word = `DELETE ${ids.length}`;
+    const typed = prompt(`Delete ${ids.length} team${ids.length > 1 ? 's' : ''}?\n${ids.slice(0, 12).join(', ')}${ids.length > 12 ? ' …' : ''}\n\nRows, marks and progress are removed; PPTs and ID cards go to Drive trash (restorable for 30 days).\n\nType  ${word}  to confirm:`);
+    if (typed === null) return;
+    if (typed.trim().toUpperCase() !== word) { setMsg('Not deleted — the confirmation text did not match.'); return; }
+    setBusy(true);
+    const res = await call<{ deleted: number; failed: string[]; next: string }>({ action: 'deleteTeams', teamIds: ids });
+    if (res) { setMsg(`${res.deleted} team(s) deleted.${res.failed.length ? ' Not deleted: ' + res.failed.join('; ') : ''} Next new team gets ${res.next}.`); setSel(new Set()); setNextId(res.next); await load(); }
+    setBusy(false);
   };
   const val = (r: Row, k: 'status' | 'paid') => (edits[r['Team ID']]?.[k] ?? (k === 'status' ? r['Status'] : r['Fee paid'] === true)) as never;
   const list = rows.filter((r) => (f === 'All' || val(r, 'status') === f) && (!q || JSON.stringify(r).toLowerCase().includes(q.toLowerCase())));
@@ -201,17 +213,25 @@ function Registrations({ call, cfg, saveSettings }: { call: Call; cfg: Cfg; save
         <button onClick={async () => { setBusy(true); const r = await call<{ sent: number; left: number; quotaLeft: number }>({ action: 'resendRegEmails' }); if (r) setMsg(`Registration emails sent: ${r.sent}. Still pending: ${r.left}. Quota left today: ${r.quotaLeft}.`); setBusy(false); }} className="btn-ghost !px-3 !py-1.5 text-xs"><Mail size={12} /> Send pending registration emails</button>
       </div>
       {msg && <p className="mt-3 text-sm text-brand-cyan">{msg}</p>}
-      {nextId && <p className="mt-3 text-xs text-slate-500">Teams: <b className="text-ink">{rows.length}</b> · Next new team gets <b className="font-mono text-ink">{nextId}</b> (change the starting number in Settings → Registration and results).</p>}
+      <AnimatePresence>{sel.size > 0 && (
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }} className="sticky top-[132px] z-30 mt-3 flex flex-wrap items-center gap-3 rounded-2xl border-2 border-ink bg-snow px-4 py-3 shadow-[0_4px_0_#0B1D30]">
+          <span className="text-sm font-semibold">{sel.size} selected</span>
+          <button onClick={() => removeMany([...sel])} className="btn-ghost !border-red-300 !py-1.5 text-sm !text-red-300"><Trash2 size={14} /> Delete selected</button>
+          <button onClick={() => setSel(new Set())} className="text-sm text-slate-500 underline">Clear selection</button>
+        </motion.div>
+      )}</AnimatePresence>
+      {nextId && <p className="mt-3 text-xs text-slate-500">Teams: <b className="text-ink">{rows.length}</b> · Next new team gets <b className="font-mono text-ink">{nextId}</b> (change the starting number in Settings → Registration and results). {rows.length > 0 && <button onClick={() => removeMany(rows.map((r) => r['Team ID']))} className="ml-2 text-red-300 underline">Delete all {rows.length} teams…</button>}</p>}
       <ShortlistPanel call={call} onDone={load} />
 
       <div className="mt-4 overflow-x-auto rounded-2xl border border-white/10">
         <table className="w-full min-w-[1150px] text-left text-sm">
           <thead className="bg-white/5 text-xs uppercase tracking-wider text-slate-400">
-            <tr>{['Team ID', 'Team', 'Leader', 'Contact', 'Problem', 'Size', 'Mentor', 'Files', 'Status', 'Paid', 'Emailed', ''].map((h) => <th key={h} className="px-3 py-3">{h}</th>)}</tr>
+            <tr><th className="px-3 py-3"><input type="checkbox" aria-label="Select all shown" checked={list.length > 0 && list.every((r) => sel.has(r['Team ID']))} onChange={(e) => setSel(e.target.checked ? new Set(list.map((r) => r['Team ID'])) : new Set())} /></th>{['Team ID', 'Team', 'Leader', 'Contact', 'Problem', 'Size', 'Mentor', 'Files', 'Status', 'Paid', 'Emailed', ''].map((h) => <th key={h} className="px-3 py-3">{h}</th>)}</tr>
           </thead>
           <tbody className="divide-y divide-white/5">
             {list.map((r) => (
-              <tr key={r['Team ID']} className={edits[r['Team ID']] ? 'bg-brand-cyan/[0.06]' : ''}>
+              <tr key={r['Team ID']} className={sel.has(r['Team ID']) ? 'bg-red-300/[0.06]' : edits[r['Team ID']] ? 'bg-brand-cyan/[0.06]' : ''}>
+                <td className="px-3 py-2"><input type="checkbox" aria-label={`Select ${r['Team ID']}`} checked={sel.has(r['Team ID'])} onChange={(e) => { const n = new Set(sel); if (e.target.checked) n.add(r['Team ID']); else n.delete(r['Team ID']); setSel(n); }} /></td>
                 <td className="px-3 py-2 font-mono text-xs">{r['Team ID']}</td>
                 <td className="px-3 py-2 font-semibold">{r['Team name']}{r['Modification'] ? <div className="text-[11px] font-normal text-amber-300">{String(r['Modification'])}</div> : null}</td>
                 <td className="px-3 py-2">{r['M1 Name']}<div className="text-xs text-slate-400">{r['M1 Roll no']} · {r['M1 Branch']} · {r['M1 Batch']}</div></td>
@@ -408,6 +428,7 @@ const CONTENT: { k: string; l: string; hint: string }[] = [
   { k: 'posters', l: 'Intro posters', hint: 'Posters shown before the website opens (3 random ones per visit). Upload an image, add a title, text and button.' },
   { k: 'missionBadges', l: 'Objective badges', hint: 'title, text, color (hex), icon: idea | team | brain | bot | mic | timer | target | rocket' },
   { k: 'roundSteps', l: '“How it works” steps', hint: 'title, when, text, icon: form | presentation | wallet | laptop | trophy | users | compass. {fee} = fee per member.' },
+  { k: 'partnerPerks', l: 'Partner extras (HackerRank)', hint: 'icon (award | cert | sparkles | gift), title, text — shown under the prize pool.' },
   { k: 'checklist', l: 'Ready checklist', hint: 'List of text lines (visitors tick them on their own device).' },
   { k: 'marquee', l: 'Scrolling words', hint: 'List of short words shown in the moving strip.' },
   { k: 'editions', l: 'Through the years', hint: 'year, name, text, href ("#top" = this site; empty = SANKALP 2025 link), current (true/false)' },

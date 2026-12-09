@@ -1,9 +1,10 @@
 import { motion } from 'framer-motion';
-import { Award, Medal, Minus, Plus, Trophy } from 'lucide-react';
+import { Award, BadgeCheck, Gift, Medal, Minus, Plus, ScrollText, Sparkles, Trophy } from 'lucide-react';
 import { useState } from 'react';
 import { CRITERIA, EVENT } from '../config/event';
 import { WINNERS } from '../data/results';
 import { CountUp, Reveal, SectionHead, TiltCard } from '../components/ui';
+import { PARTNER_PERKS } from '../data/content';
 import { inr } from '../lib/time';
 
 function Criteria() {
@@ -87,6 +88,29 @@ export function Prizes() {
             </div>
           </TiltCard>
         </Reveal>
+
+        {PARTNER_PERKS.length > 0 && (
+          <Reveal className="mx-auto mt-8 max-w-4xl">
+            <div className="flex items-center justify-center gap-3">
+              <span className="h-px flex-1 bg-ink/15" />
+              <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Provided by <img src={EVENT.partner.logo} alt={EVENT.partner.name} className="h-5 w-auto" /></span>
+              <span className="h-px flex-1 bg-ink/15" />
+            </div>
+            <div className="mt-5 grid gap-4 sm:grid-cols-3">
+              {PARTNER_PERKS.map((p, i) => {
+                const Icon = ({ award: BadgeCheck, cert: ScrollText, sparkles: Sparkles, gift: Gift } as Record<string, typeof Gift>)[p.icon] ?? Gift;
+                return (
+                  <motion.div key={p.title + i} initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: i * 0.1 }} whileHover={{ y: -6 }}
+                    className="rounded-2xl border-2 border-ink bg-snow p-5 text-center shadow-[0_5px_0_#0B1D30]">
+                    <span className="mx-auto grid h-12 w-12 place-items-center rounded-xl bg-[#2EC866] text-snow"><Icon size={22} /></span>
+                    <p className="mt-3 font-display text-lg font-bold">{p.title}</p>
+                    <p className="mt-1 text-sm text-slate-400">{p.text}</p>
+                  </motion.div>
+                );
+              })}
+            </div>
+          </Reveal>
+        )}
 
         {WINNERS.length > 0 && (
           <Reveal className="mx-auto mt-10 max-w-4xl">
