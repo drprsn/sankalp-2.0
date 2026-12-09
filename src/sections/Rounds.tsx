@@ -11,7 +11,7 @@ const STEPS = [
   { icon: Trophy, n: '05', title: 'Demo & win', when: '9 Jan', text: 'Code freeze at 2:00 PM, submit GitHub link, demonstrate to judges, celebrate at the valedictory.' },
 ];
 
-const PASTEL = ['#F9FFA5', '#FEAAC0', '#C5EFFF', '#DCD0FE', '#C8F5D8'];
+const PASTEL = ['#F9FFA5', '#FDE68A', '#C5EFFF', '#E9E3FF', '#C8F5D8'];
 
 export function Rounds() {
   return (
@@ -24,8 +24,8 @@ export function Rounds() {
           {STEPS.map((s, i) => (
             <Reveal key={s.n} delay={i * 0.1}>
               <TiltCard className="h-full rounded-3xl p-6 text-center text-ink shadow-[0_6px_0_rgba(0,0,0,0.35)] transition hover:-translate-y-1" style={{ background: PASTEL[i % PASTEL.length] }}>
-                <span className="relative mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-ink text-brand-cream"><s.icon size={24} /></span>
-                <p className="mt-4 inline-block rounded-full bg-ink px-2.5 py-0.5 font-mono text-[11px] text-brand-cream">{s.n} · {s.when}</p>
+                <span className="relative mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-ink text-snow"><s.icon size={24} /></span>
+                <p className="mt-4 inline-block rounded-full bg-ink px-2.5 py-0.5 font-mono text-[11px] text-snow">{s.n} · {s.when}</p>
                 <h3 className="mt-2 font-display text-lg font-bold">{s.title}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-ink/75">{s.text}</p>
               </TiltCard>
@@ -62,7 +62,7 @@ export function Rounds() {
                 'Code freeze Saturday 2:00 PM. Submit source code + GitHub link + working prototype.',
                 'Live demonstration to the judges, then results and valedictory.',
               ].map((x) => (
-                <li key={x} className="flex gap-3"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-cyan" />{x}</li>
+                <li key={x} className="flex gap-3"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-yellow" />{x}</li>
               ))}
             </ul>
           </Reveal>

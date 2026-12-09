@@ -35,9 +35,9 @@ export function Checklist() {
           <SectionHead eyebrow="11 · Are you ready?" title={<>Your <span className="text-gradient">readiness</span> checklist</>} lead="Tick items as you finish them. Your progress is saved on this device." />
           <Reveal className="mt-10 flex items-center gap-6">
             <svg width="140" height="140" viewBox="0 0 140 140" className="-rotate-90" aria-hidden>
-              <circle cx="70" cy="70" r={R} stroke="rgba(255,255,255,.1)" strokeWidth="10" fill="none" />
+              <circle cx="70" cy="70" r={R} stroke="rgba(11,29,48,.1)" strokeWidth="10" fill="none" />
               <motion.circle cx="70" cy="70" r={R} stroke="url(#g)" strokeWidth="10" fill="none" strokeLinecap="round" strokeDasharray={C} animate={{ strokeDashoffset: C - (C * pct) / 100 }} transition={{ duration: 0.6 }} />
-              <defs><linearGradient id="g"><stop offset="0" stopColor="#FEAAC0" /><stop offset="1" stopColor="#F9E784" /></linearGradient></defs>
+              <defs><linearGradient id="g"><stop offset="0" stopColor="#F8B92A" /><stop offset="1" stopColor="#F9E784" /></linearGradient></defs>
             </svg>
             <div>
               <p className="font-display text-5xl font-bold">{pct}%</p>

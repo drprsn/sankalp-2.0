@@ -280,7 +280,8 @@ function register_(b) {
   if (b.website) return { ok: false, error: 'Rejected.' };
   const s = settings_();
   if (s.registrationPaused) return { ok: false, error: 'Registration is paused right now.' };
-  if (now_() < ms_(s.registrationOpens, ms_('2026-12-10T00:00:00+05:30', 0))) return { ok: false, error: 'Registration has not opened yet.' };
+  const forced = s.registrationForceOpen === true || String(s.registrationForceOpen) === 'true';
+  if (!forced && now_() < ms_(s.registrationOpens, ms_('2026-12-10T00:00:00+05:30', 0))) return { ok: false, error: 'Registration has not opened yet.' };
   if (now_() > ms_(s.registrationCloses, ms_('2026-12-15T23:59:59+05:30', 0))) return { ok: false, error: 'Registration is closed.' };
 
   const team = clean_(b.teamName, 60);

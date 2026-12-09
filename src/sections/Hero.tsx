@@ -2,8 +2,7 @@ import { AnimatePresence, motion, useScroll, useTransform } from 'framer-motion'
 import { ArrowRight, CalendarPlus, ChevronDown, Clock, MapPin, Megaphone, Users } from 'lucide-react';
 import { useRef } from 'react';
 import { EVENT, LINKS } from '../config/event';
-import { NetworkCanvas } from '../components/NetworkCanvas';
-import { Clouds, Hills, QuestPath } from '../components/Pixel';
+import { QuestPath } from '../components/Pixel';
 import { RegisterButton } from '../components/RegisterButton';
 import { UPDATES } from '../data/updates';
 import { phaseOf } from '../lib/phase';
@@ -28,8 +27,7 @@ function downloadIcs() {
 function BadgeLogo({ size }: { size: string }) {
   return (
     <div className="relative animate-float">
-      <div className="absolute -inset-3 rounded-3xl bg-brand-cyan/25 blur-2xl" />
-      <div className={`relative rounded-2xl bg-white p-3 shadow-2xl shadow-brand-blue/40 ${size}`}>
+      <div className={`relative rounded-2xl border-2 border-ink bg-snow p-4 shadow-[0_8px_0_#0B1D30] ${size}`}>
         <img src={EVENT.logo} alt="SANKALP 2.0 Hackathon 2027 — organised by MVGR" className="h-auto w-full" width={900} height={559} />
       </div>
     </div>
@@ -63,20 +61,14 @@ export function Hero({ now }: { now: number }) {
   const latest = UPDATES.find((u) => t(u.date) <= now);
 
   return (
-    <section id="top" ref={ref} className="relative flex min-h-[100svh] flex-col justify-center overflow-hidden pb-24 pt-28 lg:pb-48">
-      <div className="absolute inset-0 bg-[linear-gradient(180deg,#0B1740_0%,#13265C_45%,#1B3A7A_80%,#24509E_100%)]" />
-      <div className="grid-bg absolute inset-0" />
-      <NetworkCanvas className="absolute inset-0 h-full w-full" />
-      <Clouds />
-      <Hills />
-      <div className="glow-orb -left-40 top-10 h-[28rem] w-[28rem] bg-brand-blue/60" />
-      <div className="glow-orb -right-40 bottom-24 h-[22rem] w-[22rem] bg-brand-cyan/25" />
-
+    <section id="top" ref={ref} className="relative flex min-h-[100svh] flex-col justify-center overflow-hidden border-b-2 border-ink pb-16 pt-28 lg:pb-44">
+      <div className="absolute inset-0 bg-paper" />
+      <div className="grid-bg absolute inset-0 [mask-image:none] opacity-80" />
       <motion.div style={{ y, opacity: fade }} className="container-x relative z-10 w-full">
         <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-[1.25fr_1fr]">
           <div>
             <motion.div initial={{ opacity: 0, scale: 0.7 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.7 }} className="mb-6 lg:hidden">
-              <BadgeLogo size="w-60" />
+              <BadgeLogo size="w-72 sm:w-80" />
             </motion.div>
             <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }} className="flex flex-wrap items-center gap-3">
               <span className="chip">
@@ -100,7 +92,7 @@ export function Hero({ now }: { now: number }) {
               </motion.a>
             )}
 
-            <h1 className="mt-7 font-display font-bold leading-[0.9] tracking-tight">
+            <h1 className="mt-7 font-head font-bold leading-[0.9] tracking-tight text-ink">
               <span className="sr-only">SANKALP 2.0</span>
               <span aria-hidden className="flex flex-wrap items-end gap-x-4">
                 <span className="flex text-[17vw] sm:text-[12vw] lg:text-[8.5rem]">
@@ -110,7 +102,7 @@ export function Hero({ now }: { now: number }) {
                     </motion.span>
                   ))}
                 </span>
-                <motion.span initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.7, type: 'spring', stiffness: 200 }} className="text-gradient animate-shine pb-2 text-[12vw] sm:text-[8vw] lg:text-[5.5rem]">
+                <motion.span initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.7, type: 'spring', stiffness: 200 }} className="mb-2 rounded-xl border-2 border-ink bg-brand-yellow px-3 pb-1 text-[11vw] shadow-[0_5px_0_#0B1D30] sm:text-[7vw] lg:text-[5rem]">
                   2.0
                 </motion.span>
               </span>
@@ -129,15 +121,14 @@ export function Hero({ now }: { now: number }) {
             <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.2 }} className="mt-9 flex flex-wrap gap-3">
               <RegisterButton now={now} />
               <button onClick={downloadIcs} className="btn-ghost"><CalendarPlus size={16} /> Add to calendar</button>
-              <span className="hidden self-center font-pixel text-[10px] text-brand-lime sm:inline animate-blink">▶ PRESS START</span>
+              <span className="hidden self-center font-pixel text-[10px] text-ink sm:inline animate-blink">▶ PRESS START</span>
             </motion.div>
           </div>
 
           <motion.div initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.6, duration: 0.8 }} className="relative">
-            <div className="relative z-10 mx-auto -mb-16 hidden w-max lg:block"><BadgeLogo size="w-72" /></div>
+            <div className="relative z-10 mx-auto -mb-14 hidden w-max lg:block"><BadgeLogo size="w-[24rem] xl:w-[27rem]" /></div>
             <div className="relative">
-            <div className="absolute -inset-px rounded-[2rem] bg-gradient-to-br from-brand-cyan/50 via-transparent to-brand-blue/50" />
-            <div className="relative rounded-[2rem] border border-white/10 bg-navy-900/80 p-6 backdrop-blur-xl sm:p-8 lg:pt-20">
+            <div className="relative rounded-[1.5rem] border-2 border-ink bg-snow p-6 shadow-[0_8px_0_#0B1D30] sm:p-8 lg:pt-20">
               <div className="flex items-center justify-between">
                 <p className="font-mono text-xs uppercase tracking-[0.2em] text-slate-400">{p.targetLabel}</p>
                 <span className="font-mono text-xs text-slate-500">IST</span>
@@ -158,7 +149,7 @@ export function Hero({ now }: { now: number }) {
                 <div className="p-3"><p className="font-display text-xl font-bold">24 h</p><p className="text-[11px] text-slate-400">Non-stop</p></div>
               </div>
               <div className="mt-5">
-                <div className="h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-gradient-to-r from-brand-cyan to-brand-lime transition-all duration-1000" style={{ width: `${p.progress * 100}%` }} /></div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-brand-yellow transition-all duration-1000" style={{ width: `${p.progress * 100}%` }} /></div>
                 <p className="mt-2 text-center text-xs text-slate-400">Now: <span className="font-semibold text-white">{p.label}</span></p>
               </div>
             </div>
@@ -167,9 +158,9 @@ export function Hero({ now }: { now: number }) {
         </div>
       </motion.div>
 
-      <div className="relative z-[6] mt-10 w-full lg:absolute lg:inset-x-0 lg:bottom-[4.6rem] lg:mt-0"><div className="container-x"><QuestPath now={now} /></div></div>
+      <div className="relative z-[6] mt-10 w-full lg:absolute lg:inset-x-0 lg:bottom-6 lg:mt-0"><div className="container-x"><QuestPath now={now} /></div></div>
 
-      <a href="#about" aria-label="Scroll to about" className="absolute bottom-1 left-1/2 z-10 -translate-x-1/2 animate-float text-white/70 hover:text-white">
+      <a href="#about" aria-label="Scroll to about" className="absolute bottom-1 left-1/2 z-10 -translate-x-1/2 animate-float text-slate-500 hover:text-ink">
         <ChevronDown />
       </a>
     </section>

@@ -29,7 +29,7 @@ function Typed({ text, delay = 0, speed = 22, className = '' }: { text: string; 
     const start = window.setTimeout(() => { id = window.setInterval(() => setN((x) => { if (x >= text.length) { clearInterval(id); return x; } return x + 1; }), speed); }, delay);
     return () => { clearTimeout(start); clearInterval(id); };
   }, [text, delay, speed]);
-  return <span className={className}>{text.slice(0, n)}{n < text.length && <span className="ml-0.5 inline-block h-[1em] w-[2px] translate-y-[2px] animate-pulse bg-brand-cyan" />}</span>;
+  return <span className={className}>{text.slice(0, n)}{n < text.length && <span className="ml-0.5 inline-block h-[1em] w-[2px] translate-y-[2px] animate-pulse bg-brand-yellow" />}</span>;
 }
 
 function Profile({ m, onClose }: { m: Member; onClose: () => void }) {
@@ -117,32 +117,31 @@ function Volunteers({ members }: { members: Member[] }) {
   );
 }
 
-const DEPT_COLOR: Record<string, string> = { CSE: '#C5EFFF', DE: '#A78BFA', IECT: '#9DB8FF', ECE: '#FF6B8B', ME: '#FF9F43', EEE: '#FFD166', CHEM: '#2DD4BF', CIVIL: '#E3F59A' };
+const DEPT_COLOR: Record<string, string> = { CSE: '#C5EFFF', DE: '#E9E3FF', IECT: '#9DB8FF', ECE: '#FDBA74', ME: '#FF9F43', EEE: '#FFD166', CHEM: '#2DD4BF', CIVIL: '#E3F59A' };
 
 function FacultyDirectory() {
   const depts = EVENT.departments;
   const [dept, setDept] = useState(depts[0]);
   const [q, setQ] = useState('');
-  const c = DEPT_COLOR[dept] ?? '#FEAAC0';
+  const c = DEPT_COLOR[dept] ?? '#FDE68A';
   const list = useMemo(() => FACULTY.filter((f) => f.dept === dept && (!q || `${f.name} ${f.designation}`.toLowerCase().includes(q.toLowerCase()))), [dept, q]);
   return (
     <div>
       <div className="grid grid-cols-4 gap-2 sm:grid-cols-8">
-        {depts.map((d, i) => {
-          const on = d === dept; const col = DEPT_COLOR[d] ?? '#FEAAC0';
+        {depts.map((d) => {
+          const on = d === dept; const col = DEPT_COLOR[d] ?? '#FDE68A';
           return (
             <motion.button key={d} onClick={() => { setDept(d); setQ(''); }} whileHover={{ y: -4 }} whileTap={{ y: 2 }}
               className="relative overflow-hidden rounded-xl border-2 px-2 py-3 text-center transition-colors"
-              style={on ? { background: col, borderColor: col, color: '#121212', boxShadow: `0 6px 0 ${col}55` } : { borderColor: 'rgba(255,255,255,.12)', background: 'rgba(255,255,255,.03)' }}>
-              <span className="block font-pixel text-[10px] leading-none opacity-70">W{i + 1}</span>
-              <span className="mt-1.5 block font-display text-sm font-bold">{d}</span>
+              style={on ? { background: col, borderColor: col, color: '#0B1D30', boxShadow: `0 6px 0 ${col}55` } : { borderColor: 'rgba(11,29,48,.15)', background: '#fff' }}>
+                            <span className="mt-1.5 block font-display text-sm font-bold">{d}</span>
               <span className={`mt-1 block text-[10px] ${on ? 'opacity-80' : 'text-slate-500'}`}>{FACULTY.filter((f) => f.dept === d).length} faculty</span>
             </motion.button>
           );
         })}
       </div>
       <div className="mt-6 flex flex-col items-start gap-3 sm:flex-row sm:items-center">
-        <p className="flex items-center gap-2 font-display text-lg font-semibold"><GraduationCap size={20} style={{ color: c }} />{dept} <span className="text-sm font-normal text-slate-500">{list.length}</span></p>
+        <p className="flex items-center gap-2 font-display text-lg font-semibold"><GraduationCap size={20} />{dept} <span className="text-sm font-normal text-slate-500">{list.length}</span></p>
         <label className="relative w-full sm:ml-auto sm:w-72">
           <span className="sr-only">Search faculty</span>
           <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -176,14 +175,13 @@ const TIERS: { id: Tier | 'faculty-list'; short: string; title: string }[] = [
 const tierOf = (g: TeamGroup): Tier => g.tier ?? (/student|volunteer/.test(g.id) ? 'students' : /patron|convenor|leadership/.test(g.id) && g.id !== 'co-convenors' ? 'leadership' : 'faculty');
 const gridFor = (n: number) => ({ 1: 'max-w-xs grid-cols-1', 2: 'max-w-xl grid-cols-2', 3: 'max-w-4xl grid-cols-2 sm:grid-cols-3', 4: 'max-w-5xl grid-cols-2 lg:grid-cols-4' } as Record<number, string>)[n] ?? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5';
 
-function Group({ g, n, onOpen }: { g: TeamGroup; n: number; onOpen: (m: Member) => void }) {
+function Group({ g, onOpen }: { g: TeamGroup; onOpen: (m: Member) => void }) {
   return (
     <div className="relative">
       <div className="mb-6 flex items-center justify-center gap-3 text-center">
         <span className="hidden h-px flex-1 bg-gradient-to-r from-transparent to-white/15 sm:block" />
         <div>
-          <p className="font-pixel text-[9px] text-brand-cyan">LEVEL {String(n).padStart(2, '0')}</p>
-          <h3 className="mt-2 font-display text-2xl font-semibold">{g.title}</h3>
+          <h3 className="font-display text-2xl font-semibold">{g.title}</h3>
           {g.subtitle && <p className="mt-1 text-sm text-slate-400">{g.subtitle}</p>}
         </div>
         <span className="hidden h-px flex-1 bg-gradient-to-l from-transparent to-white/15 sm:block" />
@@ -202,7 +200,6 @@ function Group({ g, n, onOpen }: { g: TeamGroup; n: number; onOpen: (m: Member) 
 export function Team() {
   const [tab, setTab] = useState<(typeof TIERS)[number]['id']>('leadership');
   const [open, setOpen] = useState<Member | null>(null);
-  const level = (g: TeamGroup) => TEAM.indexOf(g) + 1;
   const groups = TEAM.filter((g) => tierOf(g) === tab);
   const count = (id: string) => (id === 'faculty-list' ? FACULTY.length : TEAM.filter((g) => tierOf(g) === id).reduce((a, g) => a + g.members.length, 0));
 
@@ -214,7 +211,7 @@ export function Team() {
         <Reveal className="mx-auto mt-8 flex max-w-5xl flex-wrap justify-center gap-1.5">
           {TEAM.map((g, i) => (
             <span key={g.id} className="flex items-center gap-1.5 text-[11px] text-slate-400">
-              <span className="rounded-md border border-white/10 bg-white/[0.03] px-2 py-1"><span className="font-mono text-brand-cyan">{i + 1}</span> {g.short}</span>
+              <span className="rounded-md border border-ink/15 bg-snow px-2 py-1">{g.short}</span>
               {i < TEAM.length - 1 && <span className="text-slate-600">›</span>}
             </span>
           ))}
@@ -223,7 +220,7 @@ export function Team() {
         <Reveal className="-mx-5 mt-8 flex gap-2 overflow-x-auto px-5 pb-2 sm:mx-0 sm:flex-wrap sm:justify-center sm:px-0 [&::-webkit-scrollbar]:hidden">
           {TIERS.map((g) => (
             <button key={g.id} onClick={() => setTab(g.id)} className={`relative shrink-0 rounded-full px-4 py-2.5 text-sm font-semibold transition ${tab === g.id ? 'text-ink' : 'border border-white/15 text-slate-300 hover:text-white'}`}>
-              {tab === g.id && <motion.span layoutId="team-pill" className="absolute inset-0 rounded-full bg-brand-cyan" />}
+              {tab === g.id && <motion.span layoutId="team-pill" className="absolute inset-0 rounded-full bg-brand-yellow" />}
               <span className="relative">{g.short}{count(g.id) > 0 && <span className="ml-1.5 opacity-60">{count(g.id)}</span>}</span>
             </button>
           ))}
@@ -237,7 +234,7 @@ export function Team() {
                 <FacultyDirectory />
               </>
             ) : (
-              <div className="space-y-16">{groups.map((g) => <Group key={g.id} g={g} n={level(g)} onOpen={setOpen} />)}</div>
+              <div className="space-y-16">{groups.map((g) => <Group key={g.id} g={g} onOpen={setOpen} />)}</div>
             )}
           </motion.div>
         </AnimatePresence>

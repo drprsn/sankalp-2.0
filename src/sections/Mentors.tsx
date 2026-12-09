@@ -40,7 +40,7 @@ function Expert({ m, kind, onClose }: { m: Member; kind: 'judge' | 'mentor'; onC
   return (
     <motion.div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
       <motion.div role="dialog" aria-modal="true" aria-label={m.name} onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-3xl overflow-hidden rounded-3xl border border-brand-lime/30 bg-[#141414] shadow-2xl"
+        className="relative w-full max-w-3xl overflow-hidden rounded-3xl border border-brand-lime/30 bg-snow shadow-2xl"
         initial={{ scaleY: 0.02, opacity: 0 }} animate={{ scaleY: 1, opacity: 1 }} exit={{ scaleY: 0.02, opacity: 0 }} transition={{ duration: 0.35, ease: 'easeOut' }}>
         <div className="flex items-center gap-2 border-b border-white/10 px-4 py-2 font-mono text-[11px] text-slate-500">
           <span className="h-2.5 w-2.5 rounded-full bg-red-400" /><span className="h-2.5 w-2.5 rounded-full bg-amber-300" /><span className="h-2.5 w-2.5 rounded-full bg-brand-lime" />
@@ -76,7 +76,7 @@ function PersonCard({ m, i, kind, onOpen }: { m: Member | null; i: number; kind:
         {m ? (
           <button onClick={() => onOpen(m)} className="group card card-hover h-full w-full text-center" aria-label={`Open profile of ${m.name}`}>
             <span className="relative mx-auto block h-28 w-28">
-              <span className={`absolute -inset-1 rounded-2xl opacity-50 blur-sm transition group-hover:opacity-100 ${kind === 'judge' ? 'bg-brand-cyan' : 'bg-brand-sky'}`} />
+              <span className={`absolute -inset-1 rounded-2xl opacity-50 blur-sm transition group-hover:opacity-100 ${kind === 'judge' ? 'bg-brand-yellow' : 'bg-brand-sky'}`} />
               {m.photo ? <img src={m.photo} alt={m.name} className="relative h-full w-full rounded-2xl border-2 border-white/20 object-cover object-top" loading="lazy" />
                 : <span className="relative grid h-full w-full place-items-center rounded-2xl border-2 border-white/20 bg-navy-800 font-display text-3xl font-bold text-brand-cyan">{m.name.split(' ').map((w) => w[0]).slice(0, 2).join('')}</span>}
             </span>
@@ -103,8 +103,8 @@ function Block({ kind, title, text, list, onOpen }: { kind: 'judge' | 'mentor'; 
   const items: (Member | null)[] = list.length ? list : Array.from({ length: 4 }, () => null);
   return (
     <div className="mt-14">
-      <Reveal className={`flex flex-col gap-4 rounded-3xl p-6 text-ink sm:flex-row sm:items-center ${kind === 'judge' ? 'bg-brand-cyan' : 'bg-brand-sky'}`}>
-        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-ink text-brand-cream"><Icon size={22} /></span>
+      <Reveal className={`flex flex-col gap-4 rounded-3xl p-6 text-ink sm:flex-row sm:items-center ${kind === 'judge' ? 'bg-brand-yellow' : 'bg-brand-sky'}`}>
+        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-ink text-snow"><Icon size={22} /></span>
         <div>
           <h3 className="font-display text-2xl font-bold">{title}</h3>
           <p className="mt-1 text-sm text-ink/75">{text}</p>

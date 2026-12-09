@@ -25,7 +25,7 @@ export async function apiGet<T = Record<string, unknown>>(params: Record<string,
 export const SETTING_KEYS = [
   'registrationOpens', 'registrationCloses', 'resultsPublishAt', 'dayRevealAt', 'start', 'end',
   'prizePool', 'feePerParticipant', 'prizeNote', 'tagline', 'logo', 'logoSmall',
-  'heroLead', 'aboutLead', 'footerTagline', 'changeRequestsCloseAt', 'introEnabled', 'registrationPaused', 'venue', 'datesLabel',
+  'heroLead', 'aboutLead', 'footerTagline', 'changeRequestsCloseAt', 'introEnabled', 'registrationPaused', 'registrationForceOpen', 'venue', 'datesLabel',
 ] as const;
 export const LINK_KEYS = ['email', 'instagram', 'rulebook', 'consentLetter', 'pptTemplate', 'problemStatements'] as const;
 

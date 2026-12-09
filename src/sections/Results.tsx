@@ -69,7 +69,7 @@ export function Results({ now }: { now: number }) {
                     <div className="flex rounded-full border border-white/10 bg-white/5 p-1 text-xs">
                       {(['Shortlisted', 'Waitlisted'] as const).map((k) => (
                         <button key={k} onClick={() => setTab(k)} className={`relative rounded-full px-4 py-2 font-semibold ${tab === k ? 'text-ink' : 'text-slate-300'}`}>
-                          {tab === k && <motion.span layoutId="res-pill" className="absolute inset-0 rounded-full bg-white" />}
+                          {tab === k && <motion.span layoutId="res-pill" className="absolute inset-0 rounded-full bg-brand-yellow" />}
                           <span className="relative">{k}</span>
                         </button>
                       ))}
@@ -105,8 +105,8 @@ export function Results({ now }: { now: number }) {
             <ol className="mt-6 space-y-5 border-l border-white/10 pl-5">
               {updates.map((u, i) => (
                 <li key={u.date + u.title} className="relative">
-                  <span className={`absolute -left-[26px] top-1.5 h-2.5 w-2.5 rounded-full ${i === 0 ? 'bg-brand-cyan shadow-[0_0_12px_#FEAAC0]' : 'bg-white/30'}`} />
-                  <p className="font-mono text-[11px] uppercase tracking-wider text-slate-500">{fmtDay(u.date)}{i === 0 && <span className="ml-2 rounded bg-brand-cyan px-1.5 py-0.5 text-[10px] font-bold text-ink">NEW</span>}</p>
+                  <span className={`absolute -left-[26px] top-1.5 h-2.5 w-2.5 rounded-full ${i === 0 ? 'bg-brand-yellow shadow-[0_0_12px_#FDE68A]' : 'bg-white/30'}`} />
+                  <p className="font-mono text-[11px] uppercase tracking-wider text-slate-500">{fmtDay(u.date)}{i === 0 && <span className="ml-2 rounded bg-brand-yellow px-1.5 py-0.5 text-[10px] font-bold text-ink">NEW</span>}</p>
                   <p className={`mt-1 text-sm ${u.important ? 'font-semibold text-white' : 'text-slate-200'}`}>{u.title}</p>
                   {u.text && <p className="mt-1 text-xs text-slate-400">{u.text}</p>}
                   {u.link && <a href={u.link.href} className="mt-1.5 inline-block text-xs font-semibold text-brand-cyan hover:underline">{u.link.label} →</a>}

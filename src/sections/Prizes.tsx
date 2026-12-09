@@ -19,7 +19,7 @@ function Criteria() {
         <div className="flex rounded-full border border-white/10 bg-white/5 p-1 text-xs">
           {(Object.keys(CRITERIA) as (keyof typeof CRITERIA)[]).map((key) => (
             <button key={key} onClick={() => setK(key)} className={`relative rounded-full px-4 py-2 font-semibold ${k === key ? 'text-ink' : 'text-slate-300'}`}>
-              {k === key && <motion.span layoutId="crit-pill" className="absolute inset-0 rounded-full bg-white" />}
+              {k === key && <motion.span layoutId="crit-pill" className="absolute inset-0 rounded-full bg-brand-yellow" />}
               <span className="relative">{({ round1: 'Screening', day1: 'Event R1', day2: 'Event R2', final: 'Event R3' } as Record<string, string>)[key] ?? key}</span>
             </button>
           ))}
@@ -74,8 +74,8 @@ export function Prizes() {
         <SectionHead center eyebrow="07 · Prizes" title={<>Win from a <span className="text-gradient">{inr(EVENT.prizePool)}*</span> pool</>} />
 
         <Reveal className="mx-auto mt-14 max-w-4xl">
-          <TiltCard className="relative overflow-hidden rounded-[2rem] border border-brand-cyan/30 bg-gradient-to-br from-navy-700/60 via-navy-900 to-ink p-10 text-center sm:p-14">
-            <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(254,170,192,0.25),transparent_60%)]" />
+          <TiltCard className="relative overflow-hidden rounded-[2rem] border border-brand-cyan/30 bg-gradient-to-br from-navy-700/60 via-navy-900 to-navy-800 p-10 text-center sm:p-14">
+            <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(248,185,42,0.35),transparent_60%)]" />
             <Trophy className="relative mx-auto text-brand-cyan" size={56} strokeWidth={1.5} />
             <p className="relative mt-4 font-mono text-xs uppercase tracking-[0.3em] text-slate-400">Total prize pool</p>
             <p className="relative mt-2 font-display text-6xl font-bold sm:text-8xl"><CountUp to={EVENT.prizePool} prefix="₹" />*</p>

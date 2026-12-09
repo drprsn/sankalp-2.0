@@ -18,9 +18,9 @@ function Login({ onIn }: { onIn: (t: string) => void }) {
     catch (x) { setErr(x instanceof Error ? x.message : 'Login failed'); } finally { setBusy(false); }
   };
   return (
-    <div className="grid min-h-screen place-items-center bg-[radial-gradient(ellipse_at_top,#1B3A7A_0%,#121212_60%)] p-5">
+    <div className="grid min-h-screen place-items-center bg-paper p-5">
       <form onSubmit={go} className="w-full max-w-sm rounded-3xl border border-white/10 bg-navy-900/80 p-8 backdrop-blur">
-        <span className="mx-auto block w-max rounded-xl bg-white p-2"><img src={EVENT.logoSmall} alt="SANKALP 2.0" className="h-14 w-auto" /></span>
+        <span className="mx-auto block w-max rounded-xl bg-snow p-2"><img src={EVENT.logoSmall} alt="SANKALP 2.0" className="h-14 w-auto" /></span>
         <h1 className="mt-6 text-center font-pixel text-sm leading-relaxed text-brand-cyan">TEAM DASHBOARD</h1>
         <p className="mt-2 text-center text-xs text-slate-400">For shortlisted teams of the 24-hour hackathon. Use your Team ID and any member’s email.</p>
         <input className={inp + ' mt-6 uppercase'} placeholder="Team ID (e.g. SANKALP214)" value={id} onChange={(e) => setId(e.target.value)} />
@@ -50,7 +50,7 @@ function CheckpointCard({ cp, upd, now, token, onSaved }: { cp: CP; upd?: Upd; n
       <div className="flex flex-wrap items-center gap-2">
         {upd ? <CheckCircle2 size={18} className="text-brand-lime" /> : state === 'soon' ? <Lock size={18} className="text-slate-500" /> : <Clock size={18} className="text-amber-300" />}
         <p className="font-display text-lg font-semibold">{cp.title}</p>
-        <span className={`ml-auto rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${state === 'open' ? 'bg-brand-cyan text-ink' : state === 'closed' ? 'bg-white/10 text-slate-400' : 'bg-white/5 text-slate-400'}`}>{state === 'open' ? `Open · due ${fmt(cp.dueAt)}` : state === 'closed' ? 'Closed' : `Opens ${fmt(cp.opensAt)}`}</span>
+        <span className={`ml-auto rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${state === 'open' ? 'bg-brand-yellow text-ink' : state === 'closed' ? 'bg-white/10 text-slate-400' : 'bg-white/5 text-slate-400'}`}>{state === 'open' ? `Open · due ${fmt(cp.dueAt)}` : state === 'closed' ? 'Closed' : `Opens ${fmt(cp.opensAt)}`}</span>
       </div>
       {upd && <p className="mt-1 text-xs text-slate-500">Last update: {fmt(upd.updated)}</p>}
       {(open || upd) && (
@@ -98,9 +98,9 @@ export default function TeamDash() {
   const done = data ? data.checkpoints.filter((c) => data.updates[c.id]).length : 0;
   return (
     <div className="min-h-screen bg-ink">
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-ink/90 backdrop-blur">
+      <header className="sticky top-0 z-40 border-b border-white/10 bg-paper/90 backdrop-blur">
         <div className="mx-auto flex max-w-4xl items-center gap-3 px-4 py-3">
-          <span className="rounded-lg bg-white px-1.5 py-1"><img src={EVENT.logoSmall} alt="" className="h-8 w-auto" /></span>
+          <span className="rounded-lg bg-snow px-1.5 py-1"><img src={EVENT.logoSmall} alt="" className="h-8 w-auto" /></span>
           <div className="min-w-0 flex-1"><p className="truncate font-display font-semibold">{data?.team.name ?? 'Team dashboard'}</p><p className="font-mono text-xs text-slate-400">{data?.team.teamId} · {data?.team.problemId}</p></div>
           <span className="font-pixel text-[10px] text-brand-lime">{done}/{data?.checkpoints.length ?? 0}</span>
           <button onClick={logout} className="grid h-9 w-9 place-items-center rounded-full border border-white/15" aria-label="Log out"><LogOut size={16} /></button>

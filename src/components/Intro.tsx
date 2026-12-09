@@ -42,12 +42,12 @@ export function Intro() {
   return (
     <AnimatePresence>
       {show && cur && (
-        <motion.div className="fixed inset-0 z-[90] overflow-y-auto bg-ink" initial={{ opacity: 1 }} exit={{ opacity: 0, scale: 1.04 }} transition={{ duration: 0.45 }} role="dialog" aria-label="SANKALP 2.0 posters">
-          <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top,#1B3A7A_0%,#121212_65%)]" />
+        <motion.div className="fixed inset-0 z-[90] overflow-y-auto bg-paper" initial={{ opacity: 1 }} exit={{ opacity: 0, scale: 1.04 }} transition={{ duration: 0.45 }} role="dialog" aria-label="SANKALP 2.0 posters">
+          <div className="pointer-events-none fixed inset-0 bg-paper" />
           <div className="grid-bg pointer-events-none fixed inset-0 opacity-60" />
           <div className="relative mx-auto flex min-h-full max-w-7xl flex-col px-5 py-5 sm:px-8">
             <div className="flex items-center justify-between">
-              <span className="rounded-xl bg-white px-2 py-1"><img src={EVENT.logoSmall} alt="SANKALP 2.0" className="h-9 w-auto" /></span>
+              <span className="rounded-xl bg-snow px-2 py-1"><img src={EVENT.logoSmall} alt="SANKALP 2.0" className="h-9 w-auto" /></span>
               <button onClick={() => close()} className="flex items-center gap-2 rounded-full border border-white/20 bg-white/5 px-4 py-2 text-sm font-semibold hover:bg-white/10">Skip <X size={16} /></button>
             </div>
 
@@ -65,7 +65,7 @@ export function Intro() {
                   {cur.cta && <button onClick={() => close(cur.cta!.href)} className="btn-ghost">{cur.cta.label}</button>}
                 </div>
                 <div className="mt-8 flex gap-2">
-                  {list.map((p, i) => <button key={p.src} onClick={() => { setTouched(true); setActive(i); }} aria-label={`Poster ${i + 1}`} className={`h-1.5 rounded-full transition-all ${i === active ? 'w-10 bg-brand-cyan' : 'w-4 bg-white/25 hover:bg-white/50'}`} />)}
+                  {list.map((p, i) => <button key={p.src} onClick={() => { setTouched(true); setActive(i); }} aria-label={`Poster ${i + 1}`} className={`h-1.5 rounded-full transition-all ${i === active ? 'w-10 bg-brand-yellow' : 'w-4 bg-white/25 hover:bg-white/50'}`} />)}
                 </div>
               </div>
 
@@ -81,7 +81,7 @@ export function Intro() {
                       animate={{ x: `calc(-50% + ${pos * 46}%)`, y: '-50%', scale: pos === 0 ? 1 : 0.78, rotate: pos * 7, opacity: pos === 0 ? 1 : 0.55, filter: pos === 0 ? 'blur(0px)' : 'blur(1px)' }}
                       transition={{ type: 'spring', stiffness: 220, damping: 28 }}>
                       <img src={p.src} alt={p.title} className="h-full w-full object-cover" onError={() => setFailed((f) => new Set(f).add(p.src))} />
-                      {pos === 0 && <span className="absolute bottom-3 right-3 flex items-center gap-1.5 rounded-full bg-black/60 px-3 py-1.5 text-xs opacity-0 backdrop-blur transition group-hover:opacity-100"><Maximize2 size={12} /> Tap to view</span>}
+                      {pos === 0 && <span className="absolute bottom-3 right-3 flex items-center gap-1.5 rounded-full bg-snow/90 px-3 py-1.5 text-xs opacity-0 backdrop-blur transition group-hover:opacity-100"><Maximize2 size={12} /> Tap to view</span>}
                     </motion.button>
                   );
                 })}
@@ -91,7 +91,7 @@ export function Intro() {
 
           <AnimatePresence>
             {zoom && (
-              <motion.div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/95 p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setZoom(false)}>
+              <motion.div className="fixed inset-0 z-[95] flex items-center justify-center bg-paper/95 p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setZoom(false)}>
                 <motion.img src={cur.src} alt={cur.title} className="max-h-full max-w-full rounded-2xl object-contain" initial={{ scale: 0.85 }} animate={{ scale: 1 }} exit={{ scale: 0.85 }} />
                 <button onClick={() => setZoom(false)} aria-label="Close" className="absolute right-4 top-4 grid h-11 w-11 place-items-center rounded-full border border-white/20 bg-black/50"><X size={18} /></button>
               </motion.div>

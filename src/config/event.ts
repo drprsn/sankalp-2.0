@@ -42,7 +42,7 @@ export const EVENT = {
   aboutLead: 'SANKALP is the 24-hour offline software hackathon of Maharaj Vijayaram Gajapathi Raj College of Engineering (Autonomous). Teams of 2–4 students from any department and any year choose a problem, understand it deeply, and build a working prototype on campus through the night. Registration closes on 15 December 2026 at 11:59 PM.',
   changeRequestsCloseAt: '2027-01-05T23:59:59+05:30',
   city: 'Vizianagaram, Andhra Pradesh',
-  partner: { name: 'HackerRank', logo: '/logos/hackerrank-logo-white.png', label: 'In collaboration with' },
+  partner: { name: 'HackerRank', logo: '/logos/hackerrank-logo.png', label: 'In collaboration with' },
   datesLabel: '8–9 January 2027',
   start: '2027-01-08T14:00:00+05:30', // Friday 2:00 PM — hour 0
   end: '2027-01-09T14:00:00+05:30', // Saturday 2:00 PM — hour 24 (code freeze)
@@ -53,6 +53,7 @@ export const EVENT = {
   logo: '/logos/sankalp-logo.webp',
   logoSmall: '/logos/sankalp-logo-sm.webp',
   registrationPaused: false,
+  registrationForceOpen: false, // admin switch: open the form now, ignoring dates (testing)
   introEnabled: true, // poster intro screen
   footerTagline: 'Twenty-four hours. One team. One idea. When we push the code, the bugs step aside. Mind it!',
   teamSize: { min: 2, max: 4 },

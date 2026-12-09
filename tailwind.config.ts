@@ -5,22 +5,30 @@ export default {
   theme: {
     extend: {
       colors: {
-        // SANKALP 2027 palette — 2025 colours (charcoal, cream, pastels, pink) + darker Pixel Quest blue
-        ink: '#121212',
-        navy: { 950: '#121212', 900: '#1A1A1A', 800: '#242424', 700: '#1B3A7A', 600: '#24509E' },
+        // SANKALP 2027 light palette (MLH-style): off-white paper, navy ink, yellow actions. No pink.
+        // NOTE: `white` is remapped to navy so text-white / border-white/10 read as dark-on-light.
+        white: '#0B1D30',
+        snow: '#FFFFFF', // real white (logo boxes, cards)
+        paper: '#F5F5F5', // page background
+        ink: '#0B1D30',
+        navy: { 950: '#F5F5F5', 900: '#FFFFFF', 800: '#EEF0F3', 700: '#E2E6EC', 600: '#CDD4DE' },
         brand: {
-          cyan: '#FEAAC0', // pink highlight (2025)
-          blue: '#2B55C4', // darker Pixel Quest blue
-          deep: '#13265C', // hero sky / deep blue
-          red: '#E3262E',
-          lime: '#F9E784', // warm pixel yellow
-          sky: '#C5EFFF', lilac: '#DCD0FE', lemon: '#F9FFA5', cream: '#FCF2E8',
+          cyan: '#B45309', // accent text (amber-700)
+          blue: '#0B1D30',
+          deep: '#0B1D30',
+          yellow: '#F8B92A', // MLH-style action yellow
+          red: '#E73427',
+          lime: '#15803D', // success / done (green-700)
+          sky: '#C5EFFF', lilac: '#E9E3FF', lemon: '#F9FFA5', mint: '#C8F5D8', peach: '#FFE0B8', cream: '#FFFFFF',
         },
-        slate: { 200: '#ECE6DE', 300: '#D5CEC5', 400: '#ABA49B', 500: '#837C73', 600: '#5F5952' },
+        slate: { 200: '#1C2B3A', 300: '#2E3D4D', 400: '#4A5866', 500: '#6A7682', 600: '#8A949E' },
+        amber: { 200: '#B45309', 300: '#B45309' },
+        red: { 200: '#B91C1C', 300: '#DC2626' },
       },
       fontFamily: {
         display: ['"Space Grotesk"', 'system-ui', 'sans-serif'],
         sans: ['Inter', 'system-ui', 'sans-serif'],
+        head: ['"Roboto Mono"', '"JetBrains Mono"', 'monospace'],
         mono: ['"JetBrains Mono"', 'monospace'],
         pixel: ['"Press Start 2P"', '"JetBrains Mono"', 'monospace'],
       },

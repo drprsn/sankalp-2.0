@@ -6,8 +6,8 @@ import { RegisterButton } from './RegisterButton';
 
 export function Logo() {
   return (
-    <span className="flex shrink-0 items-center rounded-xl bg-white px-2 py-1 shadow-lg shadow-black/40 ring-1 ring-white/20">
-      <img src={EVENT.logoSmall} alt="SANKALP 2.0 Hackathon 2027 — organised by MVGR" className="block h-10 w-auto max-w-none" width={240} height={149} />
+    <span className="flex shrink-0 items-center rounded-xl border-2 border-ink bg-snow px-2 py-1 shadow-[0_3px_0_#0B1D30]">
+      <img src={EVENT.logoSmall} alt="SANKALP 2.0 Hackathon 2027 — organised by MVGR" className="block h-12 w-auto max-w-none" width={240} height={149} />
     </span>
   );
 }
@@ -40,8 +40,8 @@ export function Navbar({ now }: { now: number }) {
 
   return (
     <>
-      <header className={`fixed inset-x-0 top-0 z-50 transition-colors duration-300 ${scrolled ? 'border-b border-white/10 bg-ink/85 backdrop-blur-xl' : 'bg-transparent'}`}>
-        <motion.div style={{ scaleX: progress }} className="absolute inset-x-0 bottom-0 h-[2px] origin-left bg-gradient-to-r from-brand-cyan via-brand-sky to-brand-lime" />
+      <header className={`fixed inset-x-0 top-0 z-50 transition-colors duration-300 ${scrolled ? 'border-b border-white/10 bg-paper/90 backdrop-blur-xl' : 'bg-transparent'}`}>
+        <motion.div style={{ scaleX: progress }} className="absolute inset-x-0 bottom-0 h-[2px] origin-left bg-gradient-to-r from-brand-yellow via-brand-yellow to-brand-lime" />
         <nav className="container-x flex h-[72px] items-center justify-between gap-4" aria-label="Main">
           <a href="#top" className="flex items-center gap-3" aria-label="SANKALP 2.0 home">
             <Logo />
@@ -64,7 +64,7 @@ export function Navbar({ now }: { now: number }) {
 
           <div className="flex items-center gap-3"><div className="hidden xl:block"><RegisterButton now={now} compact /></div></div>
 
-          <button className="grid h-11 w-11 place-items-center rounded-full border border-white/15 bg-ink/40 xl:hidden" onClick={() => setOpen(true)} aria-label="Open menu" aria-expanded={open}>
+          <button className="grid h-11 w-11 place-items-center rounded-full border border-white/15 bg-snow xl:hidden" onClick={() => setOpen(true)} aria-label="Open menu" aria-expanded={open}>
             <Menu size={20} />
           </button>
         </nav>
@@ -78,7 +78,7 @@ export function Navbar({ now }: { now: number }) {
             className="fixed inset-0 z-[60] flex flex-col overflow-y-auto bg-ink xl:hidden"
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}
           >
-            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,#1B3A7A_0%,#121212_65%)]" />
+            <div className="pointer-events-none absolute inset-0 bg-paper" />
             <div className="container-x relative flex h-[72px] shrink-0 items-center justify-between">
               <a href="#top" onClick={() => setOpen(false)} className="flex items-center gap-3"><Logo /></a>
               <button className="grid h-11 w-11 place-items-center rounded-full border border-white/15" onClick={() => setOpen(false)} aria-label="Close menu"><X size={20} /></button>

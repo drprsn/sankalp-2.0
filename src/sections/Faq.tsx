@@ -28,7 +28,7 @@ export function Faq() {
           </label>
           <div className="mt-4 flex flex-wrap justify-center gap-2">
             {TAGS.map((t) => (
-              <button key={t} onClick={() => setTag(t)} className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${tag === t ? 'bg-white text-ink' : 'border border-white/15 text-slate-300 hover:text-white'}`}>{t}</button>
+              <button key={t} onClick={() => setTag(t)} className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${tag === t ? 'bg-ink text-snow' : 'border border-white/15 text-slate-300 hover:text-white'}`}>{t}</button>
             ))}
           </div>
         </Reveal>

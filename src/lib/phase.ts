@@ -17,7 +17,11 @@ const stages = (): Stage[] => [
   { phase: 'judging', until: '2027-01-09T17:30:00+05:30', label: 'Demos & judging', targetLabel: 'Valedictory ends in', tone: 'live' },
 ];
 
+const forced = () => !!(EVENT as { registrationForceOpen?: unknown }).registrationForceOpen && String((EVENT as { registrationForceOpen?: unknown }).registrationForceOpen) !== 'false';
+export const registrationForced = forced;
+
 export function phaseOf(now: number): { phase: Phase; label: string; target: number | null; targetLabel: string; tone: Stage['tone']; progress: number } {
+  if (forced() && now < t(EVENT.registrationCloses)) return { phase: 'registration', label: 'Registrations open', target: t(EVENT.registrationCloses), targetLabel: 'Registration closes in', tone: 'go', progress: 0.5 };
   let prev = t('2026-11-24T00:00:00+05:30');
   for (const s of stages()) {
     const end = t(s.until);
@@ -27,5 +31,5 @@ export function phaseOf(now: number): { phase: Phase; label: string; target: num
   return { phase: 'over', label: 'SANKALP 2.0 has concluded', target: null, targetLabel: 'Thank you for building with us', tone: 'wait', progress: 1 };
 }
 
-export const registrationOpen = (now: number) => now >= t(EVENT.registrationOpens) && now <= t(EVENT.registrationCloses);
+export const registrationOpen = (now: number) => (forced() || now >= t(EVENT.registrationOpens)) && now <= t(EVENT.registrationCloses);
 export const resultsOut = (now: number) => now >= t(EVENT.resultsPublishAt);

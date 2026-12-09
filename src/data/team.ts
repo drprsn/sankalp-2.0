@@ -98,7 +98,7 @@ export const MENTORS: Member[] = [];
 export type Partner = { name: string; logo?: string; href?: string; note?: string };
 /** Partners shown in the Judges & Mentors section. Edit in Admin → Content → Partners. */
 export const PARTNERS: Partner[] = [
-  { name: 'HackerRank', logo: '/logos/hackerrank-logo-white.png', href: 'https://www.hackerrank.com', note: 'Collaboration partner' },
+  { name: 'HackerRank', logo: '/logos/hackerrank-logo.png', href: 'https://www.hackerrank.com', note: 'Collaboration partner' },
 ];
 
 /** "For queries" contacts shown in the footer and FAQ. Edit in Admin → Team & faculty. */

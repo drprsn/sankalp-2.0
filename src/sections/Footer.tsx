@@ -22,7 +22,7 @@ export function Cta({ now }: { now: number }) {
     <section className="section">
       <div className="container-x">
         <Reveal>
-          <div className="relative overflow-hidden rounded-[2.5rem] border border-white/10 bg-gradient-to-br from-navy-700 via-navy-800 to-ink px-6 py-16 text-center sm:px-16 sm:py-24">
+          <div className="relative overflow-hidden rounded-[2.5rem] border-2 border-ink bg-brand-yellow shadow-[0_8px_0_#0B1D30] px-6 py-16 text-center sm:px-16 sm:py-24">
             <div className="grid-bg absolute inset-0 opacity-60" />
             <div className="glow-orb -left-20 -top-20 h-72 w-72 bg-brand-cyan/60" />
             <div className="glow-orb -bottom-20 -right-20 h-72 w-72 bg-brand-blue" />
@@ -57,8 +57,8 @@ export function Footer() {
       <div className="container-x grid gap-12 pb-12 md:grid-cols-[1.4fr_1fr_1fr]">
         <div>
           <div className="flex flex-wrap items-center gap-4">
-            <span className="rounded-2xl bg-white p-3 shadow-xl"><img src={EVENT.logo} alt="SANKALP 2.0 Hackathon 2027" className="h-20 w-auto sm:h-24" /></span>
-            <span className="rounded-2xl bg-white p-3 shadow-xl"><img src="/logos/mvgr-logo.png" alt="MVGR College of Engineering (Autonomous)" className="h-20 w-auto sm:h-24" /></span>
+            <span className="rounded-2xl bg-snow p-3 shadow-xl"><img src={EVENT.logo} alt="SANKALP 2.0 Hackathon 2027" className="h-20 w-auto sm:h-24" /></span>
+            <span className="rounded-2xl bg-snow p-3 shadow-xl"><img src="/logos/mvgr-logo.png" alt="MVGR College of Engineering (Autonomous)" className="h-20 w-auto sm:h-24" /></span>
           </div>
           <p className="mt-6 max-w-sm text-sm text-slate-400">SANKALP 2.0 is organised by {EVENT.institution} — {EVENT.short}, {EVENT.city}.</p>
           <div className="mt-5 inline-flex items-center gap-3 rounded-xl border border-white/10 bg-white/5 px-4 py-2">
@@ -96,7 +96,7 @@ export function Footer() {
       <motion.a
         href="#top" aria-label="Back to top"
         initial={false} animate={{ opacity: show ? 1 : 0, y: show ? 0 : 20, pointerEvents: show ? 'auto' : 'none' }}
-        className="fixed bottom-6 right-6 z-40 grid h-12 w-12 place-items-center rounded-full bg-brand-cyan text-ink shadow-lg shadow-brand-cyan/30"
+        className="fixed bottom-6 right-6 z-40 grid h-12 w-12 place-items-center rounded-full bg-brand-yellow text-ink shadow-lg shadow-brand-cyan/30"
       >
         <ArrowUp size={20} />
       </motion.a>

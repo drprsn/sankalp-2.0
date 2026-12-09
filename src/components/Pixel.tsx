@@ -1,6 +1,6 @@
 import { motion, useInView } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
-import { EVENT, NAV } from '../config/event';
+import { EVENT } from '../config/event';
 import { t } from '../lib/time';
 
 const reduce = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -59,48 +59,72 @@ export function Hills() {
   );
 }
 
-/** Hero sprite that runs along the bottom of the screen as you scroll, and says which level (section) you reached. */
+/** Hero sprite that runs along the bottom of the screen while you scroll, then steps away so it never covers content. */
 export function Runner() {
-  const [x, setX] = useState(0); const [run, setRun] = useState(false); const [left, setLeft] = useState(false); const [lvl, setLvl] = useState('');
+  const [x, setX] = useState(0); const [run, setRun] = useState(false); const [left, setLeft] = useState(false); const [show, setShow] = useState(false);
   useEffect(() => {
-    let last = window.scrollY; let t0 = 0;
+    let last = window.scrollY; let t0 = 0; let t1 = 0;
     const on = () => {
       const max = document.documentElement.scrollHeight - innerHeight;
       setX(max > 0 ? scrollY / max : 0);
       setLeft(scrollY < last); last = scrollY;
-      let cur = '';
-      NAV.forEach((n) => { const el = document.querySelector(n.href); if (el && el.getBoundingClientRect().top < innerHeight * 0.5) cur = n.label; });
-      setLvl(cur);
-      setRun(true); clearTimeout(t0); t0 = window.setTimeout(() => setRun(false), 220);
+      setRun(true); setShow(true);
+      clearTimeout(t0); t0 = window.setTimeout(() => setRun(false), 220);
+      clearTimeout(t1); t1 = window.setTimeout(() => setShow(false), 1200);
     };
-    on(); addEventListener('scroll', on, { passive: true });
+    addEventListener('scroll', on, { passive: true });
     return () => removeEventListener('scroll', on);
   }, []);
   if (reduce()) return null;
-  const idx = NAV.findIndex((n) => n.label === lvl);
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-0" aria-hidden>
-      <div className="absolute bottom-1 transition-[left] duration-200 ease-linear" style={{ left: `calc(${x} * (100vw - 140px) + 10px)` }}>
-        {lvl && !run && (
-          <span className="absolute bottom-full left-1/2 mb-1 -translate-x-1/2 whitespace-nowrap rounded-md border-2 border-ink bg-brand-cream px-2 py-1 font-pixel text-[8px] text-ink shadow-[2px_2px_0_#121212]">
-            W{idx + 1} · {lvl.toUpperCase()}
-          </span>
-        )}
-        <div style={{ transform: left ? 'scaleX(-1)' : undefined }} className={run ? '' : 'animate-bob'}>
-          <HeroSprite size={44} running={run} />
-        </div>
+      <div className={`absolute bottom-1 transition-[left,opacity,transform] duration-300 ease-out ${show ? 'translate-y-0 opacity-100' : 'translate-y-16 opacity-0'}`} style={{ left: `calc(${x} * (100vw - 140px) + 10px)` }}>
+        <div style={{ transform: left ? 'scaleX(-1)' : undefined }}><HeroSprite size={44} running={run} /></div>
       </div>
     </div>
   );
 }
 
-/** The SANKALP journey as a pixel level. The hero stands at today's stage and walks there when the page opens. */
+/** Abstract art: eight branches (coloured blocks) send their ideas along flowing lines into one solution. */
+const BRANCHES = [['CSE', '#C5EFFF'], ['DE', '#E9E3FF'], ['IECT', '#F9FFA5'], ['ECE', '#FDBA74'], ['ME', '#C8F5D8'], ['EEE', '#FDE68A'], ['CHEM', '#D9F99D'], ['CIVIL', '#FFE0B8']] as const;
+export function ConvergeArt({ className = '' }: { className?: string }) {
+  const c = 300; const r = 250;
+  return (
+    <svg viewBox="0 0 600 600" className={`pointer-events-none ${className}`} aria-hidden>
+      <circle cx={c} cy={c} r={r} fill="none" stroke="#0B1D30" strokeOpacity=".08" strokeDasharray="2 8" />
+      <circle cx={c} cy={c} r={r * 0.62} fill="none" stroke="#0B1D30" strokeOpacity=".08" />
+      {BRANCHES.map(([name, col], i) => {
+        const a = (i / BRANCHES.length) * Math.PI * 2 - Math.PI / 2 + 0.2;
+        const x = c + Math.cos(a) * r; const y = c + Math.sin(a) * r;
+        const mx = c + Math.cos(a + 0.5) * r * 0.55; const my = c + Math.sin(a + 0.5) * r * 0.55;
+        return (
+          <g key={name}>
+            <path d={`M${x} ${y} Q${mx} ${my} ${c} ${c}`} fill="none" stroke="#0B1D30" strokeOpacity=".35" strokeWidth="1.5" strokeDasharray="5 7" className="dashflow" style={{ animationDelay: `${-i * 0.3}s` }} />
+            <g className="animate-float" style={{ animationDelay: `${-i * 0.7}s`, transformOrigin: `${x}px ${y}px` }}>
+              <rect x={x - 26} y={y - 18} width="52" height="36" rx="6" fill={col} stroke="#0B1D30" strokeWidth="2" />
+              <rect x={x - 26} y={y + 14} width="52" height="4" rx="2" fill="#0B1D30" />
+              <text x={x} y={y + 5} textAnchor="middle" fontFamily="Roboto Mono, monospace" fontSize="12" fontWeight="700" fill="#0B1D30">{name}</text>
+            </g>
+          </g>
+        );
+      })}
+      <g>
+        <circle cx={c} cy={c} r="74" fill="#F8B92A" stroke="#0B1D30" strokeWidth="3" />
+        <circle cx={c} cy={c} r="86" fill="none" stroke="#0B1D30" strokeOpacity=".25" strokeDasharray="3 6" className="dashflow" />
+        <text x={c} y={c - 6} textAnchor="middle" fontFamily="Roboto Mono, monospace" fontSize="15" fontWeight="700" fill="#0B1D30">ONE TEAM</text>
+        <text x={c} y={c + 16} textAnchor="middle" fontFamily="Roboto Mono, monospace" fontSize="15" fontWeight="700" fill="#0B1D30">ONE SOLUTION</text>
+      </g>
+    </svg>
+  );
+}
+
+/** The SANKALP journey as a pixel path. The hero stands at today's stage and walks there when the page opens. */
 const QUEST = () => [
-  { k: 'REGISTER', s: '10–15 Dec', at: EVENT.registrationOpens },
-  { k: 'SCREENING', s: '16–18 Dec', at: EVENT.registrationCloses },
-  { k: 'SHORTLIST', s: '19 Dec', at: EVENT.resultsPublishAt },
-  { k: 'HACKATHON', s: '8–9 Jan', at: EVENT.start },
-  { k: 'RESULTS', s: '9 Jan', at: EVENT.end },
+  { k: 'REGISTER', m: 'REG', s: '10–15 Dec', at: EVENT.registrationOpens },
+  { k: 'SCREENING', m: 'SCREEN', s: '16–18 Dec', at: EVENT.registrationCloses },
+  { k: 'SHORTLIST', m: 'LIST', s: '19 Dec', at: EVENT.resultsPublishAt },
+  { k: 'HACKATHON', m: 'HACK', s: '8–9 Jan', at: EVENT.start },
+  { k: 'RESULTS', m: 'RESULT', s: '9 Jan', at: EVENT.end },
 ];
 export function questPos(now: number) {
   const q = QUEST(); const ts = q.map((x) => t(x.at));
@@ -120,17 +144,17 @@ export function QuestPath({ now, className = '' }: { now: number; className?: st
         return (
           <div key={x.k}>
             <svg width="18" height="22" viewBox="0 0 9 11" className="pixelated absolute bottom-10 -translate-x-[2px]" style={{ left: `${pct(i)}%` }} aria-hidden>
-              <rect x="1" y="0" width="1" height="11" fill="#ECE6DE" />
-              <rect x="2" y="0" width="6" height="4" fill={done ? '#F9E784' : '#FEAAC0'} /><rect x="2" y="4" width="4" height="1" fill={done ? '#F9E784' : '#FEAAC0'} />
+              <rect x="1" y="0" width="1" height="11" fill="#0B1D30" />
+              <rect x="2" y="0" width="6" height="4" fill={done ? '#15803D' : '#F8B92A'} /><rect x="2" y="4" width="4" height="1" fill={done ? '#15803D' : '#F8B92A'} />
             </svg>
             <div className="absolute bottom-0 flex h-8 -translate-x-1/2 flex-col items-center justify-start" style={{ left: `${pct(i)}%` }}>
-              <span className={`whitespace-nowrap font-pixel text-[7px] md:text-[8px] ${done ? 'text-brand-lime' : 'text-white/75'}`}><span className="sm:hidden">{i + 1}</span><span className="hidden sm:inline">{x.k}</span></span>
-              <span className="mt-1 hidden whitespace-nowrap text-[10px] text-white/55 sm:block">{x.s}</span>
+              <span className={`whitespace-nowrap font-pixel text-[7px] md:text-[8px] ${done ? 'text-brand-lime' : 'text-ink'}`}><span className="sm:hidden">{x.m}</span><span className="hidden sm:inline">{x.k}</span></span>
+              <span className="mt-1 hidden whitespace-nowrap text-[10px] text-slate-500 sm:block">{x.s}</span>
             </div>
           </div>
         );
       })}
-      <motion.div className="absolute bottom-[2.75rem] -translate-x-1/2" initial={{ left: '6%' }} animate={{ left: `${pct(pos)}%` }} transition={{ duration: 2.2, ease: 'easeOut', delay: 0.6 }}>
+      <motion.div className="absolute bottom-[2.75rem] -translate-x-[calc(100%+6px)]" initial={{ left: '6%' }} animate={{ left: `${pct(pos)}%` }} transition={{ duration: 2.2, ease: 'easeOut', delay: 0.6 }}>
         <motion.div animate={reduce() ? {} : { y: [0, -3, 0] }} transition={{ repeat: Infinity, duration: 0.5, delay: 2.8 }}>
           <HeroSprite size={56} running />
         </motion.div>
@@ -172,13 +196,13 @@ export function FinishLine() {
         <div className="pb-10">
           <motion.p className="font-pixel text-lg leading-relaxed text-amber-300 sm:text-2xl" initial={{ opacity: 0, y: 20 }} animate={inView ? { opacity: 1, y: 0 } : {}} transition={{ delay: 0.9 }}>COURSE CLEAR!</motion.p>
           <motion.p className="mt-3 max-w-md text-sm text-slate-300" initial={{ opacity: 0 }} animate={inView ? { opacity: 1 } : {}} transition={{ delay: 1.2 }}>
-            You reached the end of this level. The next level starts on <b className="text-white">8 January 2027</b>, 2:00 PM, at MVGR.
+            That's the whole journey. The hackathon starts on <b className="text-white">8 January 2027</b>, 2:00 PM, at MVGR.
           </motion.p>
           <motion.a href="#register" className="btn-primary mt-5" initial={{ opacity: 0 }} animate={inView ? { opacity: 1 } : {}} transition={{ delay: 1.4 }}>Continue → Register</motion.a>
         </div>
         <div className="relative h-[220px] w-40 shrink-0">
           <motion.div className="absolute bottom-0 left-0" initial={{ x: -140 }} animate={inView ? { x: [-140, 30, 60], y: [0, -60, 0] } : {}} transition={{ duration: 1, times: [0, 0.6, 1] }}><HeroSprite size={56} /></motion.div>
-          <div className="absolute bottom-0 right-8 h-[200px] w-1.5 bg-slate-300" />
+          <div className="absolute bottom-0 right-8 h-[200px] w-1.5 bg-ink" />
           <div className="absolute right-[26px] top-0 h-4 w-4 rounded-full bg-brand-lime" />
           <motion.div className="absolute right-[38px]" initial={{ bottom: 10 }} animate={inView ? { bottom: 160 } : {}} transition={{ delay: 0.6, duration: 0.8, ease: 'easeOut' }}>
             <svg width="44" height="30" viewBox="0 0 11 8" className="pixelated" aria-hidden>

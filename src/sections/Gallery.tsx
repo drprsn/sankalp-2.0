@@ -5,7 +5,7 @@ import { GALLERY, type Shot } from '../data/gallery';
 import { Reveal, SectionHead } from '../components/ui';
 
 const EXTS = ['jpg', 'jpeg', 'JPG', 'JPEG', 'png', 'webp'];
-const ACCENT: Record<string, string> = { Winners: '#FFD166', Evaluation: '#FEAAC0', Moments: '#FF6B8B' };
+const ACCENT: Record<string, string> = { Winners: '#FFD166', Evaluation: '#FDE68A', Moments: '#C8F5D8' };
 const PAGE = 18;
 
 /** Tries .jpg, .jpeg, .png … until the file loads; shows a placeholder if none exists. */
@@ -15,7 +15,7 @@ function Img({ shot, className = '', contain = false }: { shot: Shot; className?
   useEffect(() => setK(0), [shot.src]);
   const src = hasExt ? shot.src : `${shot.src}.${EXTS[k]}`;
   if (k >= (hasExt ? 1 : EXTS.length)) {
-    return <div className={`grid place-items-center bg-gradient-to-br from-navy-700 to-ink ${className}`}><Camera className="text-slate-500" /></div>;
+    return <div className={`grid place-items-center bg-gradient-to-br from-navy-700 to-navy-800 ${className}`}><Camera className="text-slate-500" /></div>;
   }
   return <img src={src} alt={shot.caption} loading="lazy" draggable={false} onError={() => setK((x) => x + 1)} className={`${contain ? 'object-contain' : 'object-cover'} ${className}`} />;
 }
@@ -48,7 +48,7 @@ export function Gallery() {
           <Reveal className="-mx-5 flex gap-2 overflow-x-auto px-5 sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
             {cats.map((c) => (
               <button key={c} onClick={() => setCat(c)} className={`relative shrink-0 rounded-full px-4 py-2 text-xs font-semibold transition ${cat === c ? 'text-ink' : 'border border-white/15 text-slate-300 hover:text-white'}`}>
-                {cat === c && <motion.span layoutId="gal-pill" className="absolute inset-0 rounded-full bg-white" />}
+                {cat === c && <motion.span layoutId="gal-pill" className="absolute inset-0 rounded-full bg-brand-yellow" />}
                 <span className="relative">{c} <span className="opacity-60">{c === 'All' ? GALLERY.length : GALLERY.filter((g) => g.category === c).length}</span></span>
               </button>
             ))}
@@ -77,7 +77,7 @@ export function Gallery() {
 
       <AnimatePresence>
         {cur && open !== null && (
-          <motion.div className="fixed inset-0 z-[70] flex flex-col bg-black/95 backdrop-blur" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+          <motion.div className="fixed inset-0 z-[70] flex flex-col bg-paper/95 backdrop-blur" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
             <div className="flex items-center justify-between gap-3 p-4 text-sm text-slate-300">
               <span><span className="rounded-full px-2 py-0.5 text-[11px] font-bold text-ink" style={{ background: ACCENT[cur.category] ?? '#fff' }}>{cur.category}</span> <span className="ml-2 font-mono">{open + 1} / {list.length}</span></span>
               <button onClick={() => setOpen(null)} aria-label="Close" className="grid h-11 w-11 place-items-center rounded-full border border-white/20 hover:bg-white/10"><X size={18} /></button>
@@ -90,8 +90,8 @@ export function Gallery() {
                   <Img shot={cur} contain className="h-full w-full" />
                 </motion.div>
               </AnimatePresence>
-              <button onClick={() => go(-1)} aria-label="Previous photo" className="absolute left-3 top-1/2 grid h-12 w-12 -translate-y-1/2 place-items-center rounded-full border border-white/20 bg-black/50 hover:bg-white/10"><ChevronLeft /></button>
-              <button onClick={() => go(1)} aria-label="Next photo" className="absolute right-3 top-1/2 grid h-12 w-12 -translate-y-1/2 place-items-center rounded-full border border-white/20 bg-black/50 hover:bg-white/10"><ChevronRight /></button>
+              <button onClick={() => go(-1)} aria-label="Previous photo" className="absolute left-3 top-1/2 grid h-12 w-12 -translate-y-1/2 place-items-center rounded-full border-2 border-ink bg-snow hover:bg-paper"><ChevronLeft /></button>
+              <button onClick={() => go(1)} aria-label="Next photo" className="absolute right-3 top-1/2 grid h-12 w-12 -translate-y-1/2 place-items-center rounded-full border-2 border-ink bg-snow hover:bg-paper"><ChevronRight /></button>
             </div>
             <p className="p-4 text-center text-sm text-slate-300">{cur.caption}</p>
           </motion.div>

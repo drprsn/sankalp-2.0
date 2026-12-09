@@ -2,37 +2,36 @@
 @tailwind components;
 @tailwind utilities;
 
-:root { color-scheme: dark; }
+:root { color-scheme: light; }
 html { scroll-behavior: smooth; scroll-padding-top: 84px; }
-body { @apply bg-ink text-brand-cream font-sans antialiased; min-width: 320px; overflow-x: hidden; }
-::selection { background: #FEAAC0; color: #121212; }
-:focus-visible { outline: 2px solid #FEAAC0; outline-offset: 3px; border-radius: 6px; }
+body { @apply bg-paper text-ink font-sans antialiased; min-width: 320px; overflow-x: hidden; }
+::selection { background: #F8B92A; color: #0B1D30; }
+:focus-visible { outline: 2px solid #0B1D30; outline-offset: 3px; border-radius: 6px; }
 
 @layer components {
   .container-x { @apply mx-auto w-full max-w-7xl px-5 sm:px-8; }
   .section { @apply relative py-24 sm:py-32; }
-  .eyebrow { @apply font-pixel text-[10px] uppercase leading-relaxed tracking-[0.12em] text-brand-cyan sm:text-[11px]; }
-  .h2 { @apply font-display text-4xl font-bold leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl; }
+  .eyebrow { @apply font-head text-xs font-semibold uppercase tracking-[0.18em] text-brand-cyan; }
+  .h2 { @apply font-head text-3xl font-bold leading-[1.1] tracking-tight sm:text-4xl lg:text-5xl; }
   .lead { @apply mt-5 max-w-2xl text-base leading-relaxed text-slate-300 sm:text-lg; }
-  .card { @apply relative rounded-3xl border border-white/10 bg-white/[0.04] p-6 backdrop-blur-sm transition duration-300; }
-  .card-hover { @apply hover:-translate-y-1 hover:border-brand-cyan/40 hover:bg-white/[0.07] hover:shadow-[0_20px_60px_-20px_rgba(254,170,192,0.30)]; }
-  .chip { @apply inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-medium text-slate-200; }
+  .card { @apply relative rounded-2xl border-2 border-ink/80 bg-snow p-6 shadow-[0_4px_0_#0B1D30] transition duration-300; }
+  .card-hover { @apply hover:-translate-y-1 hover:shadow-[0_8px_0_#0B1D30]; }
+  .chip { @apply inline-flex items-center gap-2 rounded-full border border-ink/20 bg-snow px-3 py-1 text-xs font-medium text-ink; }
   .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-6 py-3 text-sm font-semibold transition duration-150 will-change-transform; }
-  .btn-primary { @apply btn bg-brand-blue text-white shadow-[0_5px_0_#0B1B4A] hover:-translate-y-0.5 hover:bg-[#3363D8] hover:shadow-[0_7px_0_#0B1B4A] active:translate-y-[3px] active:shadow-[0_2px_0_#0B1B4A]; }
-  .btn-pink { @apply btn bg-brand-cyan text-ink shadow-[0_5px_0_#9C3D5E] hover:-translate-y-0.5 hover:shadow-[0_7px_0_#9C3D5E] active:translate-y-[3px] active:shadow-[0_2px_0_#9C3D5E]; }
-  .btn-ghost { @apply btn border border-white/20 bg-white/5 text-white shadow-[0_4px_0_rgba(255,255,255,0.08)] hover:border-white/40 hover:bg-white/10 active:translate-y-[2px] active:shadow-none; }
-  .btn-disabled { @apply btn cursor-not-allowed border border-white/10 bg-white/5 text-slate-400; }
-  .text-gradient { @apply bg-gradient-to-r from-brand-cyan via-brand-cream to-brand-sky bg-clip-text text-transparent; background-size: 200% auto; }
+  .btn-primary { @apply btn border-2 border-ink bg-brand-yellow text-ink shadow-[0_5px_0_#0B1D30] hover:-translate-y-0.5 hover:shadow-[0_7px_0_#0B1D30] active:translate-y-[3px] active:shadow-[0_2px_0_#0B1D30]; }
+  .btn-ghost { @apply btn border-2 border-ink bg-snow text-ink shadow-[0_4px_0_#0B1D30] hover:-translate-y-0.5 hover:bg-paper active:translate-y-[2px] active:shadow-none; }
+  .btn-disabled { @apply btn cursor-not-allowed border-2 border-ink/20 bg-snow text-slate-500; }
+  .text-gradient { color: inherit; background: linear-gradient(transparent 58%, #F8B92A 58%, #F8B92A 92%, transparent 92%); padding: 0 .08em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 }
 
 .grid-bg {
   background-image:
-    linear-gradient(rgba(255,255,255,0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255,255,255,0.04) 1px, transparent 1px);
+    linear-gradient(rgba(11,29,48,0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(11,29,48,0.06) 1px, transparent 1px);
   background-size: 56px 56px;
   mask-image: radial-gradient(ellipse at center, black 30%, transparent 75%);
 }
-.glow-orb { position: absolute; border-radius: 9999px; filter: blur(90px); opacity: .45; pointer-events: none; }
+.glow-orb { display: none; position: absolute; border-radius: 9999px; filter: blur(90px); opacity: .45; pointer-events: none; }
 
 details > summary { list-style: none; }
 details > summary::-webkit-details-marker { display: none; }
@@ -52,3 +51,6 @@ details > summary::-webkit-details-marker { display: none; }
   image-rendering: pixelated;
 }
 .pixelated { image-rendering: pixelated; shape-rendering: crispEdges; }
+
+@keyframes dashflow { to { stroke-dashoffset: -48; } }
+.dashflow { animation: dashflow 1.6s linear infinite; }

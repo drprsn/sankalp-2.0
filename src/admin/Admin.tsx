@@ -20,9 +20,9 @@ function Login({ onIn }: { onIn: (t: string) => void }) {
     catch (x) { setErr(x instanceof Error ? x.message : 'Login failed'); } finally { setBusy(false); }
   };
   return (
-    <div className="grid min-h-screen place-items-center bg-[radial-gradient(ellipse_at_top,#1B3A7A_0%,#121212_60%)] p-5">
+    <div className="grid min-h-screen place-items-center bg-paper p-5">
       <form onSubmit={go} className="w-full max-w-sm rounded-3xl border border-white/10 bg-navy-900/80 p-8 backdrop-blur">
-        <span className="mx-auto block w-max rounded-xl bg-white p-2"><img src={EVENT.logoSmall} alt="SANKALP 2.0" className="h-14 w-auto" /></span>
+        <span className="mx-auto block w-max rounded-xl bg-snow p-2"><img src={EVENT.logoSmall} alt="SANKALP 2.0" className="h-14 w-auto" /></span>
         <h1 className="mt-6 text-center font-display text-2xl font-bold">Admin panel</h1>
         {!API_URL && <p className="mt-4 rounded-lg bg-amber-300/10 p-3 text-xs text-amber-200">Backend not connected. Set API_URL in src/config/event.ts (see apps-script/README.md).</p>}
         <label className="mt-6 block text-xs text-slate-400">Username<input className={inp + ' mt-1'} value={u} onChange={(e) => setU(e.target.value)} autoComplete="username" /></label>
@@ -145,6 +145,7 @@ const GROUPS: { title: string; fields: FieldDef[] }[] = [
     { k: 'changeRequestsCloseAt', l: 'Change requests close', type: 'datetime' },
   ] },
   { title: 'Registration and results', fields: [
+    { k: 'registrationForceOpen', l: 'Open registration now (ignore dates — for testing)', type: 'bool' },
     { k: 'registrationPaused', l: 'Pause registration form', type: 'bool' }, { k: 'resultsPublished', l: 'Results published on website', type: 'bool' },
     { k: 'whatsappShortlisted', l: 'WhatsApp group link — shortlisted (private)', type: 'url', hint: 'Shown only to shortlisted teams (status check + email).' },
     { k: 'whatsappWaitlisted', l: 'WhatsApp group link — waitlisted (private)', type: 'url' },
@@ -183,7 +184,7 @@ function SettingsTab({ cfg, saveSettings, call }: { cfg: Cfg; saveSettings: (s: 
                 {fd.type === 'bool' && <span className="mt-2 flex items-center gap-2 text-sm text-white"><input type="checkbox" className="h-5 w-5 accent-cyan-400" checked={!!s[fd.k]} onChange={(e) => set(fd.k, e.target.checked)} />{s[fd.k] ? 'Yes' : 'No'}</span>}
                 {fd.type === 'image' && (
                   <span className="mt-1 flex items-center gap-3">
-                    <span className="grid h-16 w-24 place-items-center rounded-lg bg-white p-1"><img src={String(s[fd.k] ?? '')} alt="" className="max-h-full max-w-full" /></span>
+                    <span className="grid h-16 w-24 place-items-center rounded-lg bg-snow p-1"><img src={String(s[fd.k] ?? '')} alt="" className="max-h-full max-w-full" /></span>
                     <span className="btn-ghost relative !px-3 !py-2 text-xs">{busy === fd.k ? <Loader2 size={14} className="animate-spin" /> : <ImageIcon size={14} />} Upload new
                       <input type="file" accept="image/*" className="absolute inset-0 cursor-pointer opacity-0" onChange={(e) => upload(fd.k, e.target.files?.[0])} /></span>
                   </span>
@@ -196,7 +197,7 @@ function SettingsTab({ cfg, saveSettings, call }: { cfg: Cfg; saveSettings: (s: 
       ))}
       <PasswordCard call={call} />
       <div className="sticky bottom-4 flex flex-wrap items-center gap-3">
-        <button onClick={async () => { if (!confirm('Reset dates, texts and numbers to the website defaults? WhatsApp links, payment link, results and pause switches are kept.')) return; const keep = ['whatsappShortlisted', 'whatsappWaitlisted', 'paymentLink', 'resultsPublished', 'registrationPaused']; const k: Record<string, unknown> = { ...DEFAULTS.settings }; keep.forEach((x) => { if (s[x] !== undefined) k[x] = s[x]; }); setS(k); setBusy('save'); await saveSettings(k); setBusy(''); setMsg('Reset to website defaults.'); }} className="btn-ghost">Reset to website defaults</button>
+        <button onClick={async () => { if (!confirm('Reset dates, texts and numbers to the website defaults? WhatsApp links, payment link, results and pause switches are kept.')) return; const keep = ['whatsappShortlisted', 'whatsappWaitlisted', 'paymentLink', 'resultsPublished', 'registrationPaused', 'registrationForceOpen']; const k: Record<string, unknown> = { ...DEFAULTS.settings }; keep.forEach((x) => { if (s[x] !== undefined) k[x] = s[x]; }); setS(k); setBusy('save'); await saveSettings(k); setBusy(''); setMsg('Reset to website defaults.'); }} className="btn-ghost">Reset to website defaults</button>
         <button onClick={async () => { setBusy('save'); await saveSettings(s); setBusy(''); setMsg('Saved. The website shows the change on the next page load.'); }} className="btn-primary">{busy === 'save' ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />} Save settings</button>
         {msg && <span className="text-sm text-brand-lime">{msg}</span>}
       </div>
@@ -294,11 +295,11 @@ function ContentTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: 
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-[240px_1fr]">
       <div className="flex gap-2 overflow-x-auto lg:flex-col">
-        {CONTENT.map((c) => <button key={c.k} onClick={() => setK(c.k)} className={`shrink-0 rounded-xl px-4 py-2.5 text-left text-sm ${k === c.k ? 'bg-white text-ink' : 'border border-white/10 text-slate-300 hover:text-white'}`}>{c.l}</button>)}
+        {CONTENT.map((c) => <button key={c.k} onClick={() => setK(c.k)} className={`shrink-0 rounded-xl px-4 py-2.5 text-left text-sm ${k === c.k ? 'bg-ink text-snow' : 'border border-white/10 text-slate-300 hover:text-white'}`}>{c.l}</button>)}
       </div>
       <div>
         <p className="text-sm text-slate-400">{meta.hint}</p>
-        <textarea spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} className="mt-3 h-[60vh] w-full rounded-2xl border border-white/15 bg-black/40 p-4 font-mono text-xs leading-relaxed text-slate-100 focus:border-brand-cyan/60 focus:outline-none" />
+        <textarea spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} className="mt-3 h-[60vh] w-full rounded-2xl border border-white/15 bg-snow p-4 font-mono text-xs leading-relaxed text-slate-100 focus:border-brand-cyan/60 focus:outline-none" />
         {err && <p className="mt-2 text-sm text-red-300">{err}</p>}
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <button onClick={save} className="btn-primary !py-2"><Save size={14} /> Save</button>
@@ -408,7 +409,7 @@ function JuryTab({ call }: { call: Call }) {
       <div>
         <div className="flex flex-wrap items-center gap-2">
           <p className="mr-2 font-display text-xl font-semibold">Scores</p>
-          {[...ROUNDS, { k: 'overall', l: 'Event total (100)' }].map((r) => <button key={r.k} onClick={() => setRound(r.k)} className={`rounded-full px-3 py-1.5 text-xs font-semibold ${round === r.k ? 'bg-white text-ink' : 'border border-white/15 text-slate-300'}`}>{r.l}</button>)}
+          {[...ROUNDS, { k: 'overall', l: 'Event total (100)' }].map((r) => <button key={r.k} onClick={() => setRound(r.k)} className={`rounded-full px-3 py-1.5 text-xs font-semibold ${round === r.k ? 'bg-ink text-snow' : 'border border-white/15 text-slate-300'}`}>{r.l}</button>)}
           <button onClick={loadS} className="btn-ghost !py-1.5 text-xs"><RefreshCw size={12} className={busy ? 'animate-spin' : ''} /> Refresh</button>
           <button onClick={csv} className="btn-ghost !py-1.5 text-xs"><Download size={12} /> CSV</button>
         </div>
@@ -551,7 +552,7 @@ function PeopleEditor({ kind, list, setList, call, onSave }: { kind: 'judge' | '
         ))}
         {!list.length && <p className="rounded-2xl border border-dashed border-white/15 p-6 text-center text-sm text-slate-400">No {kind}s yet — the website shows “To be announced”.</p>}
       </div>
-      <div className="sticky bottom-4 mt-4 flex w-max flex-wrap gap-2 rounded-full border border-white/10 bg-ink/90 p-2 backdrop-blur">
+      <div className="sticky bottom-4 mt-4 flex w-max flex-wrap gap-2 rounded-full border border-white/10 bg-paper/90 p-2 backdrop-blur">
         <button onClick={() => setList((l) => [...l, { name: '', role: '' }])} className="btn-ghost !py-2"><Plus size={14} /> Add {kind}</button>
         <button onClick={onSave} className="btn-primary !py-2"><Save size={14} /> Save {kind}s</button>
       </div>
@@ -590,14 +591,14 @@ function TeamTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Cal
     <div>
       <div className="flex flex-wrap gap-2">
         {([['team', 'Organising committee (with photos)'], ['judges', `Judges (${judges.length})`], ['mentors', `Mentors (${mentors.length})`], ['faculty', `Faculty list (${fac.length})`], ['contacts', 'Query contacts']] as const).map(([k, l]) => (
-          <button key={k} onClick={() => { setPart(k); setMsg(''); }} className={`rounded-full px-4 py-2 text-sm ${part === k ? 'bg-white text-ink' : 'border border-white/15 text-slate-300'}`}>{l}</button>
+          <button key={k} onClick={() => { setPart(k); setMsg(''); }} className={`rounded-full px-4 py-2 text-sm ${part === k ? 'bg-ink text-snow' : 'border border-white/15 text-slate-300'}`}>{l}</button>
         ))}
       </div>
       {msg && <p className="mt-3 text-sm text-brand-cyan">{msg}</p>}
 
       {part === 'team' && g && (
         <div className="mt-5">
-          <div className="flex flex-wrap gap-2">{groups.map((x, j) => <button key={x.id} onClick={() => setGi(j)} className={`rounded-xl px-3 py-2 text-xs ${gi === j ? 'bg-brand-cyan text-ink' : 'border border-white/15 text-slate-300'}`}>{x.short} · {x.members.length}</button>)}</div>
+          <div className="flex flex-wrap gap-2">{groups.map((x, j) => <button key={x.id} onClick={() => setGi(j)} className={`rounded-xl px-3 py-2 text-xs ${gi === j ? 'bg-brand-yellow text-ink' : 'border border-white/15 text-slate-300'}`}>{x.short} · {x.members.length}</button>)}</div>
           <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
             <input className={inp} value={g.title} onChange={(e) => setGroups((gs) => gs.map((x, j) => (j === gi ? { ...x, title: e.target.value } : x)))} placeholder="Section title" />
             <input className={inp} value={g.subtitle ?? ''} onChange={(e) => setGroups((gs) => gs.map((x, j) => (j === gi ? { ...x, subtitle: e.target.value } : x)))} placeholder="Subtitle" />
@@ -631,7 +632,7 @@ function TeamTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Cal
               </div>
             ))}
           </div>
-          <div className="sticky bottom-4 mt-4 flex w-max flex-wrap gap-2 rounded-full border border-white/10 bg-ink/90 p-2 backdrop-blur">
+          <div className="sticky bottom-4 mt-4 flex w-max flex-wrap gap-2 rounded-full border border-white/10 bg-paper/90 p-2 backdrop-blur">
             <button onClick={() => setGroups((gs) => gs.map((x, j) => (j === gi ? { ...x, members: [...x.members, { name: '', role: '' }] } : x)))} className="btn-ghost !py-2"><Plus size={14} /> Add person</button>
             <button onClick={async () => { if (await saveKey('team', groups)) setMsg('Team saved. It shows on the website on the next page load.'); }} className="btn-primary !py-2"><Save size={14} /> Save team</button>
           </div>
@@ -730,12 +731,12 @@ export default function Admin() {
 
   return (
     <div className="min-h-screen bg-ink">
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-ink/90 backdrop-blur">
+      <header className="sticky top-0 z-40 border-b border-white/10 bg-paper/90 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3">
-          <span className="rounded-lg bg-white px-1.5 py-1"><img src={EVENT.logoSmall} alt="" className="h-8 w-auto" /></span>
+          <span className="rounded-lg bg-snow px-1.5 py-1"><img src={EVENT.logoSmall} alt="" className="h-8 w-auto" /></span>
           <p className="font-display font-semibold">Admin</p>
           <nav className="ml-2 flex flex-1 gap-1 overflow-x-auto">
-            {TABS.map((t) => <button key={t.id} onClick={() => setTab(t.id)} className={`flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-sm ${tab === t.id ? 'bg-white text-ink' : 'text-slate-300 hover:text-white'}`}><t.i size={14} />{t.l}</button>)}
+            {TABS.map((t) => <button key={t.id} onClick={() => setTab(t.id)} className={`flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-sm ${tab === t.id ? 'bg-ink text-snow' : 'text-slate-300 hover:text-white'}`}><t.i size={14} />{t.l}</button>)}
           </nav>
           <a href="/" target="_blank" className="hidden text-xs text-slate-400 hover:text-white sm:block">View site ↗</a>
           <button onClick={logout} className="grid h-9 w-9 place-items-center rounded-full border border-white/15" aria-label="Log out"><LogOut size={16} /></button>

@@ -42,7 +42,7 @@ export function NetworkCanvas({ className = '' }: { className?: string }) {
           const a = pts[i], b = pts[j];
           const d = Math.hypot(a.x - b.x, a.y - b.y);
           if (d < 130) {
-            ctx.strokeStyle = `rgba(254,170,192,${(1 - d / 130) * 0.22})`;
+            ctx.strokeStyle = `rgba(11,29,48,${(1 - d / 130) * 0.22})`;
             ctx.lineWidth = 1;
             ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
           }

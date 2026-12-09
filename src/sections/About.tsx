@@ -26,7 +26,7 @@ function Collab() {
   const depts = EVENT.departments;
   return (
     <Reveal className="mt-20">
-      <div className="relative overflow-hidden rounded-[2rem] border border-brand-cyan/30 bg-gradient-to-br from-navy-700/70 via-navy-900 to-ink p-6 sm:p-12">
+      <div className="relative overflow-hidden rounded-[2rem] border border-brand-cyan/30 bg-gradient-to-br from-navy-700/70 via-navy-900 to-navy-800 p-6 sm:p-12">
         <div className="grid-bg absolute inset-0 opacity-60" />
         <div className="relative grid grid-cols-1 items-center gap-10 lg:grid-cols-2">
           <div>
@@ -41,7 +41,7 @@ function Collab() {
           </div>
           <div className="relative mx-auto aspect-square w-full max-w-[420px]">
             <motion.div className="absolute inset-[12%] rounded-full border border-dashed border-white/15" animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 60, ease: 'linear' }} />
-            <div className="absolute inset-[30%] grid place-items-center rounded-full bg-gradient-to-br from-brand-cyan to-brand-blue text-center text-ink shadow-[0_0_60px_-5px_rgba(254,170,192,0.7)]">
+            <div className="absolute inset-[30%] grid place-items-center rounded-full bg-gradient-to-br from-brand-cyan to-brand-blue text-center text-ink shadow-[0_0_60px_-5px_rgba(11,29,48,0.7)]">
               <span className="font-display text-lg font-bold leading-tight sm:text-2xl">Your<br />team</span>
             </div>
             <motion.div className="absolute inset-0" animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 60, ease: 'linear' }}>

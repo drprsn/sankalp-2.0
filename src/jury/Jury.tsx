@@ -17,9 +17,9 @@ function Login({ onIn }: { onIn: (t: string, rounds: string[]) => void }) {
     catch (x) { setErr(x instanceof Error ? x.message : 'Login failed'); } finally { setBusy(false); }
   };
   return (
-    <div className="grid min-h-screen place-items-center bg-[radial-gradient(ellipse_at_top,#1B3A7A_0%,#121212_60%)] p-5">
+    <div className="grid min-h-screen place-items-center bg-paper p-5">
       <form onSubmit={go} className="w-full max-w-sm rounded-3xl border border-white/10 bg-navy-900/80 p-8 backdrop-blur">
-        <span className="mx-auto block w-max rounded-xl bg-white p-2"><img src={EVENT.logoSmall} alt="SANKALP 2.0" className="h-14 w-auto" /></span>
+        <span className="mx-auto block w-max rounded-xl bg-snow p-2"><img src={EVENT.logoSmall} alt="SANKALP 2.0" className="h-14 w-auto" /></span>
         <h1 className="mt-6 flex items-center justify-center gap-2 font-display text-2xl font-bold"><Gavel size={22} className="text-brand-cyan" /> Jury portal</h1>
         <p className="mt-1 text-center text-xs text-slate-400">Login details are given by the organisers.</p>
         {!API_URL && <p className="mt-4 rounded-lg bg-amber-300/10 p-3 text-xs text-amber-200">Backend not connected yet.</p>}
@@ -91,12 +91,12 @@ export default function Jury() {
 
   return (
     <div className="min-h-screen bg-ink">
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-ink/90 backdrop-blur">
+      <header className="sticky top-0 z-40 border-b border-white/10 bg-paper/90 backdrop-blur">
         <div className="mx-auto flex max-w-[1500px] items-center gap-3 px-4 py-3">
-          <span className="rounded-lg bg-white px-1.5 py-1"><img src={EVENT.logoSmall} alt="" className="h-8 w-auto" /></span>
+          <span className="rounded-lg bg-snow px-1.5 py-1"><img src={EVENT.logoSmall} alt="" className="h-8 w-auto" /></span>
           <p className="font-display font-semibold">Jury · {data?.judge.name}</p>
           <div className="ml-2 flex flex-1 gap-1">
-            {rounds.map((r) => <button key={r} onClick={() => { setRound(r); setSel(''); setData(null); }} className={`rounded-full px-4 py-1.5 text-sm ${round === r ? 'bg-white text-ink' : 'text-slate-300'}`}>{LABEL[r] ?? r}</button>)}
+            {rounds.map((r) => <button key={r} onClick={() => { setRound(r); setSel(''); setData(null); }} className={`rounded-full px-4 py-1.5 text-sm ${round === r ? 'bg-ink text-snow' : 'text-slate-300'}`}>{LABEL[r] ?? r}</button>)}
           </div>
           <span className="hidden text-sm text-slate-400 sm:block">{done} / {data?.teams.length ?? 0} scored</span>
           <button onClick={logout} className="grid h-9 w-9 place-items-center rounded-full border border-white/15" aria-label="Log out"><LogOut size={16} /></button>
@@ -132,7 +132,7 @@ export default function Jury() {
                 )}
                 {team.ppt ? (
                   <>
-                    <iframe title="PPT" src={team.ppt} className="mt-4 h-[62vh] w-full rounded-xl border border-white/10 bg-white" allow="autoplay" />
+                    <iframe title="PPT" src={team.ppt} className="mt-4 h-[62vh] w-full rounded-xl border border-white/10 bg-snow" allow="autoplay" />
                     <a href={team.ppt.replace('/preview', '/view')} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-center gap-1 text-xs text-brand-cyan hover:underline">Open in new tab <ExternalLink size={12} /></a>
                   </>
                 ) : <p className="mt-6 text-slate-400">No PPT file.</p>}

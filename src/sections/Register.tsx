@@ -1,3 +1,4 @@
+import { registrationForced, registrationOpen } from '../lib/phase';
 import { AnimatePresence, motion } from 'framer-motion';
 import { AlertCircle, ArrowLeft, ArrowRight, Check, CheckCircle2, FileUp, IdCard, Loader2, MessageCircle, Repeat2, Search, Upload, Users, Wallet } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -80,7 +81,7 @@ function RegistrationForm({ now }: { now: number }) {
   const team = members.slice(0, size);
 
   const paused = (EVENT as { registrationPaused?: boolean }).registrationPaused;
-  const open = now >= t(EVENT.registrationOpens) && now <= t(EVENT.registrationCloses) && !paused;
+  const open = registrationOpen(now) && !paused;
   const problem = SCREENING_PROBLEMS.find((p) => p.id === problemId);
   const setM = (i: number, k: keyof Member, v: string | File) => setMembers((ms) => ms.map((m, j) => (j === i ? { ...m, [k]: v } : m)));
   const who = (i: number) => (i === 0 ? 'Team leader' : `Member ${i + 1}`);
@@ -139,7 +140,7 @@ function RegistrationForm({ now }: { now: number }) {
   }
 
   if (!open) {
-    const before = now < t(EVENT.registrationOpens);
+    const before = now < t(EVENT.registrationOpens) && !registrationForced();
     return (
       <div className="flex flex-col items-center py-14 text-center">
         <AlertCircle size={40} className="text-brand-cyan" />
@@ -154,7 +155,7 @@ function RegistrationForm({ now }: { now: number }) {
       <ol className="flex items-center gap-2">
         {STEPS.map((s, i) => (
           <li key={s} className="flex flex-1 items-center gap-2">
-            <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-xs font-bold transition ${i < step ? 'bg-brand-lime text-ink' : i === step ? 'bg-brand-cyan text-ink' : 'bg-white/10 text-slate-400'}`}>{i < step ? <Check size={14} /> : i + 1}</span>
+            <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-xs font-bold transition ${i < step ? 'bg-brand-lime text-ink' : i === step ? 'bg-brand-yellow text-ink' : 'bg-white/10 text-slate-400'}`}>{i < step ? <Check size={14} /> : i + 1}</span>
             <span className={`hidden text-xs font-semibold sm:block ${i === step ? 'text-white' : 'text-slate-500'}`}>{s}</span>
             {i < STEPS.length - 1 && <span className={`h-px flex-1 ${i < step ? 'bg-brand-lime/60' : 'bg-white/10'}`} />}
           </li>
@@ -279,7 +280,7 @@ function TeamDesk() {
     <div>
       <div className="flex rounded-full border border-white/10 bg-white/5 p-1 text-xs">
         {([['status', 'Check status', Search], ['change', 'Request a change', Repeat2]] as const).map(([k, l, I]) => (
-          <button key={k} onClick={() => { setMode(k); setErr(''); setMsg(''); setRes(null); }} className={`flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-2 font-semibold ${mode === k ? 'bg-white text-ink' : 'text-slate-300'}`}><I size={14} />{l}</button>
+          <button key={k} onClick={() => { setMode(k); setErr(''); setMsg(''); setRes(null); }} className={`flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-2 font-semibold ${mode === k ? 'bg-ink text-snow' : 'text-slate-300'}`}><I size={14} />{l}</button>
         ))}
       </div>
       <p className="mt-4 text-sm text-slate-400">{mode === 'status' ? 'Any member: Team ID + your email. Shortlisted teams get the WhatsApp group link here and by email.' : 'Team leader only, and only once: change the team name or replace one member. Applies after admin approval.'}</p>

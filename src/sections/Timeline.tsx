@@ -26,9 +26,9 @@ export function Timeline({ now }: { now: number }) {
               <Reveal key={k.title} delay={Math.min(i * 0.03, 0.2)} y={20}>
                 <li className="relative">
                   <span className={`absolute -left-10 top-5 grid h-8 w-8 place-items-center rounded-full border-2 sm:-left-14 sm:h-12 sm:w-12 ${
-                    s === 'done' ? 'border-brand-lime/60 bg-brand-lime/15 text-brand-lime' : s === 'live' ? 'border-brand-cyan bg-brand-cyan text-ink' : 'border-white/20 bg-navy-900 text-slate-400'
+                    s === 'done' ? 'border-brand-lime/60 bg-brand-lime/15 text-brand-lime' : s === 'live' ? 'border-brand-cyan bg-brand-yellow text-ink' : 'border-white/20 bg-navy-900 text-slate-400'
                   }`}>
-                    {s === 'live' && <span className="absolute inset-0 animate-pulseRing rounded-full bg-brand-cyan" />}
+                    {s === 'live' && <span className="absolute inset-0 animate-pulseRing rounded-full bg-brand-yellow" />}
                     {s === 'done' ? <Check size={16} /> : <span className="font-mono text-[11px] font-bold sm:text-xs">{String(i + 1).padStart(2, '0')}</span>}
                   </span>
                   <div className={`card card-hover flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between ${k.highlight ? 'border-brand-cyan/30 bg-brand-cyan/[0.06]' : ''} ${s === 'done' ? 'opacity-60' : ''}`}>
@@ -38,7 +38,7 @@ export function Timeline({ now }: { now: number }) {
                     </div>
                     <div className="flex shrink-0 items-center gap-3">
                       <span className="font-mono text-sm text-slate-200">{when}</span>
-                      {s === 'live' && <span className="rounded-full bg-brand-cyan px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-ink">Now</span>}
+                      {s === 'live' && <span className="rounded-full bg-brand-yellow px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-ink">Now</span>}
                       {s === 'done' && <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] uppercase tracking-wider text-slate-300">Done</span>}
                     </div>
                   </div>

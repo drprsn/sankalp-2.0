@@ -6,7 +6,7 @@ import { DAY_PER_TRACK, DAY_PROBLEMS, SCREENING_PROBLEMS, TRACKS, type Problem }
 import { Reveal, SectionHead } from '../components/ui';
 import { fmtDay, splitDuration, t } from '../lib/time';
 
-const colorOf = (p: Problem) => TRACKS.find((x) => x.name === p.track)?.color ?? '#FEAAC0';
+const colorOf = (p: Problem) => TRACKS.find((x) => x.name === p.track)?.color ?? '#FDE68A';
 
 function Detail({ p, onClose, eventDay }: { p: Problem; onClose: () => void; eventDay?: boolean }) {
   const [copied, setCopied] = useState(false);
@@ -26,8 +26,8 @@ function Detail({ p, onClose, eventDay }: { p: Problem; onClose: () => void; eve
         <div className="absolute inset-x-0 top-0 h-1 rounded-t-3xl" style={{ background: color }} />
         <button onClick={onClose} aria-label="Close" className="absolute right-4 top-4 grid h-10 w-10 place-items-center rounded-full border border-white/15 hover:bg-white/10"><X size={18} /></button>
         <div className="flex flex-wrap items-center gap-2 pr-12">
-          <span className="rounded-lg bg-white px-2.5 py-1 font-mono text-sm font-bold text-ink">{p.id}</span>
-          <span className="chip" style={{ borderColor: color + '66', color }}>{p.track} track</span>
+          <span className="rounded-lg bg-brand-yellow px-2.5 py-1 font-mono text-sm font-bold text-ink">{p.id}</span>
+          <span className="chip" style={{ borderColor: color, background: color, color: '#0B1D30' }}>{p.track} track</span>
           <span className="chip">{p.theme}</span>
         </div>
         <h3 id="ps-title" className="mt-4 font-display text-2xl font-bold leading-tight sm:text-3xl">{p.title}</h3>
@@ -53,17 +53,17 @@ function Card({ p, onOpen }: { p: Problem; onOpen: () => void }) {
     <motion.button layout onClick={onOpen}
       initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} transition={{ duration: 0.25 }}
       className="group relative flex h-full flex-col overflow-hidden rounded-3xl border border-white/10 bg-white/[0.04] p-6 text-left transition hover:-translate-y-1 hover:border-white/25 hover:bg-white/[0.07]">
-      <span className="absolute inset-x-0 top-0 h-[3px] opacity-70 transition group-hover:opacity-100" style={{ background: c }} />
+      <span className="absolute inset-x-0 top-0 h-[5px] opacity-100 transition group-hover:opacity-100" style={{ background: c }} />
       <span className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full opacity-0 blur-3xl transition group-hover:opacity-30" style={{ background: c }} />
       <div className="flex items-center justify-between gap-2">
         <span className="rounded-md bg-white/10 px-2 py-0.5 font-mono text-xs font-bold">{p.id}</span>
-        <span className="truncate text-[11px] font-semibold uppercase tracking-wider" style={{ color: c }}>{p.track}</span>
+        <span className="truncate text-[11px] font-semibold uppercase tracking-wider" style={{ color: '#0B1D30' }}>{p.track}</span>
       </div>
       <h3 className="mt-4 font-display text-lg font-semibold leading-snug">{p.title}</h3>
       <p className="mt-2 flex-1 text-sm leading-relaxed text-slate-400">{p.summary}</p>
       <div className="mt-5 flex items-end justify-between gap-3">
         <span className="rounded-full bg-white/5 px-2.5 py-0.5 text-[11px] text-slate-300">{p.theme}</span>
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-white/15 transition group-hover:border-transparent group-hover:bg-white group-hover:text-ink"><ArrowRight size={16} /></span>
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-white/15 transition group-hover:border-transparent group-hover:bg-ink group-hover:text-snow"><ArrowRight size={16} /></span>
       </div>
     </motion.button>
   );
@@ -74,7 +74,7 @@ function EventDay({ now, onOpen }: { now: number; onOpen: (p: Problem) => void }
   const d = splitDuration(t(EVENT.dayRevealAt) - now);
   return (
     <Reveal className="mt-20">
-      <div className="relative overflow-hidden rounded-[2rem] border border-white/10 bg-gradient-to-br from-navy-800 via-navy-900 to-ink p-6 sm:p-10">
+      <div className="relative overflow-hidden rounded-[2rem] border border-white/10 bg-gradient-to-br from-navy-800 via-navy-900 to-navy-800 p-6 sm:p-10">
         <div className="grid-bg absolute inset-0 opacity-50" />
         <div className="relative flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-2xl">
@@ -100,7 +100,7 @@ function EventDay({ now, onOpen }: { now: number; onOpen: (p: Problem) => void }
           {revealed
             ? DAY_PROBLEMS.map((p) => (
                 <button key={p.id} onClick={() => onOpen(p)} className="rounded-2xl border bg-white/[0.05] p-4 text-left transition hover:-translate-y-1 hover:bg-white/10" style={{ borderColor: colorOf(p) + '66' }}>
-                  <span className="font-mono text-[11px] font-bold" style={{ color: colorOf(p) }}>{p.id}</span>
+                  <span className="font-mono text-[11px] font-bold" style={{ color: '#0B1D30' }}>{p.id}</span>
                   <p className="mt-2 line-clamp-3 text-sm font-semibold">{p.title}</p>
                 </button>
               ))
@@ -110,8 +110,8 @@ function EventDay({ now, onOpen }: { now: number; onOpen: (p: Problem) => void }
                     <motion.div key={k} initial={{ rotateY: 90, opacity: 0 }} whileInView={{ rotateY: 0, opacity: 1 }} viewport={{ once: true }} transition={{ delay: i * 0.06 + k * 0.03, duration: 0.5 }}
                       className="group relative flex h-24 flex-col items-center justify-center overflow-hidden rounded-2xl border border-dashed border-white/15 bg-white/[0.03]">
                       <span className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/10 to-transparent transition duration-700 group-hover:translate-x-full" />
-                      <Lock size={18} style={{ color: tr.color }} />
-                      <span className="mt-2 font-mono text-[11px] font-bold" style={{ color: tr.color }}>D-{tr.code}-0{k + 1}</span>
+                      <Lock size={18} />
+                      <span className="mt-2 font-mono text-[11px] font-bold">D-{tr.code}-0{k + 1}</span>
                       <span className="text-[10px] text-slate-500">{tr.name}</span>
                     </motion.div>
                   ))}
@@ -176,12 +176,12 @@ export function Problems({ now }: { now: number }) {
             </div>
           </div>
           <div className="-mx-5 mt-5 flex gap-2 overflow-x-auto px-5 pb-1 sm:mx-0 sm:flex-wrap sm:px-0 [&::-webkit-scrollbar]:hidden">
-            <button onClick={() => setTrack(-1)} className={`shrink-0 rounded-full border px-4 py-1.5 text-xs font-semibold transition ${track < 0 ? 'border-white bg-white text-ink' : 'border-white/15 text-slate-300'}`}>All · {SCREENING_PROBLEMS.length}</button>
+            <button onClick={() => setTrack(-1)} className={`shrink-0 rounded-full border px-4 py-1.5 text-xs font-semibold transition ${track < 0 ? 'border-white bg-ink text-snow' : 'border-white/15 text-slate-300'}`}>All · {SCREENING_PROBLEMS.length}</button>
             {TRACKS.map((tr, i) => {
               const on = track === i;
               return (
                 <button key={tr.name} onClick={() => setTrack(i)} className="shrink-0 rounded-full border px-4 py-1.5 text-xs font-semibold transition"
-                  style={on ? { background: tr.color, borderColor: tr.color, color: '#121212' } : { borderColor: 'rgba(255,255,255,.15)', color: '#cbd5e1' }}>
+                  style={on ? { background: tr.color, borderColor: tr.color, color: '#0B1D30' } : { borderColor: tr.color, background: '#fff', color: '#0B1D30' }}>
                   {tr.name} · {SCREENING_PROBLEMS.filter((p) => p.track === tr.name).length}
                 </button>
               );

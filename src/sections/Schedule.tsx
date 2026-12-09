@@ -10,7 +10,7 @@ const COLOR: Record<NonNullable<Slot['type']>, string> = {
   food: 'text-amber-300 bg-amber-300/10',
   review: 'text-brand-cyan bg-brand-cyan/10',
   milestone: 'text-brand-lime bg-brand-lime/10',
-  ceremony: 'text-pink-300 bg-pink-300/10',
+  ceremony: 'text-amber-300 bg-amber-300/10',
   logistics: 'text-slate-300 bg-white/10',
 };
 
@@ -27,7 +27,7 @@ export function Schedule({ now }: { now: number }) {
           <Reveal className="flex rounded-full border border-white/10 bg-white/5 p-1" >
             {SCHEDULE.map((d, i) => (
               <button key={d.day} onClick={() => setTab(i)} className={`relative rounded-full px-5 py-2.5 text-sm font-semibold transition ${tab === i ? 'text-ink' : 'text-slate-300 hover:text-white'}`}>
-                {tab === i && <motion.span layoutId="day-pill" className="absolute inset-0 rounded-full bg-brand-cyan" />}
+                {tab === i && <motion.span layoutId="day-pill" className="absolute inset-0 rounded-full bg-brand-yellow" />}
                 <span className="relative">{d.day} · {i === 0 ? 'Fri 8' : 'Sat 9'}</span>
               </button>
             ))}
@@ -52,12 +52,12 @@ export function Schedule({ now }: { now: number }) {
                 const Icon = ICON[type];
                 return (
                   <li key={s.start} className={`group flex items-center gap-4 rounded-2xl border p-4 transition sm:gap-6 sm:p-5 ${
-                    st === 'live' ? 'border-brand-cyan bg-brand-cyan/10 shadow-[0_0_40px_-10px_rgba(254,170,192,0.6)]' : 'border-white/10 bg-white/[0.03] hover:border-white/25 hover:bg-white/[0.06]'
+                    st === 'live' ? 'border-brand-cyan bg-brand-cyan/10 shadow-[0_0_40px_-10px_rgba(11,29,48,0.6)]' : 'border-white/10 bg-white/[0.03] hover:border-white/25 hover:bg-white/[0.06]'
                   } ${st === 'done' ? 'opacity-50' : ''}`}>
                     <span className="w-20 shrink-0 font-mono text-sm font-semibold text-white sm:w-24 sm:text-base">{s.time}</span>
                     <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${COLOR[type]}`}><Icon size={18} /></span>
                     <span className={`flex-1 text-sm sm:text-base ${type === 'milestone' ? 'font-display text-lg font-semibold text-brand-lime' : 'text-slate-200'}`}>{s.title}</span>
-                    {st === 'live' && <span className="hidden rounded-full bg-brand-cyan px-2.5 py-0.5 text-[11px] font-bold uppercase text-ink sm:inline">Now</span>}
+                    {st === 'live' && <span className="hidden rounded-full bg-brand-yellow px-2.5 py-0.5 text-[11px] font-bold uppercase text-ink sm:inline">Now</span>}
                   </li>
                 );
               })}
