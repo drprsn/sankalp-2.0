@@ -1,4 +1,5 @@
 import { MotionConfig } from 'framer-motion';
+import { useEffect } from 'react';
 import { Intro } from './components/Intro';
 import { PixelDivider, Runner } from './components/Pixel';
 import { Mission } from './sections/Mission';
@@ -23,6 +24,13 @@ import { Timeline } from './sections/Timeline';
 
 export default function App() {
   const now = useNow();
+  // Yellow highlighter sweeps under headline words when they scroll into view.
+  useEffect(() => {
+    const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && e.target.classList.add('in')), { threshold: 0.6 });
+    const scan = () => document.querySelectorAll('.text-gradient:not(.in)').forEach((el) => io.observe(el));
+    scan(); const mo = new MutationObserver(scan); mo.observe(document.body, { childList: true, subtree: true });
+    return () => { io.disconnect(); mo.disconnect(); };
+  }, []);
   return (
     <MotionConfig reducedMotion="user">
       <a href="#about" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-full focus:bg-ink focus:px-4 focus:py-2 focus:text-snow">Skip to content</a>

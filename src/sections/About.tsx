@@ -41,7 +41,7 @@ function Collab() {
           </div>
           <div className="relative mx-auto aspect-square w-full max-w-[420px]">
             <motion.div className="absolute inset-[12%] rounded-full border border-dashed border-white/15" animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 60, ease: 'linear' }} />
-            <div className="absolute inset-[30%] grid place-items-center rounded-full bg-gradient-to-br from-brand-cyan to-brand-blue text-center text-ink shadow-[0_0_60px_-5px_rgba(11,29,48,0.7)]">
+            <div className="absolute inset-[30%] grid place-items-center rounded-full border-2 border-ink bg-brand-yellow text-center text-ink shadow-[0_6px_0_#0B1D30]">
               <span className="font-display text-lg font-bold leading-tight sm:text-2xl">Your<br />team</span>
             </div>
             <motion.div className="absolute inset-0" animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 60, ease: 'linear' }}>

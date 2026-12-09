@@ -1,4 +1,5 @@
 import { Activity, CheckCircle2, Download, Gavel, KeyRound, Repeat2, UserCog, ExternalLink, Eye, EyeOff, FileJson, Image as ImageIcon, Loader2, LogOut, Mail, Megaphone, Plus, RefreshCw, Save, Settings, Trash2, Users } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { API_URL, EVENT } from '../config/event';
 import { DEFAULTS, api, fileToBase64, isoToLocal, localToIso, mergeTeam } from '../lib/api';
@@ -730,22 +731,28 @@ export default function Admin() {
   if (!token) return <Login onIn={setToken} />;
 
   return (
-    <div className="min-h-screen bg-ink">
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-paper/90 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3">
-          <span className="rounded-lg bg-snow px-1.5 py-1"><img src={EVENT.logoSmall} alt="" className="h-8 w-auto" /></span>
-          <p className="font-display font-semibold">Admin</p>
-          <nav className="ml-2 flex flex-1 gap-1 overflow-x-auto">
-            {TABS.map((t) => <button key={t.id} onClick={() => setTab(t.id)} className={`flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-sm ${tab === t.id ? 'bg-ink text-snow' : 'text-slate-300 hover:text-white'}`}><t.i size={14} />{t.l}</button>)}
-          </nav>
-          <a href="/" target="_blank" className="hidden text-xs text-slate-400 hover:text-white sm:block">View site ↗</a>
-          <button onClick={logout} className="grid h-9 w-9 place-items-center rounded-full border border-white/15" aria-label="Log out"><LogOut size={16} /></button>
+    <div className="min-h-screen bg-paper">
+      <header className="sticky top-0 z-40 border-b-2 border-ink bg-paper/95 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 pt-3">
+          <span className="rounded-lg border-2 border-ink bg-snow px-1.5 py-1 shadow-[0_3px_0_#0B1D30]"><img src={EVENT.logoSmall} alt="" className="h-9 w-auto" /></span>
+          <div><p className="font-head text-lg font-bold leading-none">Admin panel</p><p className="mt-1 text-xs text-slate-500">SANKALP 2.0 · MVGRCE(A)</p></div>
+          <a href="/" target="_blank" className="btn-ghost ml-auto !px-3 !py-1.5 text-xs">View site ↗</a>
+          <button onClick={logout} className="grid h-9 w-9 place-items-center rounded-full border-2 border-ink bg-snow hover:bg-brand-yellow" aria-label="Log out"><LogOut size={16} /></button>
         </div>
+        <nav className="mx-auto flex max-w-7xl flex-wrap gap-1.5 px-4 py-3">
+          {TABS.map((t) => (
+            <button key={t.id} onClick={() => setTab(t.id)} className={`relative flex items-center gap-2 rounded-full px-3.5 py-2 text-sm font-medium transition ${tab === t.id ? 'text-ink' : 'text-slate-400 hover:bg-white/5 hover:text-ink'}`}>
+              {tab === t.id && <motion.span layoutId="admin-tab" className="absolute inset-0 rounded-full border-2 border-ink bg-brand-yellow shadow-[0_3px_0_#0B1D30]" transition={{ type: 'spring', stiffness: 420, damping: 32 }} />}
+              <span className="relative flex items-center gap-2"><t.i size={14} />{t.l}</span>
+            </button>
+          ))}
+        </nav>
       </header>
       <main className="mx-auto max-w-7xl px-4 py-6">
         {err && <p className="mb-4 rounded-xl border border-red-400/30 bg-red-400/10 px-4 py-3 text-sm text-red-200">{err}</p>}
         {!cfg ? <p className="flex items-center gap-2 text-slate-400"><Loader2 className="animate-spin" size={16} /> Loading…</p> : (
-          <>
+          <AnimatePresence mode="wait">
+          <motion.div key={tab} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.25 }}>
             {tab === 'regs' && <Registrations call={call} cfg={cfg} saveSettings={saveSettings} />}
             {tab === 'requests' && <RequestsTab call={call} />}
             {tab === 'jury' && <JuryTab call={call} />}
@@ -754,7 +761,8 @@ export default function Admin() {
             {tab === 'settings' && <SettingsTab cfg={cfg} saveSettings={saveSettings} call={call} />}
             {tab === 'updates' && <UpdatesTab cfg={cfg} saveKey={saveKey} />}
             {tab === 'content' && <ContentTab cfg={cfg} saveKey={saveKey} call={call} />}
-          </>
+          </motion.div>
+          </AnimatePresence>
         )}
         <p className="mt-10 flex items-center gap-2 text-xs text-slate-500"><CheckCircle2 size={12} /> Changes are saved to your Google Sheet (Config tab) and appear on the website on the next page load.</p>
       </main>

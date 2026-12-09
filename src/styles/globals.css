@@ -2,7 +2,8 @@
 @tailwind components;
 @tailwind utilities;
 
-:root { color-scheme: light; }
+:root { color-scheme: light; accent-color: #0B1D30; }
+input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color: #0B1D30; }
 html { scroll-behavior: smooth; scroll-padding-top: 84px; }
 body { @apply bg-paper text-ink font-sans antialiased; min-width: 320px; overflow-x: hidden; }
 ::selection { background: #F8B92A; color: #0B1D30; }
@@ -21,7 +22,8 @@ body { @apply bg-paper text-ink font-sans antialiased; min-width: 320px; overflo
   .btn-primary { @apply btn border-2 border-ink bg-brand-yellow text-ink shadow-[0_5px_0_#0B1D30] hover:-translate-y-0.5 hover:shadow-[0_7px_0_#0B1D30] active:translate-y-[3px] active:shadow-[0_2px_0_#0B1D30]; }
   .btn-ghost { @apply btn border-2 border-ink bg-snow text-ink shadow-[0_4px_0_#0B1D30] hover:-translate-y-0.5 hover:bg-paper active:translate-y-[2px] active:shadow-none; }
   .btn-disabled { @apply btn cursor-not-allowed border-2 border-ink/20 bg-snow text-slate-500; }
-  .text-gradient { color: inherit; background: linear-gradient(transparent 58%, #F8B92A 58%, #F8B92A 92%, transparent 92%); padding: 0 .08em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .text-gradient { color: inherit; padding: 0 .08em; background-image: linear-gradient(#F8B92A, #F8B92A); background-repeat: no-repeat; background-position: 0 88%; background-size: 0% 36%; transition: background-size .9s cubic-bezier(.2,.8,.2,1) .15s; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .text-gradient.in { background-size: 100% 36%; }
 }
 
 .grid-bg {
@@ -54,3 +56,10 @@ details > summary::-webkit-details-marker { display: none; }
 
 @keyframes dashflow { to { stroke-dashoffset: -48; } }
 .dashflow { animation: dashflow 1.6s linear infinite; }
+
+/* Thin, quiet scrollbars (tables, tab strips) */
+* { scrollbar-width: thin; scrollbar-color: rgba(11,29,48,.25) transparent; }
+*::-webkit-scrollbar { width: 8px; height: 6px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: rgba(11,29,48,.25); border-radius: 9999px; }
+*::-webkit-scrollbar-thumb:hover { background: rgba(11,29,48,.45); }

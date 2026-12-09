@@ -163,12 +163,59 @@ export function QuestPath({ now, className = '' }: { now: number; className?: st
   );
 }
 
-/** Platform divider between sections. */
-export function PixelDivider({ id }: { id: string }) {
+function CoinSvg({ size = 22 }: { size?: number }) {
   return (
-    <div className="relative mx-auto h-24 max-w-7xl px-5 sm:px-8" aria-hidden data-id={id}>
-      <div className="absolute bottom-6 left-[12%] flex"><Bricks n={4} /></div>
-      <div className="absolute bottom-12 right-[14%] flex"><Bricks n={3} /></div>
+    <svg width={size} height={size} viewBox="0 0 8 8" className="pixelated" aria-hidden>
+      <rect x="2" y="0" width="4" height="8" fill="#F8B92A" /><rect x="1" y="1" width="6" height="6" fill="#F8B92A" /><rect x="0" y="2" width="8" height="4" fill="#F8B92A" />
+      <rect x="3" y="2" width="2" height="4" fill="#B45309" /><rect x="2" y="1" width="1" height="1" fill="#FFF3D6" />
+      <rect x="2" y="0" width="4" height="1" fill="#0B1D30" opacity=".35" />
+    </svg>
+  );
+}
+function CodeBlockSvg({ hit }: { hit: boolean }) {
+  return (
+    <svg width="40" height="40" viewBox="0 0 10 10" className="pixelated" aria-hidden>
+      <rect width="10" height="10" fill={hit ? '#B45309' : '#F8B92A'} /><rect width="10" height="1" fill={hit ? '#D97706' : '#FDE68A'} />
+      <rect y="9" width="10" height="1" fill="#0B1D30" /><rect x="9" width="1" height="10" fill="#0B1D30" /><rect width="1" height="10" fill="#0B1D30" opacity=".5" />
+      {[[3, 3], [2, 4], [2, 5], [3, 6], [6, 2], [6, 3], [5, 4], [5, 5], [4, 6], [4, 7], [7, 3], [8, 4], [8, 5], [7, 6]].map(([x, y]) => <rect key={`${x}-${y}`} x={x - 0.5} y={y} width="1" height="1" fill="#0B1D30" />)}
+    </svg>
+  );
+}
+
+/** Platform divider: when it scrolls into view the code blocks bump and coins jump out on their own. */
+export function PixelDivider({ id }: { id: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const inView = useInView(ref, { amount: 0.6 });
+  const [round, setRound] = useState(0);
+  useEffect(() => { if (inView) setRound((r) => r + 1); }, [inView]);
+  const still = reduce();
+  return (
+    <div ref={ref} className="relative mx-auto flex h-36 max-w-7xl items-end justify-center px-5 pb-6 sm:px-8" aria-hidden data-id={id}>
+      <div className="flex items-end">
+        {[0, 1, 2, 3, 4].map((i) => {
+          const block = i % 2 === 1;
+          if (!block) return <Bricks key={i} n={i === 2 ? 1 : 2} />;
+          const delay = i === 1 ? 0 : 0.35;
+          return (
+            <div key={i} className="relative">
+              <motion.div key={`b${round}`} initial={{ y: 0 }} animate={round && !still ? { y: [0, -12, 0] } : {}} transition={{ delay, duration: 0.25 }}>
+                <CodeBlockSvg hit={round > 0} />
+              </motion.div>
+              {[0, 1, 2].map((k) => (
+                <motion.div key={`c${round}-${k}`} className="absolute left-1/2 top-0 -translate-x-1/2"
+                  initial={{ y: 0, opacity: 0, rotateY: 0 }}
+                  animate={round && !still ? { y: [0, -70 - k * 14, -40 - k * 6], x: [(k - 1) * 4, (k - 1) * 26, (k - 1) * 34], opacity: [0, 1, 0], rotateY: [0, 360, 720] } : {}}
+                  transition={{ delay: delay + 0.08 + k * 0.12, duration: 0.9, ease: 'easeOut' }}>
+                  <CoinSvg />
+                </motion.div>
+              ))}
+              {round > 0 && !still && (
+                <motion.span key={`p${round}`} className="absolute -top-16 left-1/2 -translate-x-1/2 font-pixel text-[10px] text-brand-cyan" initial={{ opacity: 0, y: 0 }} animate={{ opacity: [0, 1, 0], y: -18 }} transition={{ delay: delay + 0.4, duration: 1 }}>+3</motion.span>
+              )}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

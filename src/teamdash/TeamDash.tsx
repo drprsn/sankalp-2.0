@@ -97,7 +97,7 @@ export default function TeamDash() {
   if (!token) return <Login onIn={setToken} />;
   const done = data ? data.checkpoints.filter((c) => data.updates[c.id]).length : 0;
   return (
-    <div className="min-h-screen bg-ink">
+    <div className="min-h-screen bg-paper">
       <header className="sticky top-0 z-40 border-b border-white/10 bg-paper/90 backdrop-blur">
         <div className="mx-auto flex max-w-4xl items-center gap-3 px-4 py-3">
           <span className="rounded-lg bg-snow px-1.5 py-1"><img src={EVENT.logoSmall} alt="" className="h-8 w-auto" /></span>
