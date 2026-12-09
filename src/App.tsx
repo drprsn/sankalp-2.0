@@ -1,5 +1,7 @@
 import { MotionConfig } from 'framer-motion';
 import { Intro } from './components/Intro';
+import { PixelDivider, Runner } from './components/Pixel';
+import { Mission } from './sections/Mission';
 import { Navbar } from './components/Navbar';
 import { useNow } from './hooks/useNow';
 import { About } from './sections/About';
@@ -28,24 +30,30 @@ export default function App() {
       <Navbar now={now} />
       <main>
         <Hero now={now} />
+        <Mission />
         <About />
         <Timeline now={now} />
+        <PixelDivider id="d1" />
         <Problems now={now} />
         <Register now={now} />
         <Results now={now} />
         <Rounds />
+        <PixelDivider id="d2" />
         <Schedule now={now} />
         <Prizes />
         <Rules />
         <Facilities />
+        <PixelDivider id="d3" />
         <Gallery />
         <Mentors />
         <Team />
         <Checklist />
+        <PixelDivider id="d4" />
         <Faq />
         <Cta now={now} />
       </main>
       <Footer />
+      <Runner />
     </MotionConfig>
   );
 }

@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronDown, Globe, GraduationCap, Linkedin, Phone, Search, UserPlus, X } from 'lucide-react';
+import { Globe, GraduationCap, Linkedin, Search, UserPlus, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { EVENT } from '../config/event';
 import { FACULTY } from '../data/faculty';
@@ -32,14 +32,14 @@ function Typed({ text, delay = 0, speed = 22, className = '' }: { text: string; 
   return <span className={className}>{text.slice(0, n)}{n < text.length && <span className="ml-0.5 inline-block h-[1em] w-[2px] translate-y-[2px] animate-pulse bg-brand-cyan" />}</span>;
 }
 
-function Profile({ m, group, onClose }: { m: Member; group: string; onClose: () => void }) {
+function Profile({ m, onClose }: { m: Member; onClose: () => void }) {
   useEffect(() => {
     document.body.style.overflow = 'hidden';
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', k);
     return () => { document.body.style.overflow = ''; window.removeEventListener('keydown', k); };
   }, [onClose]);
-  const lines = [m.role, m.dept, group].filter(Boolean) as string[];
+  const lines = [m.role, m.dept].filter(Boolean) as string[];
   return (
     <motion.div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
       <motion.div role="dialog" aria-modal="true" aria-label={m.name} onClick={(e) => e.stopPropagation()}
@@ -96,7 +96,7 @@ function Volunteers({ members }: { members: Member[] }) {
               const key = `${r}-${i}`;
               return (
                 <button key={key} onMouseEnter={() => setHover(key)} onMouseLeave={() => setHover(null)} onClick={() => setHover(hover === key ? null : key)} className="relative shrink-0" aria-label={m.name}>
-                  <span className={`block h-24 w-24 overflow-hidden rounded-2xl border-2 transition sm:h-28 sm:w-28 ${hover === key ? 'scale-110 border-brand-cyan' : 'border-white/15'}`}><Photo m={m} className="h-full w-full text-2xl" /></span>
+                  <span className={`block h-24 w-24 overflow-hidden rounded-2xl border-2 transition-colors sm:h-28 sm:w-28 ${hover === key ? 'border-brand-cyan' : 'border-white/15'}`}><Photo m={m} className="h-full w-full text-2xl" /></span>
                   <AnimatePresence>
                     {hover === key && (
                       <motion.span initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
@@ -104,7 +104,6 @@ function Volunteers({ members }: { members: Member[] }) {
                         <span className="block font-display text-sm font-semibold text-white">{m.name}</span>
                         {m.dept && <span className="block text-slate-300">{m.dept}</span>}
                         {m.roll && <span className="block font-mono text-slate-400">{m.roll}</span>}
-                        {m.phone && <a href={`tel:${m.phone}`} onClick={(e) => e.stopPropagation()} className="mt-1 flex items-center gap-1 text-brand-cyan"><Phone size={11} />{m.phone}</a>}
                       </motion.span>
                     )}
                   </AnimatePresence>
@@ -118,44 +117,52 @@ function Volunteers({ members }: { members: Member[] }) {
   );
 }
 
+const DEPT_COLOR: Record<string, string> = { CSE: '#38E1FF', DE: '#A78BFA', IECT: '#4F7CFF', ECE: '#FF6B8B', ME: '#FF9F43', EEE: '#FFD166', CHEM: '#2DD4BF', CIVIL: '#B8FF5C' };
+
 function FacultyDirectory() {
   const depts = EVENT.departments;
-  const [dept, setDept] = useState('All');
+  const [dept, setDept] = useState(depts[0]);
   const [q, setQ] = useState('');
-  const list = useMemo(() => FACULTY.filter((f) => (dept === 'All' || f.dept === dept) && (!q || `${f.name} ${f.designation}`.toLowerCase().includes(q.toLowerCase()))), [dept, q]);
-  const groups = (dept === 'All' ? depts : [dept]).map((d) => ({ d, items: list.filter((f) => f.dept === d) })).filter((g) => g.items.length);
+  const c = DEPT_COLOR[dept] ?? '#38E1FF';
+  const list = useMemo(() => FACULTY.filter((f) => f.dept === dept && (!q || `${f.name} ${f.designation}`.toLowerCase().includes(q.toLowerCase()))), [dept, q]);
   return (
     <div>
-      <div className="flex flex-col gap-3 sm:flex-row">
-        <label className="relative sm:w-72">
-          <span className="sr-only">Department</span>
-          <select value={dept} onChange={(e) => setDept(e.target.value)} className="w-full appearance-none rounded-full border border-white/15 bg-navy-900 py-3 pl-5 pr-10 text-sm focus:border-brand-cyan/60 focus:outline-none">
-            <option value="All">All departments ({FACULTY.length})</option>
-            {depts.map((d) => <option key={d} value={d}>{d} ({FACULTY.filter((f) => f.dept === d).length})</option>)}
-          </select>
-          <ChevronDown size={16} className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-slate-400" />
-        </label>
-        <label className="relative flex-1">
+      <div className="grid grid-cols-4 gap-2 sm:grid-cols-8">
+        {depts.map((d, i) => {
+          const on = d === dept; const col = DEPT_COLOR[d] ?? '#38E1FF';
+          return (
+            <motion.button key={d} onClick={() => { setDept(d); setQ(''); }} whileHover={{ y: -4 }} whileTap={{ y: 2 }}
+              className="relative overflow-hidden rounded-xl border-2 px-2 py-3 text-center transition-colors"
+              style={on ? { background: col, borderColor: col, color: '#050B1A', boxShadow: `0 6px 0 ${col}55` } : { borderColor: 'rgba(255,255,255,.12)', background: 'rgba(255,255,255,.03)' }}>
+              <span className="block font-pixel text-[10px] leading-none opacity-70">W{i + 1}</span>
+              <span className="mt-1.5 block font-display text-sm font-bold">{d}</span>
+              <span className={`mt-1 block text-[10px] ${on ? 'opacity-80' : 'text-slate-500'}`}>{FACULTY.filter((f) => f.dept === d).length} faculty</span>
+            </motion.button>
+          );
+        })}
+      </div>
+      <div className="mt-6 flex flex-col items-start gap-3 sm:flex-row sm:items-center">
+        <p className="flex items-center gap-2 font-display text-lg font-semibold"><GraduationCap size={20} style={{ color: c }} />{dept} <span className="text-sm font-normal text-slate-500">{list.length}</span></p>
+        <label className="relative w-full sm:ml-auto sm:w-72">
           <span className="sr-only">Search faculty</span>
           <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or designation…" className="w-full rounded-full border border-white/15 bg-white/5 py-3 pl-11 pr-4 text-sm placeholder:text-slate-500 focus:border-brand-cyan/60 focus:outline-none" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${dept} faculty…`} className="w-full rounded-full border border-white/15 bg-white/5 py-2.5 pl-11 pr-4 text-sm placeholder:text-slate-500 focus:border-brand-cyan/60 focus:outline-none" />
         </label>
       </div>
-      <div className="mt-6 space-y-6">
-        {groups.map((g) => (
-          <motion.div key={g.d} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-            <p className="mb-3 flex items-center gap-2 font-display font-semibold"><GraduationCap size={18} className="text-brand-cyan" />{g.d} <span className="text-xs font-normal text-slate-500">{g.items.length}</span></p>
-            <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {g.items.map((f) => (
-                <li key={f.name + f.dept} className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5">
-                  <p className="text-sm font-semibold text-white">{f.name}</p><p className="text-xs text-slate-400">{f.designation}</p>
-                </li>
-              ))}
-            </ul>
-          </motion.div>
-        ))}
-        {!groups.length && <p className="py-10 text-center text-slate-400">No faculty match “{q}”.</p>}
-      </div>
+      <AnimatePresence mode="wait">
+        <motion.ul key={dept} className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3" initial="h" animate="s" exit="h" variants={{ s: { transition: { staggerChildren: 0.025 } } }}>
+          {list.map((f) => (
+            <motion.li key={f.name} variants={{ h: { opacity: 0, y: 12 }, s: { opacity: 1, y: 0 } }}
+              className="group relative overflow-hidden rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 transition hover:-translate-y-0.5 hover:bg-white/[0.07]"
+              style={{ ['--c' as string]: c }}>
+              <span className="absolute inset-y-0 left-0 w-0 transition-all duration-300 group-hover:w-1" style={{ background: c }} />
+              <p className="text-sm font-semibold text-white transition group-hover:translate-x-1">{f.name}</p>
+              <p className="text-xs text-slate-400 transition group-hover:translate-x-1">{f.designation}</p>
+            </motion.li>
+          ))}
+        </motion.ul>
+      </AnimatePresence>
+      {!list.length && <p className="py-10 text-center text-slate-400">No faculty match “{q}”.</p>}
     </div>
   );
 }
@@ -217,7 +224,7 @@ export function Team() {
           </div>
         </Reveal>
       </div>
-      <AnimatePresence>{open && <Profile m={open} group={active?.title ?? ''} onClose={() => setOpen(null)} />}</AnimatePresence>
+      <AnimatePresence>{open && <Profile m={open} onClose={() => setOpen(null)} />}</AnimatePresence>
     </section>
   );
 }

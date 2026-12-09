@@ -17,7 +17,7 @@
  */
 
 const COLLEGE = 'Maharaj Vijayaram Gajapathi Raj College of Engineering (Autonomous) — MVGRCE(A)';
-const SH = { REG: 'Registrations', CFG: 'Config', JURY: 'Jury', SCORES: 'Scores', REQ: 'Requests' };
+const SH = { REG: 'Registrations', CFG: 'Config', JURY: 'Jury', SCORES: 'Scores', REQ: 'Requests', PROG: 'Progress' };
 const MAX_PPT_MB = 10, MAX_ID_MB = 3, MIN_MEMBERS = 2, MAX_MEMBERS = 4, ID_START = 201;
 const STATUSES = ['Submitted', 'Shortlisted', 'Waitlisted', 'Not shortlisted'];
 const MF = ['Name', 'Roll no', 'Branch', 'Batch', 'Year', 'Section', 'Phone', 'Email', 'ID card'];
@@ -28,12 +28,24 @@ const REG_HEADERS = ['Team ID', 'Submitted at', 'Team name', 'Problem ID', 'Prob
   .concat(['All roll numbers', 'Team folder', 'PPT link', 'Status', 'Fee paid', 'Modification', 'Emailed', 'Notes']);
 const JURY_HEADERS = ['Username', 'Name', 'Designation', 'Rounds', 'Salt', 'Hash', 'Active', 'Created'];
 const SCORE_HEADERS = ['Key', 'Round', 'Team ID', 'Judge', 'Scores (JSON)', 'Total', 'Comment', 'Updated'];
+const PROG_HEADERS = ['Key', 'Team ID', 'Checkpoint', 'Data (JSON)', 'Updated', 'Late'];
 const REQ_HEADERS = ['Request ID', 'Team ID', 'Team name', 'Type', 'Details (JSON)', 'Reason', 'Status', 'Requested at', 'Decided at', 'Admin note'];
 
 const DEFAULT_CRITERIA = {
-  round1: { label: 'Round 1 · Screening (PPT)', items: [['Problem understanding', 25], ['Feasibility of the solution', 25], ['Technical approach and execution', 20], ['Innovation and originality', 20], ['Presentation', 10]] },
-  final: { label: 'Final round · Working prototype', items: [['Problem understanding', 15], ['Technical approach and execution', 25], ['Innovation and originality', 25], ['Functionality and usability', 20], ['Presentation and demonstration', 15]] },
+  round1: { label: 'Screening (Round 1 PPT) · 100', items: [['Problem understanding', 25], ['Feasibility of the solution', 25], ['Technical approach and execution', 20], ['Innovation and originality', 20], ['Presentation', 10]] },
+  day1: { label: 'Event Round 1 · Problem understanding · 20', items: [['Problem understanding and domain insight', 8], ['Scope: the one feature (MVC) to build', 6], ['Team roles and plan, incl. AI tools', 6]] },
+  day2: { label: 'Event Round 2 · Midnight checkpoint · 20', items: [['Core flow working (even roughly)', 8], ['Progress against the plan', 6], ['Every member can explain the work', 6]] },
+  final: { label: 'Event Round 3 · Final jury · 60', items: [['Presentation and pitch clarity', 15], ['Explanation and Q&A by every member (incl. AI use)', 15], ['Problem–solution fit and impact', 10], ['Innovation and usefulness', 8], ['Working prototype and demo', 12]] },
 };
+const EVENT_ROUNDS = ['day1', 'day2', 'final'];
+const DEFAULT_CHECKPOINTS = [
+  { id: 'c1', title: 'Problem map and plan (before Round 1)', opensAt: '2027-01-08T14:00:00+05:30', dueAt: '2027-01-08T16:45:00+05:30' },
+  { id: 'c2', title: 'Evening progress', opensAt: '2027-01-08T18:30:00+05:30', dueAt: '2027-01-08T21:00:00+05:30' },
+  { id: 'c3', title: 'Pre-midnight build (before Round 2)', opensAt: '2027-01-08T21:00:00+05:30', dueAt: '2027-01-08T23:15:00+05:30' },
+  { id: 'c4', title: 'Early-morning progress', opensAt: '2027-01-09T01:30:00+05:30', dueAt: '2027-01-09T06:00:00+05:30' },
+  { id: 'c5', title: 'Morning progress', opensAt: '2027-01-09T06:00:00+05:30', dueAt: '2027-01-09T11:00:00+05:30' },
+  { id: 'final', title: 'Final code push (GitHub link)', opensAt: '2027-01-09T10:00:00+05:30', dueAt: '2027-01-09T14:15:00+05:30', final: true },
+];
 const PRIVATE_SETTINGS = ['whatsappShortlisted', 'whatsappWaitlisted', 'paymentLink'];
 
 /* =================================================================== SETUP */
@@ -58,6 +70,7 @@ function setup() {
   ensure(SH.JURY, JURY_HEADERS);
   ensure(SH.SCORES, SCORE_HEADERS);
   ensure(SH.REQ, REQ_HEADERS);
+  ensure(SH.PROG, PROG_HEADERS);
   if (!props.getProperty('FOLDER_ID')) props.setProperty('FOLDER_ID', DriveApp.createFolder('SANKALP 2.0 — Teams (PPT + ID cards)').getId());
   if (!props.getProperty('ASSET_FOLDER_ID')) {
     const a = DriveApp.createFolder('SANKALP 2.0 — Website images');
@@ -107,7 +120,9 @@ function setConfigKey_(key, value) {
   if (i >= 0) sh.getRange(i + 2, 2).setValue(json); else sh.appendRow([key, json]);
 }
 const settings_ = () => getConfig_().settings || {};
-const criteria_ = () => getConfig_().criteria || DEFAULT_CRITERIA;
+const criteria_ = () => Object.assign({}, DEFAULT_CRITERIA, getConfig_().criteria || {});
+const checkpoints_ = () => getConfig_().checkpoints || DEFAULT_CHECKPOINTS;
+const roundOk_ = (r) => Object.keys(criteria_()).indexOf(r) >= 0;
 
 function members_(r) {
   const out = [];
@@ -216,6 +231,9 @@ function doPost(e) {
     if (a === 'requestChange') { lock.waitLock(25000); return out_(requestChange_(b)); }
     if (a === 'login') return out_(adminLogin_(b));
     if (a === 'judgeLogin') return out_(judgeLogin_(b));
+    if (a === 'teamLogin') return out_(teamLogin_(b));
+    if (a === 'teamData') return out_(teamData_(b));
+    if (a === 'teamUpdate') { lock.waitLock(20000); return out_(teamUpdate_(b)); }
     // jury
     if (a === 'judgeData') return out_(judgeData_(b));
     if (a === 'judgeScore') { lock.waitLock(20000); return out_(judgeScore_(b)); }
@@ -234,6 +252,8 @@ function doPost(e) {
     if (a === 'saveJudge') { lock.waitLock(20000); return out_(saveJudge_(b)); }
     if (a === 'removeJudge') { lock.waitLock(20000); return out_(removeJudge_(b)); }
     if (a === 'scoreSummary') return out_(scoreSummary_(b.round));
+    if (a === 'listProgress') return out_(listProgress_());
+    if (a === 'changePassword') return out_(changePassword_(b));
     return out_({ ok: false, error: 'Unknown action' });
   } catch (err) {
     return out_({ ok: false, error: String(err.message || err) });
@@ -260,8 +280,8 @@ function register_(b) {
   if (b.website) return { ok: false, error: 'Rejected.' };
   const s = settings_();
   if (s.registrationPaused) return { ok: false, error: 'Registration is paused right now.' };
-  if (now_() < ms_(s.registrationOpens, ms_('2026-11-30T00:00:00+05:30', 0))) return { ok: false, error: 'Registration has not opened yet.' };
-  if (now_() > ms_(s.registrationCloses, ms_('2026-12-14T23:59:59+05:30', 0))) return { ok: false, error: 'Registration is closed.' };
+  if (now_() < ms_(s.registrationOpens, ms_('2026-12-10T00:00:00+05:30', 0))) return { ok: false, error: 'Registration has not opened yet.' };
+  if (now_() > ms_(s.registrationCloses, ms_('2026-12-15T23:59:59+05:30', 0))) return { ok: false, error: 'Registration is closed.' };
 
   const team = clean_(b.teamName, 60);
   const raw = (b.members || []).slice(0, MAX_MEMBERS);
@@ -307,7 +327,7 @@ function sendRegEmail_(r) {
   const ok = mail_(emailsOf_(r), 'SANKALP 2.0 — Registration received · ' + r['Team ID'] + ' · ' + r['Team name'], 'Registration received',
     '<p>Dear team,</p><p>Your team is registered for <b>SANKALP 2.0</b>.</p>' + teamHead_(r) +
     '<p>Screening problem: <b>' + esc_(r['Problem ID']) + '</b> — ' + esc_(r['Problem title']) + '</p>' + memberTable_(r) +
-    '<p>Keep your Team ID safe. Shortlisted teams are announced on <b>18 December 2026</b>. Any member can check the status on the website with the Team ID and their email.</p>' +
+    '<p>Keep your Team ID safe. Shortlisted teams are announced on <b>19 December 2026</b>. Any member can check the status on the website with the Team ID and their email.</p>' +
     '<p>Need to change the team name or one member? The team leader can raise <b>one</b> change request on the website; it applies only after the organisers approve it.</p>');
   if (ok) addEmailed_(r, 'Registration ✓');
   return ok;
@@ -447,7 +467,7 @@ function hash_(salt, pw) { return Utilities.base64Encode(Utilities.computeDigest
 function saveJudge_(b) {
   const u = clean_(b.username, 40).toLowerCase().replace(/[^a-z0-9._-]/g, '');
   if (!u) return { ok: false, error: 'Username: letters, numbers, dot, dash or underscore.' };
-  const rounds = (b.rounds || []).filter((x) => x === 'round1' || x === 'final');
+  const rounds = (b.rounds || []).filter(roundOk_);
   if (!rounds.length) return { ok: false, error: 'Give access to at least one round.' };
   const j = table_(SH.JURY, JURY_HEADERS).find((x) => x['Username'] === u);
   const pw = String(b.password || '');
@@ -491,20 +511,21 @@ function judge_(token) {
 
 function judgeData_(b) {
   const j = judge_(b.token);
-  const round = b.round === 'final' ? 'final' : 'round1';
+  const round = roundOk_(b.round) ? b.round : 'round1';
   if (j.rounds.indexOf(round) < 0) return { ok: false, error: 'You do not have access to this round.' };
-  const teams = regs_().filter((r) => (round === 'final' ? r['Status'] === 'Shortlisted' : true));
+  const teams = regs_().filter((r) => (round === 'round1' ? true : r['Status'] === 'Shortlisted'));
+  const fin = {}; table_(SH.PROG, PROG_HEADERS).forEach((x) => { if (x['Checkpoint'] === 'final') { try { fin[x['Team ID']] = JSON.parse(x['Data (JSON)']); } catch (e) { /* skip */ } } });
   const mine = {}; table_(SH.SCORES, SCORE_HEADERS).forEach((s) => { if (s['Round'] === round && s['Judge'] === j.username) mine[s['Team ID']] = { scores: JSON.parse(s['Scores (JSON)'] || '{}'), total: s['Total'], comment: s['Comment'] }; });
   return {
     ok: true, judge: j, round, criteria: criteria_()[round],
     teams: teams.map((r) => ({ teamId: r['Team ID'], team: r['Team name'], problemId: r['Problem ID'], problemTitle: r['Problem title'], size: r['Team size'],
-      branches: members_(r).map((m) => m.branch), ppt: fileId_(r['PPT link']) ? 'https://drive.google.com/file/d/' + fileId_(r['PPT link']) + '/preview' : '', mine: mine[r['Team ID']] || null })),
+      branches: members_(r).map((m) => m.branch), github: (fin[r['Team ID']] || {}).github || '', demo: (fin[r['Team ID']] || {}).demo || '', ppt: fileId_(r['PPT link']) ? 'https://drive.google.com/file/d/' + fileId_(r['PPT link']) + '/preview' : '', mine: mine[r['Team ID']] || null })),
   };
 }
 
 function judgeScore_(b) {
   const j = judge_(b.token);
-  const round = b.round === 'final' ? 'final' : 'round1';
+  const round = roundOk_(b.round) ? b.round : 'round1';
   if (j.rounds.indexOf(round) < 0) return { ok: false, error: 'You do not have access to this round.' };
   if (!regs_().some((r) => r['Team ID'] === b.teamId)) return { ok: false, error: 'Team not found.' };
   const items = criteria_()[round].items;
@@ -522,14 +543,88 @@ function judgeScore_(b) {
 }
 
 function scoreSummary_(round) {
-  round = round === 'final' ? 'final' : 'round1';
   const judges = {}; table_(SH.JURY, JURY_HEADERS).forEach((j) => { judges[j['Username']] = j['Name']; });
+  const scores = table_(SH.SCORES, SCORE_HEADERS);
+  const avgOf = (rnd, teamId) => { const l = scores.filter((s) => s['Round'] === rnd && s['Team ID'] === teamId); return l.length ? l.reduce((a, x) => a + Number(x['Total']), 0) / l.length : null; };
+  const r2 = (x) => (x == null ? null : Math.round(x * 100) / 100);
+  if (round === 'overall') {
+    const rows = regs_().filter((r) => r['Status'] === 'Shortlisted').map((r) => {
+      const parts = EVENT_ROUNDS.map((k) => avgOf(k, r['Team ID']));
+      const done = parts.filter((x) => x != null).length;
+      return { teamId: r['Team ID'], team: r['Team name'], problemId: r['Problem ID'], status: r['Status'], count: done, parts: parts.map(r2), average: done ? r2(parts.reduce((a, x) => a + (x || 0), 0)) : null, judges: [] };
+    }).sort((a, b2) => (b2.average || -1) - (a.average || -1));
+    return { ok: true, round, rows, max: 100 };
+  }
+  round = roundOk_(round) ? round : 'round1';
+  const max = criteria_()[round].items.reduce((a, x) => a + Number(x[1]), 0);
   const by = {};
-  table_(SH.SCORES, SCORE_HEADERS).filter((s) => s['Round'] === round).forEach((s) => { (by[s['Team ID']] = by[s['Team ID']] || []).push({ judge: judges[s['Judge']] || s['Judge'] + ' (removed)', total: Number(s['Total']), comment: s['Comment'] }); });
-  const rows = regs_().filter((r) => (round === 'final' ? r['Status'] === 'Shortlisted' : true)).map((r) => {
+  scores.filter((s) => s['Round'] === round).forEach((s) => { (by[s['Team ID']] = by[s['Team ID']] || []).push({ judge: judges[s['Judge']] || s['Judge'] + ' (removed)', total: Number(s['Total']), comment: s['Comment'] }); });
+  const rows = regs_().filter((r) => (round === 'round1' ? true : r['Status'] === 'Shortlisted')).map((r) => {
     const list = by[r['Team ID']] || [];
     const avg = list.length ? list.reduce((a, x) => a + x.total, 0) / list.length : null;
-    return { teamId: r['Team ID'], team: r['Team name'], problemId: r['Problem ID'], status: r['Status'], count: list.length, average: avg == null ? null : Math.round(avg * 100) / 100, judges: list };
+    return { teamId: r['Team ID'], team: r['Team name'], problemId: r['Problem ID'], status: r['Status'], count: list.length, average: r2(avg), judges: list };
   }).sort((a, b2) => (b2.average || -1) - (a.average || -1));
-  return { ok: true, round, rows, judgeCount: Object.keys(judges).length };
+  return { ok: true, round, rows, max, judgeCount: Object.keys(judges).length };
+}
+
+/* ======================================================= TEAM DASHBOARD */
+
+function teamLogin_(b) {
+  const r = findTeam_(b.teamId, b.email);
+  if (!r) return { ok: false, error: 'No team found with this Team ID and email.' };
+  if (r['Status'] !== 'Shortlisted') return { ok: false, error: 'The team dashboard is for shortlisted teams of the 24-hour hackathon.' };
+  const token = Utilities.getUuid(); CacheService.getScriptCache().put('ttok_' + token, r['Team ID'], 12 * 3600);
+  return { ok: true, token };
+}
+function team_(token) {
+  const id = token && CacheService.getScriptCache().get('ttok_' + token);
+  if (!id) throw new Error('Session expired. Please log in again.');
+  const r = regs_().find((x) => x['Team ID'] === id);
+  if (!r || r['Status'] !== 'Shortlisted') throw new Error('Access closed for this team.');
+  return r;
+}
+function teamData_(b) {
+  const r = team_(b.token);
+  const mine = {}; table_(SH.PROG, PROG_HEADERS).forEach((x) => { if (x['Team ID'] === r['Team ID']) { try { mine[x['Checkpoint']] = { data: JSON.parse(x['Data (JSON)']), updated: x['Updated'], late: x['Late'] === true }; } catch (e) { /* skip */ } } });
+  return { ok: true, now: new Date().toISOString(), team: { teamId: r['Team ID'], name: r['Team name'], problemId: r['Problem ID'], members: members_(r).map((m) => m.name) }, checkpoints: checkpoints_(), updates: mine };
+}
+function teamUpdate_(b) {
+  const r = team_(b.token);
+  const cp = checkpoints_().find((c) => c.id === b.checkpoint);
+  if (!cp) return { ok: false, error: 'Unknown checkpoint.' };
+  const t = now_();
+  if (t < ms_(cp.opensAt, 0)) return { ok: false, error: 'This checkpoint is not open yet.' };
+  if (t > ms_(cp.dueAt, 0)) return { ok: false, error: 'The deadline for this checkpoint has passed.' };
+  const d = b.data || {};
+  let data;
+  if (cp.final) {
+    const gh = clean_(d.github, 300);
+    if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+/.test(gh)) return { ok: false, error: 'Enter your public GitHub repository link (https://github.com/owner/repo).' };
+    data = { github: gh, demo: clean_(d.demo, 300), ai: clean_(d.ai, 1500), notes: clean_(d.notes, 800) };
+  } else {
+    const pct = Math.max(0, Math.min(100, Number(d.percent) || 0));
+    if (!clean_(d.done, 10)) return { ok: false, error: 'Write what you have done so far.' };
+    data = { percent: pct, done: clean_(d.done, 1200), next: clean_(d.next, 800), blockers: clean_(d.blockers, 600), link: clean_(d.link, 300) };
+  }
+  const key = r['Team ID'] + '|' + cp.id;
+  const row = [key, r['Team ID'], cp.id, JSON.stringify(data), new Date(), false];
+  const ex = table_(SH.PROG, PROG_HEADERS).find((x) => x['Key'] === key);
+  if (ex) sheet_(SH.PROG).getRange(ex._row, 1, 1, row.length).setValues([row]); else sheet_(SH.PROG).appendRow(row);
+  return { ok: true };
+}
+function listProgress_() {
+  const rows = table_(SH.PROG, PROG_HEADERS).map((x) => { let d = {}; try { d = JSON.parse(x['Data (JSON)']); } catch (e) { /* skip */ } return { teamId: x['Team ID'], checkpoint: x['Checkpoint'], data: d, updated: x['Updated'] }; });
+  const teams = regs_().filter((r) => r['Status'] === 'Shortlisted').map((r) => ({ teamId: r['Team ID'], team: r['Team name'], problemId: r['Problem ID'] }));
+  return { ok: true, checkpoints: checkpoints_(), teams, rows };
+}
+
+/* ======================================================== ADMIN PASSWORD */
+
+function changePassword_(b) {
+  const cur = P().getProperty('ADMIN_PASS');
+  if (String(b.oldPassword || '') !== cur) return { ok: false, error: 'Current password is wrong.' };
+  const np = String(b.newPassword || '');
+  if (np.length < 8 || !/[A-Za-z]/.test(np) || !/\d/.test(np)) return { ok: false, error: 'New password: at least 8 characters with letters and numbers.' };
+  P().setProperty('ADMIN_PASS', np);
+  return { ok: true };
 }

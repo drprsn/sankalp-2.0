@@ -3,6 +3,7 @@ import { ArrowUp, Instagram, Mail, MapPin, Phone, Share2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { EVENT, LINKS, NAV } from '../config/event';
 import { CONTACTS } from '../data/team';
+import { FinishLine } from '../components/Pixel';
 import { RegisterButton } from '../components/RegisterButton';
 import { Reveal } from '../components/ui';
 import { t } from '../lib/time';
@@ -26,7 +27,7 @@ export function Cta({ now }: { now: number }) {
             <div className="glow-orb -left-20 -top-20 h-72 w-72 bg-brand-cyan/60" />
             <div className="glow-orb -bottom-20 -right-20 h-72 w-72 bg-brand-blue" />
             <div className="relative">
-              <p className="eyebrow">{closed ? 'See you on 8 January' : 'Registration closes 14 Dec, 11:59 PM'}</p>
+              <p className="eyebrow">{closed ? 'See you on 8 January' : 'Registration closes 15 Dec, 11:59 PM'}</p>
               <h2 className="h2 mx-auto mt-5 max-w-3xl">{closed ? <>Get ready to <span className="text-gradient">build.</span></> : <>Got an idea? <span className="text-gradient">Make it real.</span></>}</h2>
               <p className="lead mx-auto">Gather your team of 2–4, pick a problem statement and submit your PPT. Round 1 costs nothing.</p>
               <div className="mt-10 flex flex-wrap justify-center gap-3">
@@ -50,6 +51,8 @@ export function Footer() {
   }, []);
 
   return (
+    <>
+    <FinishLine />
     <footer className="relative border-t border-white/10 bg-navy-950 pt-16">
       <div className="container-x grid gap-12 pb-12 md:grid-cols-[1.4fr_1fr_1fr]">
         <div>
@@ -98,5 +101,6 @@ export function Footer() {
         <ArrowUp size={20} />
       </motion.a>
     </footer>
+    </>
   );
 }

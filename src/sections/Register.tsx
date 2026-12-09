@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { EVENT, LINKS } from '../config/event';
 import { SCREENING_PROBLEMS, TRACKS } from '../data/problems';
 import { Reveal, SectionHead } from '../components/ui';
+import { FeeCalc } from './Prizes';
 import { api, apiGet, apiReady, fileToBase64, prepareIdCard } from '../lib/api';
 import { fmtDay, t } from '../lib/time';
 
@@ -346,11 +347,12 @@ export function Register({ now }: { now: number }) {
           <Reveal delay={0.1} className="space-y-6">
             <div className="card"><TeamDesk /></div>
             <div className="card">
-              <div className="flex items-center gap-3"><Users size={20} className="text-brand-cyan" /><p className="font-display text-lg font-semibold">Before you start</p></div>
+              <div className="flex items-center gap-3"><Users size={20} className="text-brand-cyan" /><p className="font-display text-lg font-semibold">Guidelines before you register</p></div>
               <ul className="mt-4 space-y-2 text-sm text-slate-300">
-                {['2–4 members — mix departments and years freely', 'Proof: roll number + college ID card for every member', 'Each student can be in only one team', 'One screening problem statement per team', 'PPT in the official 7-slide template (≤ 10 MB)', 'One change (team name or one member) after approval', `Deadline: ${fmtDay(EVENT.registrationCloses)}, 11:59 PM`].map((x) => <li key={x} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-brand-lime" />{x}</li>)}
+                {['Each team must have two to four members. Students from different departments and years may form a team.', 'Every member must provide a roll number and upload a photograph of the college identity card.', 'A student may be a member of only one team.', 'Each team must select one screening problem statement.', 'The presentation must use the official seven-slide template and must not exceed 10 MB.', 'The team name or one member may be changed only once, after approval by the organisers.', `Registration closes on ${fmtDay(EVENT.registrationCloses)} at 11:59 PM.`].map((x) => <li key={x} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-brand-lime" />{x}</li>)}
               </ul>
             </div>
+            <FeeCalc />
           </Reveal>
         </div>
       </div>

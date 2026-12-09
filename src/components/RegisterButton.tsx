@@ -12,7 +12,7 @@ export function RegisterButton({ now, compact = false }: { now: number; compact?
       return <a href="#results" className={`btn-primary ${size}`}>See shortlisted teams <ArrowRight size={16} /></a>;
     return <span className={`btn-disabled ${size}`}><Lock size={14} /> Registration closed</span>;
   }
-  if (now < t(EVENT.registrationOpens)) return <span className={`btn-disabled ${size}`}>Opens 30 Nov</span>;
+  if (now < t(EVENT.registrationOpens)) return <span className={`btn-disabled ${size}`}>Opens 10 Dec</span>;
   const href = apiReady() ? '#register' : LINKS.registration;
   if (!href || !registrationOpen(now) || (EVENT as { registrationPaused?: boolean }).registrationPaused) return <span className={`btn-disabled ${size}`}>Form opening soon</span>;
   const external = href.startsWith('http');

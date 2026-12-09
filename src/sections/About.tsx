@@ -7,7 +7,7 @@ const MARQUEE = ['Build', 'Break', 'Debug', 'Ship', 'Present', 'Win', '24 hours'
 
 const WHY = [
   { icon: Rocket, title: 'Prototype in 24 hours', text: 'Turn an idea into a working product with your team, start to finish, on campus.' },
-  { icon: Sparkles, title: 'Mentoring all night', text: 'Four reviews where judges look at your progress and help you get unstuck.' },
+  { icon: Sparkles, title: 'Mentoring all night', text: 'Three rounds where judges check progress and help you get unstuck.' },
   { icon: Brain, title: 'Real problems', text: 'Fresh problem statements are released on the day, so every team starts equal.' },
   { icon: ShieldCheck, title: 'Certificate + portfolio', text: 'Every participant gets a certificate and a GitHub project worth showing.' },
 ];
@@ -32,7 +32,7 @@ function Collab() {
           <div>
             <p className="eyebrow">Not a CSE event. A campus event.</p>
             <h3 className="mt-4 font-display text-3xl font-bold leading-tight sm:text-5xl">Best ideas come from <span className="text-gradient">mixed teams.</span></h3>
-            <p className="mt-5 text-slate-300">SANKALP is not tied to any single programme. A civil student who knows roads, a mechanical student who knows machines, an ECE student who knows sensors and a CSE student who writes code — together they build what none could alone.</p>
+            <p className="mt-5 text-slate-300">SANKALP is not tied to any single programme. A CIV student who knows roads, an ME student who knows machines, a CHEM student who knows materials, an ECE student who knows sensors and a CSE student who writes code — together they build what none could alone. With AI tools allowed, everyone can build.</p>
             <ul className="mt-6 grid gap-3 sm:grid-cols-2">
               {['Any branch, any year', 'Cross-department teams welcome', 'Problem tracks for all 8 departments', 'Domain knowledge + code = real impact'].map((x) => (
                 <li key={x} className="flex items-center gap-2 text-sm"><span className="grid h-6 w-6 place-items-center rounded-full bg-brand-lime/15 text-brand-lime">✓</span>{x}</li>

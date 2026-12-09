@@ -3,10 +3,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { API_URL, EVENT } from '../config/event';
 import { api } from '../lib/api';
 
-type Team = { teamId: string; team: string; problemId: string; problemTitle: string; size: number; branches: string[]; ppt: string; mine: { scores: Record<string, number>; total: number; comment: string } | null };
+type Team = { teamId: string; team: string; problemId: string; problemTitle: string; size: number; branches: string[]; ppt: string; github?: string; demo?: string; mine: { scores: Record<string, number>; total: number; comment: string } | null };
 type Data = { judge: { name: string; rounds: string[] }; round: string; criteria: { label: string; items: [string, number][] }; teams: Team[] };
 const inp = 'w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-brand-cyan/70 focus:outline-none';
 const KEY = 'sankalp2-jury';
+const LABEL: Record<string, string> = { round1: 'Screening (PPT)', day1: 'Event R1 · Problem', day2: 'Event R2 · Midnight', final: 'Event R3 · Final jury' };
 
 function Login({ onIn }: { onIn: (t: string, rounds: string[]) => void }) {
   const [u, setU] = useState(''); const [p, setP] = useState(''); const [show, setShow] = useState(false); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
@@ -37,6 +38,7 @@ function ScoreForm({ team, data, onSave }: { team: Team; data: Data; onSave: (s:
   const [s, setS] = useState<Record<string, number>>({}); const [c, setC] = useState(''); const [busy, setBusy] = useState(false); const [ok, setOk] = useState(false);
   useEffect(() => { setS(team.mine?.scores ?? {}); setC(team.mine?.comment ?? ''); setOk(false); }, [team]);
   const total = data.criteria.items.reduce((a, [l]) => a + (Number(s[l]) || 0), 0);
+  const max = data.criteria.items.reduce((a, [, m]) => a + m, 0);
   const complete = data.criteria.items.every(([l]) => s[l] !== undefined && s[l] !== null && !Number.isNaN(s[l]));
   return (
     <div className="space-y-4">
@@ -51,7 +53,7 @@ function ScoreForm({ team, data, onSave }: { team: Team; data: Data; onSave: (s:
       ))}
       <textarea className={inp} rows={3} placeholder="Comments for the organisers (optional)" value={c} onChange={(e) => setC(e.target.value)} />
       <div className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/[0.04] p-4">
-        <span className="text-sm text-slate-400">Total</span><span className="font-display text-3xl font-bold text-brand-cyan">{total} <span className="text-base text-slate-400">/ 100</span></span>
+        <span className="text-sm text-slate-400">Total</span><span className="font-display text-3xl font-bold text-brand-cyan">{total} <span className="text-base text-slate-400">/ {max}</span></span>
       </div>
       <button onClick={async () => { setBusy(true); setOk(await onSave(s, c)); setBusy(false); }} disabled={!complete || busy} className="btn-primary w-full disabled:opacity-50">{busy ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />} Save score & next team</button>
       {!complete && <p className="text-center text-xs text-slate-500">Score every criterion to save.</p>}
@@ -94,7 +96,7 @@ export default function Jury() {
           <span className="rounded-lg bg-white px-1.5 py-1"><img src={EVENT.logoSmall} alt="" className="h-8 w-auto" /></span>
           <p className="font-display font-semibold">Jury · {data?.judge.name}</p>
           <div className="ml-2 flex flex-1 gap-1">
-            {rounds.map((r) => <button key={r} onClick={() => { setRound(r); setSel(''); setData(null); }} className={`rounded-full px-4 py-1.5 text-sm ${round === r ? 'bg-white text-ink' : 'text-slate-300'}`}>{r === 'round1' ? 'Round 1 · Screening' : 'Final round'}</button>)}
+            {rounds.map((r) => <button key={r} onClick={() => { setRound(r); setSel(''); setData(null); }} className={`rounded-full px-4 py-1.5 text-sm ${round === r ? 'bg-white text-ink' : 'text-slate-300'}`}>{LABEL[r] ?? r}</button>)}
           </div>
           <span className="hidden text-sm text-slate-400 sm:block">{done} / {data?.teams.length ?? 0} scored</span>
           <button onClick={logout} className="grid h-9 w-9 place-items-center rounded-full border border-white/15" aria-label="Log out"><LogOut size={16} /></button>
@@ -122,6 +124,12 @@ export default function Jury() {
                 <p className="font-mono text-xs text-slate-400">{team.teamId} · {team.size} members · {[...new Set(team.branches)].join(', ')}</p>
                 <h2 className="mt-1 font-display text-2xl font-bold">{team.team}</h2>
                 <p className="mt-1 text-sm text-slate-300"><b className="text-brand-cyan">{team.problemId}</b> — {team.problemTitle}</p>
+                {(team.github || team.demo) && (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {team.github && <a href={team.github} target="_blank" rel="noopener noreferrer" className="btn-ghost !px-3 !py-1.5 text-xs">GitHub repository <ExternalLink size={12} /></a>}
+                    {team.demo && <a href={team.demo} target="_blank" rel="noopener noreferrer" className="btn-ghost !px-3 !py-1.5 text-xs">Live demo <ExternalLink size={12} /></a>}
+                  </div>
+                )}
                 {team.ppt ? (
                   <>
                     <iframe title="PPT" src={team.ppt} className="mt-4 h-[62vh] w-full rounded-xl border border-white/10 bg-white" allow="autoplay" />

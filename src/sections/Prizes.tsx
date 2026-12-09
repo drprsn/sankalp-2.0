@@ -7,7 +7,7 @@ import { CountUp, Reveal, SectionHead, TiltCard } from '../components/ui';
 import { inr } from '../lib/time';
 
 function Criteria() {
-  const [k, setK] = useState<'round1' | 'final'>('final');
+  const [k, setK] = useState<keyof typeof CRITERIA>('final');
   const c = CRITERIA[k];
   return (
     <Reveal className="card">
@@ -17,10 +17,10 @@ function Criteria() {
           <h3 className="mt-2 font-display text-2xl font-semibold">Evaluation criteria</h3>
         </div>
         <div className="flex rounded-full border border-white/10 bg-white/5 p-1 text-xs">
-          {(['round1', 'final'] as const).map((key) => (
+          {(Object.keys(CRITERIA) as (keyof typeof CRITERIA)[]).map((key) => (
             <button key={key} onClick={() => setK(key)} className={`relative rounded-full px-4 py-2 font-semibold ${k === key ? 'text-ink' : 'text-slate-300'}`}>
               {k === key && <motion.span layoutId="crit-pill" className="absolute inset-0 rounded-full bg-white" />}
-              <span className="relative">{key === 'round1' ? 'Round 1' : 'Final'}</span>
+              <span className="relative">{({ round1: 'Screening', day1: 'Event R1', day2: 'Event R2', final: 'Event R3' } as Record<string, string>)[key] ?? key}</span>
             </button>
           ))}
         </div>
@@ -29,9 +29,9 @@ function Criteria() {
       <ul className="mt-6 space-y-4">
         {c.items.map(([label, pct], i) => (
           <li key={k + label}>
-            <div className="flex justify-between text-sm"><span>{label}</span><span className="font-mono text-brand-cyan">{pct}%</span></div>
+            <div className="flex justify-between text-sm"><span>{label}</span><span className="font-mono text-brand-cyan">{pct} marks</span></div>
             <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10">
-              <motion.div key={k} className="h-full rounded-full bg-gradient-to-r from-brand-cyan to-brand-blue" initial={{ width: 0 }} animate={{ width: `${pct * 3.2}%` }} transition={{ duration: 0.8, delay: i * 0.08, ease: 'easeOut' }} />
+              <motion.div key={k} className="h-full rounded-full bg-gradient-to-r from-brand-cyan to-brand-blue" initial={{ width: 0 }} animate={{ width: `${(pct / Math.max(...c.items.map((x) => x[1]))) * 100}%` }} transition={{ duration: 0.8, delay: i * 0.08, ease: 'easeOut' }} />
             </div>
           </li>
         ))}
@@ -40,7 +40,7 @@ function Criteria() {
   );
 }
 
-function FeeCalc() {
+export function FeeCalc() {
   const [n, setN] = useState(4);
   const { min, max } = EVENT.teamSize;
   return (
@@ -59,7 +59,7 @@ function FeeCalc() {
       <div className="mt-8 rounded-2xl border border-brand-cyan/30 bg-brand-cyan/[0.06] p-5 text-center">
         <p className="font-mono text-sm text-slate-400">{n} × {inr(EVENT.feePerParticipant)}</p>
         <motion.p key={'t' + n} initial={{ y: 10, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="mt-1 font-display text-4xl font-bold text-brand-cyan">{inr(n * EVENT.feePerParticipant)}</motion.p>
-        <p className="mt-2 text-xs text-slate-400">One combined payment by the team leader · 18–23 Dec</p>
+        <p className="mt-2 text-xs text-slate-400">One combined payment by the team leader · 19–23 Dec</p>
       </div>
       <p className="mt-5 text-xs leading-relaxed text-slate-400">Covers all meals, kit, ID card, rest areas and certificate. Refunded in full only if the event is cancelled.</p>
     </Reveal>
@@ -71,7 +71,7 @@ export function Prizes() {
     <section id="prizes" className="section overflow-hidden">
       <div className="glow-orb left-1/2 top-20 h-96 w-96 -translate-x-1/2 bg-brand-blue/50" />
       <div className="container-x relative">
-        <SectionHead center eyebrow="07 · Prizes & fee" title={<>Win from a <span className="text-gradient">{inr(EVENT.prizePool)}*</span> pool</>} />
+        <SectionHead center eyebrow="07 · Prizes" title={<>Win from a <span className="text-gradient">{inr(EVENT.prizePool)}*</span> pool</>} />
 
         <Reveal className="mx-auto mt-14 max-w-4xl">
           <TiltCard className="relative overflow-hidden rounded-[2rem] border border-brand-cyan/30 bg-gradient-to-br from-navy-700/60 via-navy-900 to-ink p-10 text-center sm:p-14">
@@ -105,9 +105,9 @@ export function Prizes() {
           </Reveal>
         )}
 
-        <div className="mt-10 grid grid-cols-1 gap-6 lg:grid-cols-[1.3fr_1fr]">
+        <div className="mx-auto mt-10 max-w-4xl">
           <Criteria />
-          <FeeCalc />
+          <p className="mt-4 text-center text-sm text-slate-400">Event day: Round 1 (20) + Round 2 (20) + Round 3 final jury (60) = 100 marks. Presentation and explanation carry the most weight, so non-coders using AI tools get an equal chance.</p>
         </div>
       </div>
     </section>

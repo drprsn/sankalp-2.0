@@ -72,7 +72,8 @@ export function Intro() {
               <div className="relative order-1 h-[56svh] min-h-[340px] lg:order-2 lg:h-[72svh]">
                 {list.map((p, i) => {
                   const off = ((i - active + list.length) % list.length);
-                  const pos = off === 0 ? 0 : off === 1 ? 1 : -1;
+                  const pos = off === 0 ? 0 : off === 1 ? 1 : off === list.length - 1 ? -1 : 2;
+                  if (pos === 2 && list.length > 3) return null;
                   return (
                     <motion.button key={p.src} onClick={() => pick(i)} aria-label={i === active ? 'Open poster' : 'Show this poster'}
                       className="group absolute left-1/2 top-1/2 h-full max-w-[86%] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-3xl border border-white/15 bg-navy-900 shadow-2xl shadow-black/60"

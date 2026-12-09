@@ -4,9 +4,9 @@ import { LinkButton, Reveal, SectionHead, TiltCard } from '../components/ui';
 import { inr } from '../lib/time';
 
 const STEPS = [
-  { icon: FileText, n: '01', title: 'Register', when: '30 Nov – 14 Dec', text: 'Team leader fills the form, picks one screening problem statement from this website and uploads the PPT made in the official template.' },
-  { icon: Presentation, n: '02', title: 'Screening', when: '15 – 17 Dec', text: 'Industry experts evaluate every PPT. Shortlisted teams are announced on 18 Dec by email.' },
-  { icon: Wallet, n: '03', title: 'Confirm your place', when: '18 – 23 Dec', text: `Shortlisted teams pay ${inr(EVENT.feePerParticipant)} per member in one payment and join the official WhatsApp group.` },
+  { icon: FileText, n: '01', title: 'Register', when: '10 – 15 Dec', text: 'Team leader fills the form, picks one screening problem statement from this website and uploads the PPT made in the official template.' },
+  { icon: Presentation, n: '02', title: 'Screening', when: '16 – 18 Dec', text: 'Industry experts evaluate every PPT. Shortlisted teams are announced on 19 Dec by email.' },
+  { icon: Wallet, n: '03', title: 'Confirm your place', when: '19 – 23 Dec', text: `Shortlisted teams pay ${inr(EVENT.feePerParticipant)} per member in one payment and join the official WhatsApp group.` },
   { icon: Laptop, n: '04', title: 'Hack for 24 hours', when: '8 – 9 Jan', text: 'Original problem statements revealed on the day — same count for every department. Build from scratch, with four reviews.' },
   { icon: Trophy, n: '05', title: 'Demo & win', when: '9 Jan', text: 'Code freeze at 2:00 PM, submit GitHub link, demonstrate to judges, celebrate at the valedictory.' },
 ];
@@ -56,7 +56,7 @@ export function Rounds() {
                 'Report at 11:00 AM on Friday with college ID and the signed consent letter.',
                 'Original problem statements are revealed at the 1:40 PM briefing — same count for every department. Each team picks one; no changes after that.',
                 'Hour 0 is 2:00 PM. All code must be written during the 24 hours.',
-                'Four reviews: judges check progress and mentor your team.',
+                'Three evaluation rounds: problem understanding (evening), midnight checkpoint, final jury (60 of 100 marks).',
                 'Code freeze Saturday 2:00 PM. Submit source code + GitHub link + working prototype.',
                 'Live demonstration to the judges, then results and valedictory.',
               ].map((x) => (

@@ -2,6 +2,7 @@ import { AnimatePresence, motion, useScroll, useSpring } from 'framer-motion';
 import { Menu, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { EVENT, NAV } from '../config/event';
+import { CoinHUD } from './Pixel';
 import { RegisterButton } from './RegisterButton';
 
 export function Logo() {
@@ -62,7 +63,7 @@ export function Navbar({ now }: { now: number }) {
             ))}
           </ul>
 
-          <div className="hidden xl:block"><RegisterButton now={now} compact /></div>
+          <div className="flex items-center gap-3"><CoinHUD /><div className="hidden xl:block"><RegisterButton now={now} compact /></div></div>
 
           <button className="grid h-11 w-11 place-items-center rounded-full border border-white/15 bg-ink/40 xl:hidden" onClick={() => setOpen(true)} aria-label="Open menu" aria-expanded={open}>
             <Menu size={20} />

@@ -11,3 +11,9 @@ Groups (already set in `src/data/gallery.ts`):
 Tip: phone photos are often 3–6 MB. Resize them to about 1600 px wide (under 400 KB each) before pushing,
 so the gallery loads quickly on mobile data. Windows: select all → right-click → Resize pictures (PowerToys),
 or use any bulk image resizer.
+
+## Expert photos (Industry experts section)
+
+Put these four files in this same folder:
+
+    raju.jpg · samyuktha.jpeg · koundinya.jpeg · mythreye.jpg

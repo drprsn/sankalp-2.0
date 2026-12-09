@@ -1,4 +1,4 @@
-import { CheckCircle2, Download, Gavel, Repeat2, UserCog, ExternalLink, Eye, EyeOff, FileJson, Image as ImageIcon, Loader2, LogOut, Mail, Megaphone, Plus, RefreshCw, Save, Settings, Trash2, Users } from 'lucide-react';
+import { Activity, CheckCircle2, Download, Gavel, KeyRound, Repeat2, UserCog, ExternalLink, Eye, EyeOff, FileJson, Image as ImageIcon, Loader2, LogOut, Mail, Megaphone, Plus, RefreshCw, Save, Settings, Trash2, Users } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { API_URL, EVENT } from '../config/event';
 import { DEFAULTS, api, fileToBase64, isoToLocal, localToIso } from '../lib/api';
@@ -123,7 +123,7 @@ function Registrations({ call, cfg, saveSettings }: { call: Call; cfg: Cfg; save
           </tbody>
         </table>
       </div>
-      <p className="mt-3 text-xs text-slate-500">Full member details are in the Google Sheet. Steps on 18 Dec: set statuses → Save → set WhatsApp links in Settings → Publish results → Email shortlisted / waitlisted.</p>
+      <p className="mt-3 text-xs text-slate-500">Full member details are in the Google Sheet. Steps on 19 Dec: set statuses → Save → set WhatsApp links in Settings → Publish results → Email shortlisted / waitlisted.</p>
     </div>
   );
 }
@@ -193,10 +193,34 @@ function SettingsTab({ cfg, saveSettings, call }: { cfg: Cfg; saveSettings: (s: 
           </div>
         </div>
       ))}
-      <div className="sticky bottom-4 flex items-center gap-3">
+      <PasswordCard call={call} />
+      <div className="sticky bottom-4 flex flex-wrap items-center gap-3">
+        <button onClick={async () => { if (!confirm('Reset dates, texts and numbers to the website defaults? WhatsApp links, payment link, results and pause switches are kept.')) return; const keep = ['whatsappShortlisted', 'whatsappWaitlisted', 'paymentLink', 'resultsPublished', 'registrationPaused']; const k: Record<string, unknown> = { ...DEFAULTS.settings }; keep.forEach((x) => { if (s[x] !== undefined) k[x] = s[x]; }); setS(k); setBusy('save'); await saveSettings(k); setBusy(''); setMsg('Reset to website defaults.'); }} className="btn-ghost">Reset to website defaults</button>
         <button onClick={async () => { setBusy('save'); await saveSettings(s); setBusy(''); setMsg('Saved. The website shows the change on the next page load.'); }} className="btn-primary">{busy === 'save' ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />} Save settings</button>
         {msg && <span className="text-sm text-brand-lime">{msg}</span>}
       </div>
+    </div>
+  );
+}
+
+function PasswordCard({ call }: { call: Call }) {
+  const [o, setO] = useState(''); const [n, setN] = useState(''); const [c, setC] = useState(''); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
+  const go = async () => {
+    setErr(''); setMsg('');
+    if (n !== c) { setErr('New passwords do not match.'); return; }
+    const r = await call({ action: 'changePassword', oldPassword: o, newPassword: n });
+    if (r) { setMsg('Password changed. Use the new password next time you log in.'); setO(''); setN(''); setC(''); }
+  };
+  return (
+    <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+      <p className="flex items-center gap-2 font-display text-lg font-semibold"><KeyRound size={18} /> Change admin password</p>
+      <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+        <input type="password" className={inp} placeholder="Current password" value={o} onChange={(e) => setO(e.target.value)} />
+        <input type="password" className={inp} placeholder="New password (8+ letters and numbers)" value={n} onChange={(e) => setN(e.target.value)} />
+        <input type="password" className={inp} placeholder="Repeat new password" value={c} onChange={(e) => setC(e.target.value)} />
+      </div>
+      <button onClick={go} disabled={!o || !n} className="btn-ghost mt-3 !py-2 disabled:opacity-50">Change password</button>
+      {msg && <p className="mt-2 text-sm text-brand-lime">{msg}</p>}{err && <p className="mt-2 text-sm text-red-300">{err}</p>}
     </div>
   );
 }
@@ -328,25 +352,28 @@ function RequestsTab({ call }: { call: Call }) {
 }
 
 /* ------------------------------------------------------------------ Jury */
+const ROUNDS = [
+  { k: 'round1', l: 'Screening (PPT)' }, { k: 'day1', l: 'Event R1 · Problem (20)' }, { k: 'day2', l: 'Event R2 · Midnight (20)' }, { k: 'final', l: 'Event R3 · Final jury (60)' },
+] as const;
 type Judge = { username: string; name: string; designation: string; rounds: string[]; active: boolean };
-type Sum = { teamId: string; team: string; problemId: string; status: string; count: number; average: number | null; judges: { judge: string; total: number; comment: string }[] };
+type Sum = { teamId: string; team: string; problemId: string; status: string; count: number; average: number | null; parts?: (number | null)[]; judges: { judge: string; total: number; comment: string }[] };
 function JuryTab({ call }: { call: Call }) {
-  const [judges, setJudges] = useState<Judge[]>([]); const [msg, setMsg] = useState('');
-  const [f, setF] = useState({ username: '', name: '', designation: '', password: '', round1: true, final: true });
-  const [round, setRound] = useState<'round1' | 'final'>('round1'); const [sum, setSum] = useState<Sum[]>([]); const [busy, setBusy] = useState(false);
+  const blank = { username: '', name: '', designation: '', password: '', rounds: ['round1', 'day1', 'day2', 'final'] as string[] };
+  const [judges, setJudges] = useState<Judge[]>([]); const [msg, setMsg] = useState(''); const [f, setF] = useState(blank);
+  const [round, setRound] = useState<string>('round1'); const [sum, setSum] = useState<Sum[]>([]); const [max, setMax] = useState(100); const [busy, setBusy] = useState(false);
   const loadJ = useCallback(async () => { const r = await call<{ rows: Judge[] }>({ action: 'listJudges' }); if (r) setJudges(r.rows); }, [call]);
-  const loadS = useCallback(async () => { setBusy(true); const r = await call<{ rows: Sum[] }>({ action: 'scoreSummary', round }); if (r) setSum(r.rows); setBusy(false); }, [call, round]);
+  const loadS = useCallback(async () => { setBusy(true); const r = await call<{ rows: Sum[]; max: number }>({ action: 'scoreSummary', round }); if (r) { setSum(r.rows); setMax(r.max ?? 100); } setBusy(false); }, [call, round]);
   useEffect(() => { loadJ(); }, [loadJ]);
   useEffect(() => { loadS(); }, [loadS]);
-  const save = async () => {
-    const r = await call({ action: 'saveJudge', ...f, rounds: [f.round1 && 'round1', f.final && 'final'].filter(Boolean) });
-    if (r) { setMsg(`Saved ${f.username}. Share the username and password with the judge: ${location.origin}/jury`); setF({ username: '', name: '', designation: '', password: '', round1: true, final: true }); loadJ(); }
-  };
+  const save = async () => { const r = await call({ action: 'saveJudge', ...f }); if (r) { setMsg(`Saved ${f.username}. Share the username and password with the judge: ${location.origin}/jury`); setF(blank); loadJ(); } };
   const remove = async (u: string) => { if (!confirm(`Remove ${u}? They lose access immediately (their scores are kept).`)) return; if (await call({ action: 'removeJudge', username: u })) loadJ(); };
   const csv = () => {
-    const text = [['Rank', 'Team ID', 'Team', 'Problem', 'Status', 'Judges scored', 'Average'], ...sum.map((x, i) => [i + 1, x.teamId, x.team, x.problemId, x.status, x.count, x.average ?? ''])].map((l) => l.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const head = round === 'overall' ? ['Rank', 'Team ID', 'Team', 'Problem', 'R1 (20)', 'R2 (20)', 'R3 (60)', 'Total (100)'] : ['Rank', 'Team ID', 'Team', 'Problem', 'Status', 'Judges', `Average /${max}`];
+    const body = sum.map((x, i) => round === 'overall' ? [i + 1, x.teamId, x.team, x.problemId, ...(x.parts ?? []).map((v) => v ?? ''), x.average ?? ''] : [i + 1, x.teamId, x.team, x.problemId, x.status, x.count, x.average ?? '']);
+    const text = [head, ...body].map((l) => l.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
     Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv' })), download: `scores-${round}.csv` }).click();
   };
+  const toggle = (k: string) => setF((x) => ({ ...x, rounds: x.rounds.includes(k) ? x.rounds.filter((r) => r !== k) : [...x.rounds, k] }));
   return (
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-[380px_1fr]">
       <div className="space-y-4">
@@ -357,8 +384,8 @@ function JuryTab({ call }: { call: Call }) {
             <input className={inp} placeholder="Full name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
             <input className={inp} placeholder="Designation, company" value={f.designation} onChange={(e) => setF({ ...f, designation: e.target.value })} />
             <input className={inp} placeholder="Password (min 6; leave empty to keep)" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
-            <div className="flex gap-4 text-sm"><label className="flex items-center gap-2"><input type="checkbox" checked={f.round1} onChange={(e) => setF({ ...f, round1: e.target.checked })} /> Round 1 screening</label><label className="flex items-center gap-2"><input type="checkbox" checked={f.final} onChange={(e) => setF({ ...f, final: e.target.checked })} /> Final round</label></div>
-            <button onClick={save} disabled={!f.username || !f.name} className="btn-primary w-full !py-2 disabled:opacity-50"><Plus size={14} /> Save judge</button>
+            <div className="grid grid-cols-2 gap-2 text-xs">{ROUNDS.map((r) => <label key={r.k} className="flex items-center gap-2"><input type="checkbox" checked={f.rounds.includes(r.k)} onChange={() => toggle(r.k)} /> {r.l}</label>)}</div>
+            <button onClick={save} disabled={!f.username || !f.name || !f.rounds.length} className="btn-primary w-full !py-2 disabled:opacity-50"><Plus size={14} /> Save judge</button>
             {msg && <p className="break-all text-xs text-brand-lime">{msg}</p>}
           </div>
         </div>
@@ -367,8 +394,8 @@ function JuryTab({ call }: { call: Call }) {
           <ul className="mt-3 divide-y divide-white/5">
             {judges.map((j) => (
               <li key={j.username} className="flex items-center gap-3 py-2 text-sm">
-                <div className="flex-1"><p className="font-semibold">{j.name}</p><p className="text-xs text-slate-400">{j.username} · {j.rounds.map((r) => (r === 'round1' ? 'Round 1' : 'Final')).join(' + ')}</p></div>
-                <button onClick={() => setF({ username: j.username, name: j.name, designation: j.designation, password: '', round1: j.rounds.includes('round1'), final: j.rounds.includes('final') })} className="text-xs text-brand-cyan">Edit</button>
+                <div className="flex-1"><p className="font-semibold">{j.name}</p><p className="text-xs text-slate-400">{j.username} · {j.rounds.map((k) => ROUNDS.find((r) => r.k === k)?.l ?? k).join(', ')}</p></div>
+                <button onClick={() => setF({ username: j.username, name: j.name, designation: j.designation, password: '', rounds: j.rounds })} className="text-xs text-brand-cyan">Edit</button>
                 <button onClick={() => remove(j.username)} className="text-slate-400 hover:text-red-300" aria-label="Remove"><Trash2 size={15} /></button>
               </li>
             ))}
@@ -380,41 +407,99 @@ function JuryTab({ call }: { call: Call }) {
       <div>
         <div className="flex flex-wrap items-center gap-2">
           <p className="mr-2 font-display text-xl font-semibold">Scores</p>
-          {(['round1', 'final'] as const).map((r) => <button key={r} onClick={() => setRound(r)} className={`rounded-full px-4 py-1.5 text-xs font-semibold ${round === r ? 'bg-white text-ink' : 'border border-white/15 text-slate-300'}`}>{r === 'round1' ? 'Round 1 screening' : 'Final round'}</button>)}
+          {[...ROUNDS, { k: 'overall', l: 'Event total (100)' }].map((r) => <button key={r.k} onClick={() => setRound(r.k)} className={`rounded-full px-3 py-1.5 text-xs font-semibold ${round === r.k ? 'bg-white text-ink' : 'border border-white/15 text-slate-300'}`}>{r.l}</button>)}
           <button onClick={loadS} className="btn-ghost !py-1.5 text-xs"><RefreshCw size={12} className={busy ? 'animate-spin' : ''} /> Refresh</button>
           <button onClick={csv} className="btn-ghost !py-1.5 text-xs"><Download size={12} /> CSV</button>
         </div>
         <div className="mt-4 overflow-x-auto rounded-2xl border border-white/10">
           <table className="w-full min-w-[700px] text-left text-sm">
-            <thead className="bg-white/5 text-xs uppercase tracking-wider text-slate-400"><tr>{['#', 'Team', 'Problem', 'Status', 'Judges', 'Average /100', 'Per judge'].map((h) => <th key={h} className="px-3 py-3">{h}</th>)}</tr></thead>
+            <thead className="bg-white/5 text-xs uppercase tracking-wider text-slate-400"><tr>{(round === 'overall' ? ['#', 'Team', 'Problem', 'R1 /20', 'R2 /20', 'R3 /60', 'Total /100'] : ['#', 'Team', 'Problem', 'Status', 'Judges', `Average /${max}`, 'Per judge']).map((h) => <th key={h} className="px-3 py-3">{h}</th>)}</tr></thead>
             <tbody className="divide-y divide-white/5">
               {sum.map((x, i) => (
                 <tr key={x.teamId}>
                   <td className="px-3 py-2 font-mono text-xs">{x.average == null ? '—' : i + 1}</td>
                   <td className="px-3 py-2"><b>{x.team}</b><div className="font-mono text-xs text-slate-400">{x.teamId}</div></td>
                   <td className="px-3 py-2 font-mono text-xs">{x.problemId}</td>
-                  <td className={`px-3 py-2 text-xs ${tone[x.status] ?? ''}`}>{x.status}</td>
-                  <td className="px-3 py-2">{x.count}</td>
+                  {round === 'overall' ? (x.parts ?? []).map((v, k) => <td key={k} className="px-3 py-2">{v ?? '—'}</td>) : <>
+                    <td className={`px-3 py-2 text-xs ${tone[x.status] ?? ''}`}>{x.status}</td>
+                    <td className="px-3 py-2">{x.count}</td>
+                  </>}
                   <td className="px-3 py-2 font-display text-lg font-bold text-brand-cyan">{x.average ?? '—'}</td>
-                  <td className="px-3 py-2 text-xs text-slate-400">{x.judges.map((j) => <div key={j.judge} title={j.comment}>{j.judge}: <b className="text-white">{j.total}</b></div>)}</td>
+                  {round !== 'overall' && <td className="px-3 py-2 text-xs text-slate-400">{x.judges.map((j) => <div key={j.judge} title={j.comment}>{j.judge}: <b className="text-white">{j.total}</b></div>)}</td>}
                 </tr>
               ))}
               {!sum.length && <tr><td colSpan={7} className="px-3 py-10 text-center text-slate-400">{busy ? 'Loading…' : 'No teams yet.'}</td></tr>}
             </tbody>
           </table>
         </div>
-        <p className="mt-3 text-xs text-slate-500">Use the Round 1 ranking to set Shortlisted / Waitlisted in Registrations. Final round lists only shortlisted teams.</p>
+        <p className="mt-3 text-xs text-slate-500">Event total = average of judges in R1 (20) + R2 (20) + R3 (60). Screening ranks all teams; event rounds list only shortlisted teams.</p>
       </div>
     </div>
   );
 }
 
+/* --------------------------------------------------------------- Progress */
+type CP = { id: string; title: string; opensAt: string; dueAt: string; final?: boolean };
+type PRow = { teamId: string; checkpoint: string; data: Record<string, string | number>; updated: string };
+function ProgressTab({ call, saveKey }: { call: Call; saveKey: SaveKey }) {
+  const [cps, setCps] = useState<CP[]>([]); const [teams, setTeams] = useState<{ teamId: string; team: string; problemId: string }[]>([]);
+  const [rows, setRows] = useState<PRow[]>([]); const [open, setOpen] = useState(''); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => { setBusy(true); const r = await call<{ checkpoints: CP[]; teams: typeof teams; rows: PRow[] }>({ action: 'listProgress' }); if (r) { setCps(r.checkpoints); setTeams(r.teams); setRows(r.rows); } setBusy(false); }, [call]);
+  useEffect(() => { load(); }, [load]);
+  const get = (t: string, c: string) => rows.find((x) => x.teamId === t && x.checkpoint === c);
+  const setCp = (i: number, p: Partial<CP>) => setCps((l) => l.map((c, k) => (k === i ? { ...c, ...p } : c)));
+  return (
+    <div className="space-y-6">
+      <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+        <div className="flex items-center gap-3"><p className="font-display text-lg font-semibold">Checkpoints and deadlines</p><button onClick={load} className="btn-ghost !py-1 text-xs"><RefreshCw size={12} className={busy ? 'animate-spin' : ''} /> Refresh</button></div>
+        <p className="mt-1 text-xs text-slate-400">Teams can post an update only between “opens” and “due”. The last one (final) collects the GitHub link.</p>
+        <div className="mt-4 space-y-2">
+          {cps.map((c, i) => (
+            <div key={c.id} className="grid grid-cols-1 gap-2 md:grid-cols-[1fr_200px_200px_auto]">
+              <input className={inp} value={c.title} onChange={(e) => setCp(i, { title: e.target.value })} />
+              <input type="datetime-local" className={inp} value={isoToLocal(c.opensAt)} onChange={(e) => setCp(i, { opensAt: localToIso(e.target.value) })} />
+              <input type="datetime-local" className={inp} value={isoToLocal(c.dueAt)} onChange={(e) => setCp(i, { dueAt: localToIso(e.target.value) })} />
+              {!c.final ? <button onClick={() => setCps(cps.filter((_, k) => k !== i))} className="text-slate-400 hover:text-red-300" aria-label="Remove"><Trash2 size={15} /></button> : <span className="self-center text-xs text-brand-lime">final</span>}
+            </div>
+          ))}
+        </div>
+        <div className="mt-3 flex gap-2">
+          <button onClick={() => setCps([...cps.filter((c) => !c.final), { id: 'c' + Date.now().toString(36), title: 'New checkpoint', opensAt: '2027-01-08T14:00:00+05:30', dueAt: '2027-01-08T16:00:00+05:30' }, ...cps.filter((c) => c.final)])} className="btn-ghost !py-2"><Plus size={14} /> Add checkpoint</button>
+          <button onClick={async () => { if (await saveKey('checkpoints', cps)) setMsg('Checkpoints saved.'); }} className="btn-primary !py-2"><Save size={14} /> Save checkpoints</button>
+          {msg && <span className="self-center text-sm text-brand-lime">{msg}</span>}
+        </div>
+      </div>
+      <div className="overflow-x-auto rounded-2xl border border-white/10">
+        <table className="w-full min-w-[800px] text-left text-sm">
+          <thead className="bg-white/5 text-xs uppercase tracking-wider text-slate-400"><tr><th className="px-3 py-3">Team</th>{cps.map((c) => <th key={c.id} className="px-3 py-3">{c.final ? 'GitHub' : c.title.split(' (')[0]}</th>)}</tr></thead>
+          <tbody className="divide-y divide-white/5">
+            {teams.map((t) => (
+              <>
+                <tr key={t.teamId} className="cursor-pointer hover:bg-white/[0.03]" onClick={() => setOpen(open === t.teamId ? '' : t.teamId)}>
+                  <td className="px-3 py-2"><b>{t.team}</b><div className="font-mono text-xs text-slate-400">{t.teamId}</div></td>
+                  {cps.map((c) => { const g = get(t.teamId, c.id); return <td key={c.id} className="px-3 py-2 text-xs">{!g ? <span className="text-slate-600">—</span> : c.final ? <a href={String(g.data.github)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="text-brand-cyan underline">repo</a> : <span className="text-brand-lime">✓ {g.data.percent}%</span>}</td>; })}
+                </tr>
+                {open === t.teamId && (
+                  <tr key={t.teamId + '-d'}><td colSpan={cps.length + 1} className="bg-white/[0.02] px-4 py-3 text-xs text-slate-300">
+                    {cps.map((c) => { const g = get(t.teamId, c.id); return g ? <p key={c.id} className="mb-2"><b className="text-white">{c.title}:</b> {Object.entries(g.data).filter(([, v]) => v !== '').map(([k, v]) => `${k}: ${v}`).join(' · ')}</p> : null; })}
+                  </td></tr>
+                )}
+              </>
+            ))}
+            {!teams.length && <tr><td colSpan={cps.length + 1} className="px-3 py-10 text-center text-slate-400">No shortlisted teams yet.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-slate-500">Team dashboard for shortlisted teams: <a href="/team" target="_blank" className="text-brand-cyan">{location.origin}/team</a></p>
+    </div>
+  );
+}
 
 /* ------------------------------------------------------ Team & faculty */
 type M = { name: string; role: string; dept?: string; photo?: string; linkedin?: string; website?: string; bio?: string; roll?: string; phone?: string };
 type G = { id: string; title: string; short: string; subtitle?: string; members: M[] };
 type F = { name: string; designation: string; dept: string };
-const DEPTS = ['CSE', 'DE', 'IECT', 'ECE', 'ME', 'EEE', 'Chemical Engineering', 'Civil Engineering'];
+const DEPTS = ['CSE', 'DE', 'IECT', 'ECE', 'ME', 'EEE', 'CHEM', 'CIVIL'];
 const normDept = (raw: string) => {
   const u = raw.toUpperCase();
   if (/\(CSE\)|COMPUTER SCIENCE|^CSE$/.test(u)) return 'CSE';
@@ -423,8 +508,8 @@ const normDept = (raw: string) => {
   if (/\(ECE\)|ELECTRONICS AND COMM|^ECE$/.test(u)) return 'ECE';
   if (/\(EEE\)|ELECTRICAL|^EEE$/.test(u)) return 'EEE';
   if (/\(ME\)|MECHANICAL|^ME$/.test(u)) return 'ME';
-  if (/CHEM/.test(u)) return 'Chemical Engineering';
-  if (/CIVIL|\(CE\)|^CE$/.test(u)) return 'Civil Engineering';
+  if (/CHEM/.test(u)) return 'CHEM';
+  if (/CIVIL|\(CE\)|^CE$/.test(u)) return 'CIVIL';
   return raw.trim();
 };
 
@@ -561,7 +646,7 @@ function TeamTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Cal
 type Call = <T = Record<string, unknown>>(body: Record<string, unknown>) => Promise<(T & { ok: boolean }) | null>;
 type SaveKey = (key: string, value: unknown) => Promise<boolean>;
 const TABS = [
-  { id: 'regs', l: 'Registrations', i: Users }, { id: 'requests', l: 'Change requests', i: Repeat2 }, { id: 'jury', l: 'Jury', i: Gavel }, { id: 'team', l: 'Team & faculty', i: UserCog }, { id: 'settings', l: 'Settings', i: Settings },
+  { id: 'regs', l: 'Registrations', i: Users }, { id: 'requests', l: 'Change requests', i: Repeat2 }, { id: 'jury', l: 'Jury', i: Gavel }, { id: 'progress', l: 'Progress', i: Activity }, { id: 'team', l: 'Team & faculty', i: UserCog }, { id: 'settings', l: 'Settings', i: Settings },
   { id: 'updates', l: 'Announcements', i: Megaphone }, { id: 'content', l: 'Content', i: FileJson },
 ] as const;
 
@@ -582,7 +667,12 @@ export default function Admin() {
 
   useEffect(() => { if (token) call<{ config: Cfg }>({ action: 'getConfig' }).then((r) => r && setCfg(r.config)); }, [token, call]);
   const saveKey: SaveKey = async (key, value) => { const r = await call({ action: 'saveConfig', key, value }); if (r) setCfg((c) => ({ ...c, [key]: value })); return !!r; };
-  const saveSettings = async (s: Record<string, unknown>) => { await saveKey('settings', s); };
+  const saveSettings = async (s: Record<string, unknown>) => {
+    const def = DEFAULTS.settings as Record<string, unknown>;
+    const diff: Record<string, unknown> = {};
+    Object.entries(s).forEach(([k, v]) => { if (JSON.stringify(v) !== JSON.stringify(def[k])) diff[k] = v; });
+    await saveKey('settings', diff); // only changed values are stored, so website updates are not blocked by old copies
+  };
 
   useEffect(() => { document.title = 'Admin · SANKALP 2.0'; }, []);
   if (!token) return <Login onIn={setToken} />;
@@ -607,6 +697,7 @@ export default function Admin() {
             {tab === 'regs' && <Registrations call={call} cfg={cfg} saveSettings={saveSettings} />}
             {tab === 'requests' && <RequestsTab call={call} />}
             {tab === 'jury' && <JuryTab call={call} />}
+            {tab === 'progress' && <ProgressTab call={call} saveKey={saveKey} />}
             {tab === 'team' && <TeamTab cfg={cfg} saveKey={saveKey} call={call} />}
             {tab === 'settings' && <SettingsTab cfg={cfg} saveSettings={saveSettings} call={call} />}
             {tab === 'updates' && <UpdatesTab cfg={cfg} saveKey={saveKey} />}

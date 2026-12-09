@@ -96,7 +96,7 @@ function EventDay({ now, onOpen }: { now: number; onOpen: (p: Problem) => void }
           )}
         </div>
 
-        <div className="relative mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
+        <div className="relative mt-8 grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-9">
           {revealed
             ? DAY_PROBLEMS.map((p) => (
                 <button key={p.id} onClick={() => onOpen(p)} className="rounded-2xl border bg-white/[0.05] p-4 text-left transition hover:-translate-y-1 hover:bg-white/10" style={{ borderColor: colorOf(p) + '66' }}>

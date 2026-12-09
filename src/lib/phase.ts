@@ -7,7 +7,7 @@ type Stage = { phase: Phase; until: string; label: string; targetLabel: string; 
 
 /** Every stage of SANKALP 2.0 in order. Each lasts until `until`. The countdown targets the end of the current stage. */
 const stages = (): Stage[] => [
-  { phase: 'before', until: EVENT.registrationOpens, label: 'Registration opens 30 Nov', targetLabel: 'Registration opens in', tone: 'wait' },
+  { phase: 'before', until: EVENT.registrationOpens, label: 'Registration opens 10 Dec', targetLabel: 'Registration opens in', tone: 'wait' },
   { phase: 'registration', until: EVENT.registrationCloses, label: 'Registrations open', targetLabel: 'Registration closes in', tone: 'go' },
   { phase: 'screening', until: EVENT.resultsPublishAt, label: 'Screening by industry experts', targetLabel: 'Shortlist announced in', tone: 'wait' },
   { phase: 'payment', until: '2026-12-23T23:59:59+05:30', label: 'Shortlist out · fee payment open', targetLabel: 'Fee payment closes in', tone: 'go' },

@@ -1,6 +1,6 @@
 /**
  * Faculty of MVGRCE(A) — shown in the "Faculty" directory (names only, no photos or links).
- * dept must be one of: CSE, DE, IECT, ECE, ME, EEE, Chemical Engineering, Civil Engineering.
+ * dept must be one of: CSE, DE, IECT, ECE, ME, EEE, CHEM, CIVIL.
  * Editable in Admin → Team & faculty (paste from Excel supported).
  */
 export type Faculty = { name: string; designation: string; dept: string };
@@ -9,102 +9,102 @@ export const FACULTY: Faculty[] = [
  {
   "name": "Dr. P. Markandeya Raju",
   "designation": "Professor",
-  "dept": "Civil Engineering"
+  "dept": "CIVIL"
  },
  {
   "name": "Dr. S. Chandra Mouli",
   "designation": "Professor",
-  "dept": "Civil Engineering"
+  "dept": "CIVIL"
  },
  {
   "name": "Dr. S. M. Sagar Varma",
   "designation": "Associate Professor",
-  "dept": "Civil Engineering"
+  "dept": "CIVIL"
  },
  {
   "name": "Dr. Ch. V. Ravi Sankar",
   "designation": "Associate Professor",
-  "dept": "Civil Engineering"
+  "dept": "CIVIL"
  },
  {
   "name": "Dr. A. Vara Prasad",
   "designation": "Associate Professor",
-  "dept": "Civil Engineering"
+  "dept": "CIVIL"
  },
  {
   "name": "Dr. P. Sudheer",
   "designation": "Associate Professor",
-  "dept": "Civil Engineering"
+  "dept": "CIVIL"
  },
  {
   "name": "Dr. V. Vinay",
   "designation": "Associate Professor",
-  "dept": "Civil Engineering"
+  "dept": "CIVIL"
  },
  {
   "name": "Mr. R. P. Singh",
   "designation": "Distinguished Assistant Professor",
-  "dept": "Civil Engineering"
+  "dept": "CIVIL"
  },
  {
   "name": "Dr. S. Siva Bhanu Sai Kumar",
   "designation": "Distinguished Assistant Professor",
-  "dept": "Civil Engineering"
+  "dept": "CIVIL"
  },
  {
   "name": "Dr. K. Santosh Kumar",
   "designation": "Distinguished Assistant Professor",
-  "dept": "Civil Engineering"
+  "dept": "CIVIL"
  },
  {
   "name": "Mr. B. Ramu",
   "designation": "Distinguished Assistant Professor",
-  "dept": "Civil Engineering"
+  "dept": "CIVIL"
  },
  {
   "name": "Mr. T. P. Sreejani",
   "designation": "Senior Assistant Professor",
-  "dept": "Civil Engineering"
+  "dept": "CIVIL"
  },
  {
   "name": "Mr. S. Purushotham Rao",
   "designation": "Senior Assistant Professor",
-  "dept": "Civil Engineering"
+  "dept": "CIVIL"
  },
  {
   "name": "Mr. W. Sai Deepak",
   "designation": "Senior Assistant Professor",
-  "dept": "Civil Engineering"
+  "dept": "CIVIL"
  },
  {
   "name": "Mr. Kalyan A. V. S",
   "designation": "Senior Assistant Professor",
-  "dept": "Civil Engineering"
+  "dept": "CIVIL"
  },
  {
   "name": "Mr. B. V. Joga Rao",
   "designation": "Senior Assistant Professor",
-  "dept": "Civil Engineering"
+  "dept": "CIVIL"
  },
  {
   "name": "Mr. G. Rahul Reddy",
   "designation": "Senior Assistant Professor",
-  "dept": "Civil Engineering"
+  "dept": "CIVIL"
  },
  {
   "name": "Mr. A. Sai Kumar",
   "designation": "Senior Assistant Professor",
-  "dept": "Civil Engineering"
+  "dept": "CIVIL"
  },
  {
   "name": "Ms. M. Sai Priya",
   "designation": "Senior Assistant Professor",
-  "dept": "Civil Engineering"
+  "dept": "CIVIL"
  },
  {
   "name": "Mr. Landa Sankarrao",
   "designation": "Assistant Professor",
-  "dept": "Civil Engineering"
+  "dept": "CIVIL"
  },
  {
   "name": "Dr. R. Gowrisankar Rao",
@@ -629,52 +629,52 @@ export const FACULTY: Faculty[] = [
  {
   "name": "Dr. B. Sarva Rao",
   "designation": "Professor",
-  "dept": "Chemical Engineering"
+  "dept": "CHEM"
  },
  {
   "name": "Dr. G. V. S. K. Reddy",
   "designation": "Professor",
-  "dept": "Chemical Engineering"
+  "dept": "CHEM"
  },
  {
   "name": "Dr. D. Krishna",
   "designation": "Professor",
-  "dept": "Chemical Engineering"
+  "dept": "CHEM"
  },
  {
   "name": "Dr. B. V. Ramanaiah",
   "designation": "Professor",
-  "dept": "Chemical Engineering"
+  "dept": "CHEM"
  },
  {
   "name": "Dr. D. Venkata Padma",
   "designation": "Associate Professor",
-  "dept": "Chemical Engineering"
+  "dept": "CHEM"
  },
  {
   "name": "Dr. Abdul Rajack",
   "designation": "Associate Professor",
-  "dept": "Chemical Engineering"
+  "dept": "CHEM"
  },
  {
   "name": "Mr. G. Ravi Kishore",
   "designation": "Associate Professor-TP",
-  "dept": "Chemical Engineering"
+  "dept": "CHEM"
  },
  {
   "name": "Ms. R. Hemalatha",
   "designation": "Senior Assistant Professor",
-  "dept": "Chemical Engineering"
+  "dept": "CHEM"
  },
  {
   "name": "Dr. Abdulla Sheikh",
   "designation": "Senior Assistant Professor",
-  "dept": "Chemical Engineering"
+  "dept": "CHEM"
  },
  {
   "name": "Dr. D. U. S. L. Deepthi",
   "designation": "Assistant Professor",
-  "dept": "Chemical Engineering"
+  "dept": "CHEM"
  },
  {
   "name": "Dr. V. Nagesh",

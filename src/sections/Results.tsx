@@ -86,7 +86,7 @@ export function Results({ now }: { now: number }) {
                   {now < t(EVENT.resultsPublishAt) ? <Clock3 size={34} /> : <Users size={34} />}
                 </span>
                 <p className="mt-6 font-display text-2xl font-semibold">
-                  {now < t(EVENT.resultsPublishAt) ? 'Shortlist will be announced here' : 'Shortlist is being updated'}
+                  {now < t(EVENT.resultsPublishAt) ? 'Shortlisted teams will be announced here' : 'Shortlist is being updated'}
                 </p>
                 <p className="mt-2 text-slate-400">{fmtDay(EVENT.resultsPublishAt)} · team name and team leader will be listed</p>
                 {now < t(EVENT.resultsPublishAt) && (

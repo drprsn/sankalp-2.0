@@ -2,10 +2,19 @@
 
 ## ⚡ Updating to the new version (you already did the first setup)
 
-1. Open the **Registrations** Sheet and **delete all test rows** (keep row 1). Delete test folders/files in Drive.
-2. Open your Apps Script project → `Code.gs` → select all → paste the new `apps-script/Code.gs` → **Ctrl + S**.
-3. Choose **`setup`** → **Run** (allow any new permission). This adds the new columns and the Jury, Scores and Requests sheets.
-4. **Deploy → Manage deployments → ✏ Edit → Version: New version → Deploy.** The URL stays the same.
+1. Open your Apps Script project → `Code.gs` → select all → paste the new `apps-script/Code.gs` → **Ctrl + S**.
+2. Choose **`setup`** → **Run** (allow any new permission). This adds the **Progress** sheet (team updates).
+3. **Deploy → Manage deployments → ✏ Edit → Version: New version → Deploy.** The URL stays the same.
+4. Open the website **/admin → Settings → "Reset to website defaults"**. Older saved settings can hide the new
+   dates (registration 10–15 Dec, results 19 Dec). The reset keeps your WhatsApp, payment and results links.
+5. **Admin → Settings → Change password** — set a new admin password (min 8 characters, letters + digits).
+6. **Admin → Progress** — check the checkpoint times. Change them if the schedule moves.
+
+What is new in this version:
+- **Team dashboard** at `/team` — shortlisted teams log in with Team ID + email, post progress at each
+  checkpoint and submit the public GitHub link at the end. Late or early updates are blocked by the times you set.
+- **Event-day marks (100):** Round 1 (evening) 20 · Round 2 (midnight) 20 · Round 3 (final jury) 60.
+  Assign judges to rounds in Admin → Jury. "Event total (100)" shows the combined result.
 
 ---
 

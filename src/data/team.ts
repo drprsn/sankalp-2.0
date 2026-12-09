@@ -24,6 +24,7 @@ export type Member = {
   bio?: string; // shown with a typing effect when the photo is opened
   roll?: string; // volunteers: shown on hover
   phone?: string; // volunteers: shown on hover
+  location?: string; // industry experts
 };
 
 export type TeamGroup = { id: string; title: string; short: string; subtitle?: string; members: Member[] };
@@ -45,8 +46,8 @@ export const TEAM: TeamGroup[] = [
       { name: 'Dr. D. Rama Devi', role: 'Convenor · HoD', dept: 'ECE', website: MVGR_LEADERSHIP },
       { name: 'Dr. Praveen Kalla', role: 'Convenor · HoD', dept: 'ME', website: MVGR_LEADERSHIP },
       { name: 'Mr. M. Venu Madhav', role: 'Convenor · HoD', dept: 'EEE', website: MVGR_LEADERSHIP },
-      { name: 'Dr. D. Venkata Padma', role: 'Convenor · HoD', dept: 'Chemical Engineering', website: MVGR_LEADERSHIP },
-      { name: 'Mr. R. P. Singh', role: 'Convenor · HoD', dept: 'Civil Engineering', website: MVGR_LEADERSHIP },
+      { name: 'Dr. D. Venkata Padma', role: 'Convenor · HoD', dept: 'CHEM', website: MVGR_LEADERSHIP },
+      { name: 'Mr. R. P. Singh', role: 'Convenor · HoD', dept: 'CIVIL', website: MVGR_LEADERSHIP },
     ],
   },
   {
@@ -111,7 +112,10 @@ export const FUNCTIONS = [
 
 /** Industry experts who screen Round 1 and judge/mentor on the event day. Leave empty to show "To be announced". */
 export const JUDGES: Member[] = [
-  // { name: 'Full Name', role: 'Senior Engineer', dept: 'Company name', photo: '/team/judge1.jpg', linkedin: 'https://www.linkedin.com/in/…' },
+  { name: 'Santosh Raju', role: 'Director of Engineering', dept: 'Fluxon', location: 'Hyderabad', photo: '/gallery/raju.jpg', linkedin: 'https://www.linkedin.com/in/santosh-raju-6680063b/' },
+  { name: 'Samyuktha Dantuluri', role: 'Specialist – Application Architecture', dept: 'LTIMindtree', location: 'Hyderabad', photo: '/gallery/samyuktha.jpeg', linkedin: 'https://www.linkedin.com/in/samyuktha-dantuluri-0b2298162/' },
+  { name: 'Koundinya Bhogaraju', role: 'Principal Software Engineer', dept: 'Citizens', location: 'New Jersey, United States', photo: '/gallery/koundinya.jpeg', linkedin: 'https://www.linkedin.com/in/koundinya-bhogaraju-js/' },
+  { name: 'Mythreyee Pingala', role: 'Assistant Vice President', dept: 'Barclays Investment Bank', location: 'Manhattan, New York, United States', photo: '/gallery/mythreye.jpg', linkedin: 'https://www.linkedin.com/in/mythreyee-pingala-js/' },
 ];
 
 /** "For queries" contacts shown in the footer and FAQ. Edit in Admin → Team & faculty. */

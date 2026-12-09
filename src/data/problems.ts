@@ -4,7 +4,7 @@
  *
  *  1) SCREENING (Round 1) — teams pick ONE from this list and
  *     quote its ID (e.g. SK-CSE-01) in the PPT.
- *     Same count for every department: 2 per track × 8 tracks = 16.
+ *     Same count for every track: 4 per track × 9 tracks (8 departments + MULTI) = 36.
  *     ⚠ Draft set — review, edit or replace before sharing widely.
  *
  *  2) EVENT DAY (Round 2) — original problem statements are revealed
@@ -14,7 +14,7 @@
  * ============================================================
  */
 
-export type Track = 'CSE' | 'DE' | 'IECT' | 'ECE' | 'ME' | 'EEE' | 'Chemical Engineering' | 'Civil Engineering';
+export type Track = 'CSE' | 'DE' | 'IECT' | 'ECE' | 'ME' | 'EEE' | 'CHEM' | 'CIVIL' | 'MULTI';
 
 export type Problem = {
   id: string;
@@ -33,8 +33,9 @@ export const TRACKS: { name: Track; code: string; color: string; full: string }[
   { name: 'ECE', code: 'ECE', color: '#FF6B8B', full: 'Electronics & Communication Engineering' },
   { name: 'EEE', code: 'EEE', color: '#FFD166', full: 'Electrical & Electronics Engineering' },
   { name: 'ME', code: 'ME', color: '#FF9F43', full: 'Mechanical Engineering' },
-  { name: 'Chemical Engineering', code: 'CHEM', color: '#2DD4BF', full: 'Chemical Engineering' },
-  { name: 'Civil Engineering', code: 'CIV', color: '#B8FF5C', full: 'Civil Engineering' },
+  { name: 'CHEM', code: 'CHEM', color: '#2DD4BF', full: 'Chemical Engineering' },
+  { name: 'CIVIL', code: 'CIV', color: '#B8FF5C', full: 'Civil Engineering' },
+  { name: 'MULTI', code: 'MULTI', color: '#F0997B', full: 'Multidisciplinary (any mix of branches)' },
 ];
 
 export const SCREENING_PROBLEMS: Problem[] = [
@@ -47,6 +48,14 @@ export const SCREENING_PROBLEMS: Problem[] = [
     summary: 'Turn a course syllabus into practice questions and track each student’s weak topics.',
     problem: 'Students do not know which topics they are weak in until exams, and faculty cannot easily give personalised practice.',
     expected: ['Upload syllabus or notes', 'Generate topic-wise practice questions', 'Track scores and weak topics', 'Faculty view of class-wide gaps'] },
+  { id: 'SK-CSE-03', track: 'CSE', theme: 'Campus Life', title: 'Lost-and-found portal for the campus',
+    summary: 'Help students report and recover lost items quickly with photos and smart matching.',
+    problem: 'Lost items on campus are announced on notice boards and WhatsApp groups and are rarely returned.',
+    expected: ['Report lost or found items with photo and place', 'Match similar reports automatically', 'Secure hand-over with a verification code', 'Admin view for the security desk'] },
+  { id: 'SK-CSE-04', track: 'CSE', theme: 'Smart Campus', title: 'Event and club activity hub',
+    summary: 'One place for all club events, registrations and attendance certificates.',
+    problem: 'Club events are spread across posters, emails and groups, so students miss them and organisers struggle with attendance.',
+    expected: ['Event calendar with filters', 'One-tap registration and QR attendance', 'Automatic participation certificates', 'Club dashboard with turnout'] },
   // IECT
   { id: 'SK-IECT-01', track: 'IECT', theme: 'Healthcare', title: 'Token and medicine-stock system for rural health centres',
     summary: 'Reduce queues and stock-outs at primary health centres, with offline support.',
@@ -56,6 +65,14 @@ export const SCREENING_PROBLEMS: Problem[] = [
     summary: 'One place for students to track applications, skills, mock tests and deadlines.',
     problem: 'Students miss internship and placement deadlines and do not know which skills they still need for target roles.',
     expected: ['Opportunity board with deadlines and reminders', 'Skill checklist per job role', 'Application status tracking', 'Placement-cell dashboard'] },
+  { id: 'SK-IECT-03', track: 'IECT', theme: 'Civic Tech', title: 'Grievance tracker for local bodies',
+    summary: 'Citizens raise complaints and follow them until they are resolved.',
+    problem: 'Complaints to panchayats and municipalities are lost on paper, and people never learn what happened.',
+    expected: ['Raise a complaint with photo and location', 'Status updates and reminders', 'Department-wise routing', 'Resolution-time statistics'] },
+  { id: 'SK-IECT-04', track: 'IECT', theme: 'Cyber Safety', title: 'Scam message checker for families',
+    summary: 'Help people check whether an SMS, link or call script is a known scam.',
+    problem: 'Older family members often fall for fake bank, delivery and prize messages.',
+    expected: ['Paste a message to check it', 'Explain the warning signs simply', 'Report new scams to a shared list', 'Works in Telugu and English'] },
   // DE
   { id: 'SK-DE-01', track: 'DE', theme: 'Agriculture', title: 'Crop price and advisory assistant in Telugu',
     summary: 'Give farmers market prices, weather and crop advice by voice and text in Telugu.',
@@ -65,6 +82,14 @@ export const SCREENING_PROBLEMS: Problem[] = [
     summary: 'Use attendance and marks data to spot students who need help before exams.',
     problem: 'Counsellors find out that a student is struggling only after results. Attendance and internal marks sit in separate sheets.',
     expected: ['Import attendance and marks (CSV/Sheets)', 'Risk score with clear reasons', 'Counsellor view with follow-up notes', 'Privacy-safe dashboards for HODs'] },
+  { id: 'SK-DE-03', track: 'DE', theme: 'Analytics', title: 'Canteen demand forecasting to cut food waste',
+    summary: 'Predict daily demand for each canteen item from past sales and events.',
+    problem: 'Canteens cook by guesswork, so some items run out early while others are thrown away.',
+    expected: ['Record daily sales (CSV or form)', 'Forecast tomorrow’s demand per item', 'Account for holidays and events', 'Waste and savings dashboard'] },
+  { id: 'SK-DE-04', track: 'DE', theme: 'Public Data', title: 'Village-level public data dashboard',
+    summary: 'Turn open government data into simple charts for a village or mandal.',
+    problem: 'Useful public data on rainfall, health and schools exists but is hard for local leaders to read.',
+    expected: ['Import open datasets', 'Simple charts in Telugu and English', 'Compare villages or years', 'Shareable one-page report'] },
   // ECE
   { id: 'SK-ECE-01', track: 'ECE', theme: 'Transport', title: 'College bus live tracking and arrival estimate',
     summary: 'Use the driver’s phone GPS to show live bus location and expected arrival at each stop.',
@@ -74,6 +99,14 @@ export const SCREENING_PROBLEMS: Problem[] = [
     summary: 'One-tap SOS that shares live location with trusted contacts and nearby help points.',
     problem: 'In an emergency, sending location and details to family or campus security takes too long.',
     expected: ['One-tap or shake-to-alert SOS', 'Live location sharing to chosen contacts', 'Nearby police, hospital and security contacts', 'Check-in timer for late travel'] },
+  { id: 'SK-ECE-03', track: 'ECE', theme: 'Health', title: 'Elderly fall and inactivity alert',
+    summary: 'Use a phone’s sensors to alert family if an elderly person falls or stays inactive too long.',
+    problem: 'Elderly people living alone may fall or fall ill without anyone noticing for hours.',
+    expected: ['Detect a fall or long inactivity', 'Alert family with location', 'Daily "I am OK" check-in', 'Low battery and offline handling'] },
+  { id: 'SK-ECE-04', track: 'ECE', theme: 'Smart Campus', title: 'Classroom noise and air-quality monitor',
+    summary: 'Show live noise and air-quality levels for classrooms and labs.',
+    problem: 'Crowded rooms get noisy and stuffy, which affects attention, but nobody measures it.',
+    expected: ['Readings from a sensor or a phone microphone', 'Live dashboard per room', 'Alerts when levels are too high', 'Weekly report for the department'] },
   // EEE
   { id: 'SK-EEE-01', track: 'EEE', theme: 'Energy', title: 'Building-wise energy monitor and waste alerts',
     summary: 'Show electricity use per building or block and flag waste such as lights and ACs left on.',
@@ -83,6 +116,14 @@ export const SCREENING_PROBLEMS: Problem[] = [
     summary: 'Compare expected and actual solar generation and flag panels that need cleaning or repair.',
     problem: 'Rooftop solar plants lose output because of dust, shading or faults, and owners notice only when the bill rises.',
     expected: ['Daily generation log (inverter data or manual)', 'Expected vs actual using weather data', 'Alerts for low performance', 'Maintenance history'] },
+  { id: 'SK-EEE-03', track: 'EEE', theme: 'Energy', title: 'Household electricity bill explainer',
+    summary: 'Explain a home’s electricity bill and suggest ways to reduce it.',
+    problem: 'People do not understand slab tariffs and which appliances cause high bills.',
+    expected: ['Enter or scan the bill', 'Explain slabs and charges simply', 'Appliance-wise usage estimate', 'Tips to save money'] },
+  { id: 'SK-EEE-04', track: 'EEE', theme: 'Mobility', title: 'EV charging slot finder',
+    summary: 'Find and book a free EV charging slot nearby.',
+    problem: 'EV owners waste time finding working chargers and waiting in queues.',
+    expected: ['Map of chargers with live status', 'Book a slot', 'Estimated waiting time', 'Report a faulty charger'] },
   // ME
   { id: 'SK-ME-01', track: 'ME', theme: 'Manufacturing', title: 'Machine health log and maintenance alerts for workshops',
     summary: 'Track running hours, faults and service history of machines and warn before breakdowns.',
@@ -92,24 +133,65 @@ export const SCREENING_PROBLEMS: Problem[] = [
     summary: 'Help colleges and small transport operators track fuel, mileage and servicing of each vehicle.',
     problem: 'Fuel bills and breakdowns rise because mileage drops and service dates are missed, and nobody tracks it per vehicle.',
     expected: ['Fuel and odometer entry per trip', 'Mileage trend and anomaly alerts', 'Service due reminders', 'Cost report per vehicle'] },
+  { id: 'SK-ME-03', track: 'ME', theme: 'Manufacturing', title: 'Workshop job-card and tool tracker',
+    summary: 'Track jobs, tools issued and returned in the college workshop.',
+    problem: 'Tools go missing and job progress in workshops is tracked on paper registers.',
+    expected: ['Digital job cards with status', 'Tool issue and return with QR', 'Overdue tool alerts', 'Usage report per lab'] },
+  { id: 'SK-ME-04', track: 'ME', theme: 'Energy', title: 'Solar dryer planner for farmers',
+    summary: 'Help farmers plan crop drying using weather data and a simple solar dryer design.',
+    problem: 'Farmers lose produce to rain and poor drying, and do not know the best drying time.',
+    expected: ['Weather-based drying schedule', 'Drying time estimate per crop', 'Simple dryer sizing guide', 'Reminders in Telugu'] },
   // Civil Engineering
-  { id: 'SK-CIV-01', track: 'Civil Engineering', theme: 'Smart Infrastructure', title: 'Pothole and road-damage reporting with a priority map',
+  { id: 'SK-CIV-01', track: 'CIVIL', theme: 'Smart Infrastructure', title: 'Pothole and road-damage reporting with a priority map',
     summary: 'Citizens report road damage with a photo and location; the system ranks repairs by severity and traffic.',
     problem: 'Road damage is reported late or not at all, and municipal teams have no simple way to decide which repairs come first.',
     expected: ['Report with photo, GPS location and description', 'Duplicate detection for the same spot', 'Severity and priority score', 'Map view and status updates for the reporter'] },
-  { id: 'SK-CIV-02', track: 'Civil Engineering', theme: 'Disaster Management', title: 'Cyclone and flood relief coordination',
+  { id: 'SK-CIV-02', track: 'CIVIL', theme: 'Disaster Management', title: 'Cyclone and flood relief coordination',
     summary: 'Map shelters, needs and volunteers during cyclones and floods in coastal Andhra Pradesh.',
     problem: 'During disasters, information about shelters, food, medicine and volunteers is scattered across calls and messages.',
     expected: ['Map of shelters with capacity and needs', 'Request and offer help', 'Volunteer assignment', 'Works on poor networks; SMS fallback'] },
+  { id: 'SK-CIV-03', track: 'CIVIL', theme: 'Construction', title: 'Construction site daily progress log',
+    summary: 'Record daily work, materials and labour on a site with photos.',
+    problem: 'Small builders track progress in notebooks, causing delays and cost overruns.',
+    expected: ['Daily log with photos', 'Material stock and usage', 'Labour attendance', 'Progress vs plan chart'] },
+  { id: 'SK-CIV-04', track: 'CIVIL', theme: 'Smart Infrastructure', title: 'Street-light fault reporting',
+    summary: 'Citizens report broken street lights; crews see a map and fix list.',
+    problem: 'Broken street lights stay off for weeks, making roads unsafe at night.',
+    expected: ['Report with photo and location', 'Duplicate detection', 'Crew assignment and status', 'Repair-time statistics'] },
   // Chemical Engineering
-  { id: 'SK-CHEM-01', track: 'Chemical Engineering', theme: 'Lab Safety', title: 'Chemical inventory and lab-safety tracker',
+  { id: 'SK-CHEM-01', track: 'CHEM', theme: 'Lab Safety', title: 'Chemical inventory and lab-safety tracker',
     summary: 'Know what chemicals are in stock, where they are, when they expire and how to handle them safely.',
     problem: 'Chemistry and chemical-engineering labs track stock manually. Expired or incompatible chemicals and missing safety data sheets are a risk.',
     expected: ['Stock register with QR labels', 'Expiry and low-stock alerts', 'Storage compatibility warnings', 'Quick access to safety data sheets and first-aid steps'] },
-  { id: 'SK-CHEM-02', track: 'Chemical Engineering', theme: 'Sustainability', title: 'Waste segregation and collection scheduling',
+  { id: 'SK-CHEM-02', track: 'CHEM', theme: 'Sustainability', title: 'Waste segregation and collection scheduling',
     summary: 'Schedule pick-ups for plastic and e-waste and reward households and hostels that segregate.',
     problem: 'Mixed waste ends up in landfills because collection of plastic and e-waste is irregular and there is no incentive to segregate.',
     expected: ['Pick-up requests by category', 'Collector route planning', 'Points or rewards for segregation', 'Waste statistics by area'] },
+  { id: 'SK-CHEM-03', track: 'CHEM', theme: 'Water', title: 'Water quality reporting and testing tracker',
+    summary: 'Record water test results and warn when a source becomes unsafe.',
+    problem: 'Village water sources are tested irregularly, and results do not reach the people who drink the water.',
+    expected: ['Enter test results (pH, TDS and more)', 'Safe or unsafe indicator per source', 'Alerts to residents', 'Map of sources'] },
+  { id: 'SK-CHEM-04', track: 'CHEM', theme: 'Industry', title: 'Process safety checklist app for small plants',
+    summary: 'Digital daily safety checklists for small chemical and food units.',
+    problem: 'Small plants skip safety checks because paper checklists are tedious and nobody reviews them.',
+    expected: ['Daily checklists by area', 'Photo evidence for issues', 'Escalation for missed checks', 'Monthly safety score'] },
+  // MULTI — multidisciplinary
+  { id: 'SK-MULTI-01', track: 'MULTI', theme: 'Agriculture', title: 'Farm-to-hostel fresh produce link',
+    summary: 'Connect nearby farmers directly with college hostels and canteens.',
+    problem: 'Hostels buy through middlemen while nearby farmers get low prices for the same produce.',
+    expected: ['Farmers list daily produce', 'Hostels place orders', 'Delivery scheduling', 'Fair-price dashboard'] },
+  { id: 'SK-MULTI-02', track: 'MULTI', theme: 'Disaster Management', title: 'Heatwave safety alerts for workers',
+    summary: 'Warn outdoor workers and employers about dangerous heat and safe work hours.',
+    problem: 'Construction and farm workers suffer heatstroke during summer heatwaves.',
+    expected: ['Local heat index alerts', 'Safe-hours schedule', 'Hydration reminders', 'SOS to a supervisor'] },
+  { id: 'SK-MULTI-03', track: 'MULTI', theme: 'Sustainability', title: 'Campus carbon footprint tracker',
+    summary: 'Estimate the campus carbon footprint from electricity, transport and waste data.',
+    problem: 'The college has no simple way to measure and reduce its carbon footprint.',
+    expected: ['Collect data from departments', 'Footprint by source', 'Reduction targets and tips', 'Yearly comparison'] },
+  { id: 'SK-MULTI-04', track: 'MULTI', theme: 'Open Innovation', title: 'Student innovation (bring your own problem)',
+    summary: 'Bring your own real-world problem and a software solution for it.',
+    problem: 'Pick a real problem from your branch, campus, village or industry that software can solve.',
+    expected: ['Clear problem and who it affects', 'Working software approach', 'Why it is better than what exists'] },
 ];
 
 /** Original problem statements for the 24-hour round — revealed on the event day. */

@@ -3,6 +3,7 @@ import { ArrowRight, CalendarPlus, ChevronDown, Clock, MapPin, Megaphone, Users 
 import { useRef } from 'react';
 import { EVENT, LINKS } from '../config/event';
 import { NetworkCanvas } from '../components/NetworkCanvas';
+import { Clouds, CodeBlock, Coin, Hills } from '../components/Pixel';
 import { RegisterButton } from '../components/RegisterButton';
 import { UPDATES } from '../data/updates';
 import { phaseOf } from '../lib/phase';
@@ -66,6 +67,13 @@ export function Hero({ now }: { now: number }) {
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,#12306b_0%,#050B1A_60%)]" />
       <div className="grid-bg absolute inset-0" />
       <NetworkCanvas className="absolute inset-0 h-full w-full" />
+      <Clouds />
+      <Hills />
+      <CodeBlock id="h-b1" className="left-[6%] top-[18%] hidden md:block" />
+      <CodeBlock id="h-b2" className="left-[calc(6%+40px)] top-[18%] hidden md:block" />
+      <Coin id="h-c1" className="left-[8%] top-[11%] hidden md:block" />
+      <Coin id="h-c2" className="right-[4%] top-[30%]" />
+      <Coin id="h-c3" className="bottom-24 left-[46%]" />
       <div className="glow-orb -left-40 top-10 h-[28rem] w-[28rem] bg-brand-blue" />
       <div className="glow-orb -right-40 bottom-0 h-[26rem] w-[26rem] bg-brand-cyan/70" />
 
@@ -126,6 +134,7 @@ export function Hero({ now }: { now: number }) {
             <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.2 }} className="mt-9 flex flex-wrap gap-3">
               <RegisterButton now={now} />
               <button onClick={downloadIcs} className="btn-ghost"><CalendarPlus size={16} /> Add to calendar</button>
+              <span className="hidden self-center font-pixel text-[10px] text-amber-200 sm:inline animate-blink">▶ PRESS START</span>
             </motion.div>
           </div>
 

@@ -8,6 +8,8 @@ async function start() {
   let Page: ComponentType;
   if (path === '/admin') {
     Page = (await import('./admin/Admin')).default;
+  } else if (path === '/team') {
+    Page = (await import('./teamdash/TeamDash')).default;
   } else if (path === '/jury') {
     Page = (await import('./jury/Jury')).default;
   } else {
