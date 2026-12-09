@@ -1,9 +1,9 @@
+import { MARQUEE } from '../data/content';
 import { motion } from 'framer-motion';
 import { Brain, Code2, Cpu, Globe, Leaf, Rocket, ShieldCheck, Sparkles } from 'lucide-react';
 import { EVENT } from '../config/event';
 import { CountUp, Reveal, SectionHead, TiltCard } from '../components/ui';
 
-const MARQUEE = ['Build', 'Break', 'Debug', 'Ship', 'Present', 'Win', '24 hours', 'Zero to prototype', 'All departments', 'Free Round 1', 'Mentoring', 'Midnight snacks'];
 
 const WHY = [
   { icon: Rocket, title: 'Prototype in 24 hours', text: 'Turn an idea into a working product with your team, start to finish, on campus.' },

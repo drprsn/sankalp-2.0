@@ -1,9 +1,12 @@
 /**
  * Faculty of MVGRCE(A) — shown in the "Faculty" directory (names only, no photos or links).
- * dept must be one of: CSE, DE, IECT, ECE, ME, EEE, CHEM, CIVIL.
+ * dept must be one of: CSE, DE, IECT, ECE, ME, EEE, CHEM, CIVIL, MBA.
  * Editable in Admin → Team & faculty (paste from Excel supported).
  */
 export type Faculty = { name: string; designation: string; dept: string };
+
+/** Departments shown in the faculty directory and the mentor picker (students come from the 8 engineering departments). */
+export const FACULTY_DEPTS = ['CSE', 'DE', 'IECT', 'ECE', 'ME', 'EEE', 'CHEM', 'CIVIL', 'MBA'];
 
 export const FACULTY: Faculty[] = [
  {
@@ -985,5 +988,90 @@ export const FACULTY: Faculty[] = [
   "name": "Ms. D. Sravani",
   "designation": "Assistant Professor",
   "dept": "DE"
+ },
+ {
+  "name": "Dr. E. V. P. A. S. Pallavi",
+  "designation": "",
+  "dept": "MBA"
+ },
+ {
+  "name": "Dr. Siddardha Dusi",
+  "designation": "",
+  "dept": "MBA"
+ },
+ {
+  "name": "Dr. M. V. V. Bhanu",
+  "designation": "",
+  "dept": "MBA"
+ },
+ {
+  "name": "Mr. E. Siva Kalyan Kumar",
+  "designation": "",
+  "dept": "MBA"
+ },
+ {
+  "name": "Dr. T. Sai Prasad",
+  "designation": "",
+  "dept": "MBA"
+ },
+ {
+  "name": "Dr. P. Madhavi Lakshmi",
+  "designation": "",
+  "dept": "MBA"
+ },
+ {
+  "name": "Dr. V. S. M. Srinivas",
+  "designation": "",
+  "dept": "MBA"
+ },
+ {
+  "name": "Dr. T. Narayana Rao",
+  "designation": "",
+  "dept": "MBA"
+ },
+ {
+  "name": "Ms. N. Divya Jayalakshmi",
+  "designation": "",
+  "dept": "MBA"
+ },
+ {
+  "name": "Ms. Varada Mounika",
+  "designation": "",
+  "dept": "MBA"
+ },
+ {
+  "name": "Dr. B. S. N. Raju",
+  "designation": "",
+  "dept": "MBA"
+ },
+ {
+  "name": "Dr. V. S. K. Varma",
+  "designation": "",
+  "dept": "MBA"
+ },
+ {
+  "name": "Dr. B. Vishnu Varma",
+  "designation": "",
+  "dept": "MBA"
+ },
+ {
+  "name": "Mr. K. Hari Krishna Prasad",
+  "designation": "",
+  "dept": "MBA"
+ },
+ {
+  "name": "Dr. K. S. N. Murthy",
+  "designation": "",
+  "dept": "MBA"
+ },
+ {
+  "name": "Ms. B. V. Samyukta",
+  "designation": "",
+  "dept": "MBA"
+ },
+ {
+  "name": "Ms. S. Swathi",
+  "designation": "",
+  "dept": "MBA"
  }
 ];

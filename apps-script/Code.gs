@@ -25,7 +25,7 @@ const MKEYS = ['name', 'roll', 'branch', 'batch', 'year', 'section', 'phone', 'e
 
 const REG_HEADERS = ['Team ID', 'Submitted at', 'Team name', 'Problem ID', 'Problem title', 'Team size']
   .concat([1, 2, 3, 4].flatMap((i) => MF.map((f) => 'M' + i + ' ' + f)))
-  .concat(['All roll numbers', 'Team folder', 'PPT link', 'Status', 'Fee paid', 'Modification', 'Emailed', 'Notes']);
+  .concat(['All roll numbers', 'Team folder', 'PPT link', 'Status', 'Fee paid', 'Modification', 'Emailed', 'Notes', 'Mentor', 'Mentor dept']);
 const JURY_HEADERS = ['Username', 'Name', 'Designation', 'Rounds', 'Salt', 'Hash', 'Active', 'Created'];
 const SCORE_HEADERS = ['Key', 'Round', 'Team ID', 'Judge', 'Scores (JSON)', 'Total', 'Comment', 'Updated'];
 const PROG_HEADERS = ['Key', 'Team ID', 'Checkpoint', 'Data (JSON)', 'Updated', 'Late'];
@@ -133,6 +133,17 @@ function members_(r) {
   return out;
 }
 const emailsOf_ = (r) => members_(r).map((m) => m.email).filter((e) => /@/.test(e));
+const leaderEmail_ = (r) => { const m = members_(r)[0]; return m && /@/.test(m.email) ? [m.email] : []; };
+const truthy_ = (v) => v === true || String(v) === 'true';
+
+/* Round 1 mentors: any faculty member, at most `mentorCap` teams each (admin can change per person; 0 = not available). */
+function mentorInfo_() {
+  const cfg = getConfig_(); const s = cfg.settings || {};
+  const load = {};
+  regs_().forEach((r) => { const m = String(r['Mentor'] || '').trim(); if (m) load[m] = (load[m] || 0) + 1; });
+  return { ok: true, enabled: s.mentorChoiceEnabled === undefined ? true : truthy_(s.mentorChoiceEnabled), cap: Number(s.mentorCap) > 0 ? Number(s.mentorCap) : 2, caps: cfg.mentorCaps || {}, load };
+}
+const capOf_ = (info, name) => (info.caps[name] !== undefined && info.caps[name] !== '' ? Number(info.caps[name]) : info.cap);
 
 function mail_(to, subject, title, inner) {
   const list = (Array.isArray(to) ? to : [to]).filter(Boolean);
@@ -180,6 +191,7 @@ function doGet(e) {
     const a = e.parameter.action || 'config';
     if (a === 'config') return out_(publicConfig_());
     if (a === 'status') return out_(status_(e.parameter.teamId, e.parameter.email));
+    if (a === 'mentors') return out_(mentorInfo_());
     return out_({ ok: false, error: 'Unknown action' });
   } catch (err) { return out_({ ok: false, error: String(err.message || err) }); }
 }
@@ -191,6 +203,14 @@ function publicConfig_() {
   const res = { ok: true, config: { settings: pub } };
   Object.keys(cfg).forEach((k) => { if (k !== 'settings' && k !== 'dayProblems') res.config[k] = cfg[k]; });
   if (cfg.dayProblems && now_() >= ms_(s.dayRevealAt, Infinity)) res.config.dayProblems = cfg.dayProblems;
+  if (truthy_(s.showSubmissions)) {
+    res.config.submissions = regs_().map((r) => ({ team: r['Team name'], ps: r['Problem ID'], depts: Array.from(new Set(members_(r).map((m) => m.branch))).join(', '), at: r['Submitted at'] }));
+  }
+  if (truthy_(s.showEventScores)) {
+    // Event-day rounds only. Round 1 (screening) marks are never published.
+    res.config.leaderboard = scoreSummary_('overall').rows.filter((x) => x.count > 0).map((x) => ({ team: x.team, ps: x.problemId, parts: x.parts, total: x.average }));
+  }
+  const mi = mentorInfo_(); res.config.mentorLoad = mi.load;
   if (s.resultsPublished) {
     const row = (r) => ({ team: r['Team name'], leader: r['M1 Name'], dept: r['M1 Branch'], ps: r['Problem ID'], paid: r['Fee paid'] === true });
     const all = regs_();
@@ -244,6 +264,7 @@ function doPost(e) {
     if (a === 'saveConfig') { lock.waitLock(20000); setConfigKey_(clean_(b.key, 40), b.value); return out_({ ok: true }); }
     if (a === 'setStatus') { lock.waitLock(20000); return out_(setStatus_(b.updates || [])); }
     if (a === 'notify') return out_(notify_(b.status));
+    if (a === 'applyShortlist') { lock.waitLock(25000); return out_(applyShortlist_(b)); }
     if (a === 'resendRegEmails') return out_(resendRegEmails_());
     if (a === 'uploadImage') return out_(uploadImage_(b));
     if (a === 'listRequests') return out_({ ok: true, rows: table_(SH.REQ, REQ_HEADERS) });
@@ -282,9 +303,19 @@ function register_(b) {
   if (s.registrationPaused) return { ok: false, error: 'Registration is paused right now.' };
   const forced = s.registrationForceOpen === true || String(s.registrationForceOpen) === 'true';
   if (!forced && now_() < ms_(s.registrationOpens, ms_('2026-12-10T00:00:00+05:30', 0))) return { ok: false, error: 'Registration has not opened yet.' };
-  if (now_() > ms_(s.registrationCloses, ms_('2026-12-15T23:59:59+05:30', 0))) return { ok: false, error: 'Registration is closed.' };
+  if (now_() > ms_(s.registrationCloses, ms_('2026-12-19T23:59:59+05:30', 0))) return { ok: false, error: 'Registration is closed.' };
 
   const team = clean_(b.teamName, 60);
+  let mentor = '', mentorDept = '';
+  if (b.wantMentor) {
+    const mi = mentorInfo_();
+    if (!mi.enabled) return { ok: false, error: 'Mentor selection is closed. Choose “No mentor” and submit again.' };
+    mentor = clean_(b.mentor, 80); mentorDept = clean_(b.mentorDept, 20);
+    if (!mentor) return { ok: false, error: 'Choose a mentor, or select “No mentor needed”.' };
+    const cap = capOf_(mi, mentor);
+    if (cap <= 0) return { ok: false, error: mentor + ' is not available as a mentor. Please choose another mentor.' };
+    if ((mi.load[mentor] || 0) >= cap) return { ok: false, error: mentor + ' already mentors ' + cap + ' team' + (cap > 1 ? 's' : '') + ' (the maximum). Please choose another mentor.' };
+  }
   const raw = (b.members || []).slice(0, MAX_MEMBERS);
   const members = raw.map(cleanMember_);
   if (!team) return { ok: false, error: 'Team name is required.' };
@@ -316,7 +347,7 @@ function register_(b) {
 
   const row = [teamId, new Date(), team, clean_(b.problemId, 20), clean_(b.problemTitle, 120), members.length];
   for (let i = 0; i < MAX_MEMBERS; i++) { const m = members[i]; row.push.apply(row, m ? MKEYS.map((k) => (k === 'phone' ? "'" + m[k] : m[k])) : MKEYS.map(() => '')); }
-  row.push(rolls.join(', '), folder.getUrl(), ppt.getUrl(), 'Submitted', false, '', '', '');
+  row.push(rolls.join(', '), folder.getUrl(), ppt.getUrl(), 'Submitted', false, '', '', '', mentor, mentorDept);
   sheet_(SH.REG).appendRow(row);
 
   const r = regs_().find((x) => x['Team ID'] === teamId);
@@ -325,14 +356,18 @@ function register_(b) {
 }
 
 function sendRegEmail_(r) {
-  const ok = mail_(emailsOf_(r), 'SANKALP 2.0 — Registration received · ' + r['Team ID'] + ' · ' + r['Team name'], 'Registration received',
-    '<p>Dear team,</p><p>Your team is registered for <b>SANKALP 2.0</b>.</p>' + teamHead_(r) +
-    '<p>Screening problem: <b>' + esc_(r['Problem ID']) + '</b> — ' + esc_(r['Problem title']) + '</p>' + memberTable_(r) +
-    '<p>Keep your Team ID safe. Shortlisted teams are announced on <b>19 December 2026</b>. Any member can check the status on the website with the Team ID and their email.</p>' +
+  const res = fmtDate_(settings_().resultsPublishAt, '21 December 2026');
+  const ok = mail_(emailsOf_(r), 'SANKALP 2.0 — Round 1 PPT submitted successfully · ' + r['Team ID'] + ' · ' + r['Team name'], 'Round 1 submission received',
+    '<p>Dear team,</p><p>Your <b>Round 1 PPT has been submitted successfully</b> for <b>SANKALP 2.0</b>. This email is sent to every team member.</p>' + teamHead_(r) +
+    '<p>Screening problem: <b>' + esc_(r['Problem ID']) + '</b> — ' + esc_(r['Problem title']) + '</p>' +
+    (r['Mentor'] ? '<p>Round 1 mentor: <b>' + esc_(r['Mentor']) + '</b>' + (r['Mentor dept'] ? ' (' + esc_(r['Mentor dept']) + ')' : '') + '</p>' : '<p>Round 1 mentor: not requested.</p>') +
+    memberTable_(r) +
+    '<p>Keep your Team ID safe. Shortlisted teams are announced on <b>' + res + '</b>; the result is emailed to the <b>team leader</b>. Any member can check the status on the website with the Team ID and their email.</p>' +
     '<p>Need to change the team name or one member? The team leader can raise <b>one</b> change request on the website; it applies only after the organisers approve it.</p>');
   if (ok) addEmailed_(r, 'Registration ✓');
   return ok;
 }
+function fmtDate_(iso, fb) { const t = Date.parse(iso); return isNaN(t) ? fb : Utilities.formatDate(new Date(t), 'Asia/Kolkata', 'd MMMM yyyy'); }
 function addEmailed_(r, tag) { setCell_(SH.REG, REG_HEADERS, r._row, 'Emailed', (r['Emailed'] ? r['Emailed'] + ', ' : '') + tag); r['Emailed'] = (r['Emailed'] ? r['Emailed'] + ', ' : '') + tag; }
 
 function resendRegEmails_() {
@@ -423,6 +458,7 @@ function setStatus_(updates) {
     if (u.status && STATUSES.indexOf(u.status) >= 0) setCell_(SH.REG, REG_HEADERS, r._row, 'Status', u.status);
     if (typeof u.paid === 'boolean') setCell_(SH.REG, REG_HEADERS, r._row, 'Fee paid', u.paid);
     if (typeof u.notes === 'string') setCell_(SH.REG, REG_HEADERS, r._row, 'Notes', clean_(u.notes, 300));
+    if (typeof u.mentor === 'string') { setCell_(SH.REG, REG_HEADERS, r._row, 'Mentor', clean_(u.mentor, 80)); setCell_(SH.REG, REG_HEADERS, r._row, 'Mentor dept', clean_(u.mentorDept || '', 20)); }
   });
   return { ok: true };
 }
@@ -437,19 +473,36 @@ function notify_(status) {
     let body;
     if (status === 'Shortlisted') {
       body = '<p>Congratulations! Your team is <b>shortlisted</b> for the 24-hour SANKALP 2.0 hackathon on <b>8–9 January 2027</b>.</p>' +
-        '<ol><li><b>Pay the fee</b> (₹600 per member, one payment by the team leader) by <b>23 December 2026, 11:59 PM</b>' + (s.paymentLink ? ': <a href="' + s.paymentLink + '">payment link</a>' : '.') + '</li>' +
+        '<ol><li><b>Pay the fee</b> (₹600 per member, one payment by the team leader) by <b>25 December 2026, 11:59 PM</b>' + (s.paymentLink ? ': <a href="' + s.paymentLink + '">payment link</a>' : '.') + '</li>' +
         '<li><b>Join the official WhatsApp group</b>' + (s.whatsappShortlisted ? ': <a href="' + s.whatsappShortlisted + '">' + s.whatsappShortlisted + '</a>' : ' (link will follow).') + '</li></ol>' +
         '<p>Your place is confirmed only after payment. The event-day problem statements are different from the screening problem and are revealed on 8 January.</p>';
     } else if (status === 'Waitlisted') {
-      body = '<p>Your team is on the <b>waitlist</b>. Unpaid places are offered to waitlisted teams from 24 to 26 December 2026.</p>' +
+      body = '<p>Your team is on the <b>waitlist</b>. Unpaid places are offered to waitlisted teams from 26 to 28 December 2026.</p>' +
         (s.whatsappWaitlisted ? '<p>Waitlist group: <a href="' + s.whatsappWaitlisted + '">' + s.whatsappWaitlisted + '</a></p>' : '');
     } else {
-      body = '<p>Thank you for taking part. After review by the industry experts, your team is not shortlisted this time. Keep building — we hope to see you at future events.</p>';
+      body = '<p>Thank you for taking part. After review by the judges, your team is not shortlisted this time. Keep building — we hope to see you at future events.</p>';
     }
-    if (mail_(emailsOf_(r), 'SANKALP 2.0 — Round 1 result · ' + r['Team ID'] + ' · ' + r['Team name'], 'Round 1 result', '<p>Dear team,</p>' + teamHead_(r) + body + memberTable_(r))) { addEmailed_(r, tag); sent++; }
+    if (mail_(leaderEmail_(r), 'SANKALP 2.0 — Round 1 result · ' + r['Team ID'] + ' · ' + r['Team name'], 'Round 1 result', '<p>Dear team leader,</p>' + teamHead_(r) + body + '<p>Please share this with your team members.</p>' + memberTable_(r))) { addEmailed_(r, tag); sent++; }
     else failed++;
   });
   return { ok: true, sent, skipped, failed, quotaLeft: MailApp.getRemainingDailyQuota() };
+}
+
+/** Admin confirmed a shortlist built from Round 1 marks: set statuses, then email the team leaders. */
+function applyShortlist_(b) {
+  const valid = (x) => (Array.isArray(x) ? x.map(String) : []);
+  const sl = valid(b.shortlisted), wl = valid(b.waitlisted), ns = valid(b.notShortlisted);
+  const updates = [].concat(sl.map((id) => ({ teamId: id, status: 'Shortlisted' })), wl.map((id) => ({ teamId: id, status: 'Waitlisted' })), ns.map((id) => ({ teamId: id, status: 'Not shortlisted' })));
+  if (!updates.length) return { ok: false, error: 'Nothing to apply.' };
+  setStatus_(updates);
+  const mail = {};
+  if (b.email) {
+    if (sl.length) mail.shortlisted = notify_('Shortlisted');
+    if (wl.length) mail.waitlisted = notify_('Waitlisted');
+    if (ns.length) mail.notShortlisted = notify_('Not shortlisted');
+  }
+  if (b.publish) { const cfg = getConfig_(); const st = cfg.settings || {}; st.resultsPublished = true; setConfigKey_('settings', st); }
+  return { ok: true, updated: updates.length, mail };
 }
 
 function uploadImage_(b) {

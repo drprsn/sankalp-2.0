@@ -1,8 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { Globe, GraduationCap, Linkedin, Search, UserPlus, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { EVENT } from '../config/event';
-import { FACULTY } from '../data/faculty';
+import { FACULTY, FACULTY_DEPTS } from '../data/faculty';
 import { FUNCTIONS, TEAM, type Member, type TeamGroup, type Tier } from '../data/team';
 import { Reveal, SectionHead } from '../components/ui';
 
@@ -117,10 +116,10 @@ function Volunteers({ members }: { members: Member[] }) {
   );
 }
 
-const DEPT_COLOR: Record<string, string> = { CSE: '#C5EFFF', DE: '#E9E3FF', IECT: '#9DB8FF', ECE: '#FDBA74', ME: '#FF9F43', EEE: '#FFD166', CHEM: '#2DD4BF', CIVIL: '#E3F59A' };
+const DEPT_COLOR: Record<string, string> = { CSE: '#C5EFFF', DE: '#E9E3FF', IECT: '#9DB8FF', ECE: '#FDBA74', ME: '#FF9F43', EEE: '#FFD166', CHEM: '#2DD4BF', CIVIL: '#E3F59A', MBA: '#C8F5D8' };
 
 function FacultyDirectory() {
-  const depts = EVENT.departments;
+  const depts = FACULTY_DEPTS;
   const [dept, setDept] = useState(depts[0]);
   const [q, setQ] = useState('');
   const c = DEPT_COLOR[dept] ?? '#FDE68A';
@@ -230,7 +229,7 @@ export function Team() {
           <motion.div key={tab} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="mt-12">
             {tab === 'faculty-list' ? (
               <>
-                <div className="mb-8 text-center"><h3 className="font-display text-2xl font-semibold">Faculty of MVGRCE(A)</h3><p className="mt-1 text-sm text-slate-400">Faculty from all eight departments supporting SANKALP 2.0</p></div>
+                <div className="mb-8 text-center"><h3 className="font-display text-2xl font-semibold">Faculty of MVGRCE(A)</h3><p className="mt-1 text-sm text-slate-400">Faculty from all departments supporting SANKALP 2.0</p></div>
                 <FacultyDirectory />
               </>
             ) : (

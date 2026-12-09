@@ -1,20 +1,22 @@
 import { registrationForced, registrationOpen } from '../lib/phase';
 import { AnimatePresence, motion } from 'framer-motion';
-import { AlertCircle, ArrowLeft, ArrowRight, Check, CheckCircle2, FileUp, IdCard, Loader2, MessageCircle, Repeat2, Search, Upload, Users, Wallet } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { AlertCircle, ArrowLeft, ArrowRight, Check, CheckCircle2, Compass, FileUp, IdCard, Loader2, MessageCircle, Repeat2, Search, Upload, UserRound, Users, Wallet } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { EVENT, LINKS } from '../config/event';
 import { SCREENING_PROBLEMS, TRACKS } from '../data/problems';
 import { Reveal, SectionHead } from '../components/ui';
 import { FeeCalc } from './Prizes';
 import { api, apiGet, apiReady, fileToBase64, prepareIdCard } from '../lib/api';
 import { fmtDay, t } from '../lib/time';
+import { FACULTY, FACULTY_DEPTS } from '../data/faculty';
+import { MENTOR_STATE, capOf, type MentorInfo } from '../lib/mentors';
 
 type Member = { name: string; roll: string; branch: string; batch: string; year: string; section: string; phone: string; email: string; idCard: File | null };
 const blank = (): Member => ({ name: '', roll: '', branch: '', batch: '', year: '', section: '', phone: '', email: '', idCard: null });
 const BATCHES = ['2023–2027', '2024–2028', '2025–2029', '2026–2030', '2022–2026'];
 const YEARS = ['I', 'II', 'III', 'IV'];
 const MAX_MB = 10;
-const STEPS = ['Team', 'Members', 'PPT', 'Review'];
+const STEPS = ['Team', 'Members', 'Mentor', 'PPT', 'Review'];
 
 export const inputCls = 'w-full rounded-xl border border-white/15 bg-white/5 px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:border-brand-cyan/70 focus:outline-none';
 const label = 'mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-400';
@@ -64,6 +66,74 @@ function MemberFields({ m, set, who }: { m: Member; set: (k: keyof Member, v: st
   );
 }
 
+type MentorPick = { want: '' | 'yes' | 'no'; dept: string; name: string };
+
+/** Optional Round 1 mentor: Yes/No → department → faculty of that department. Each mentor takes at most `cap` teams. */
+function MentorStep({ v, set }: { v: MentorPick; set: (p: MentorPick) => void }) {
+  const [info, setInfo] = useState<MentorInfo>({ ...MENTOR_STATE });
+  const [loading, setLoading] = useState(false);
+  const [q, setQ] = useState('');
+  useEffect(() => {
+    if (v.want !== 'yes' || !apiReady()) return;
+    setLoading(true);
+    apiGet<MentorInfo>({ action: 'mentors' }).then((r) => { if (r.ok) { setInfo(r); Object.assign(MENTOR_STATE, r); } }).catch(() => undefined).finally(() => setLoading(false));
+  }, [v.want]);
+  const list = FACULTY.filter((f) => f.dept === v.dept && capOf(info, f.name) > 0 && f.name.toLowerCase().includes(q.toLowerCase()));
+  if (!info.enabled) {
+    return <p className="rounded-2xl border-2 border-dashed border-white/20 p-6 text-center text-sm text-slate-400">Mentor selection is closed. Your team will continue without a Round 1 mentor.</p>;
+  }
+  return (
+    <div className="space-y-6">
+      <div>
+        <span className={label}>Do you want a faculty mentor for Round 1? (optional)</span>
+        <div className="grid grid-cols-2 gap-3">
+          {([['yes', 'Yes, we want a mentor', 'Pick one faculty member to guide your PPT'], ['no', 'No mentor needed', 'Continue without a mentor']] as const).map(([k, title, sub]) => (
+            <button key={k} type="button" onClick={() => set({ want: k, dept: k === 'no' ? '' : v.dept, name: k === 'no' ? '' : v.name })}
+              className={`rounded-2xl border-2 p-4 text-left transition ${v.want === k ? 'border-ink bg-brand-yellow shadow-[0_4px_0_#0B1D30]' : 'border-white/15 bg-snow hover:border-white/40'}`}>
+              <span className="flex items-center gap-2 font-semibold">{k === 'yes' ? <Compass size={16} /> : <ArrowRight size={16} />}{title}</span>
+              <span className="mt-1 block text-xs text-slate-400">{sub}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <AnimatePresence>
+        {v.want === 'yes' && (
+          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="space-y-4 overflow-hidden">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field l="Mentor's department">
+                <select className={inputCls + ' bg-navy-900'} value={v.dept} onChange={(e) => set({ ...v, dept: e.target.value, name: '' })}>
+                  <option value="">Choose department…</option>{FACULTY_DEPTS.map((d) => <option key={d}>{d}</option>)}
+                </select>
+              </Field>
+              {v.dept && <Field l="Search"><input className={inputCls} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Type a name…" /></Field>}
+            </div>
+            {v.dept && (
+              <div>
+                <p className="mb-2 flex items-center gap-2 text-xs text-slate-500">{loading && <Loader2 size={12} className="animate-spin" />} Each mentor can guide at most {info.cap} teams. Full mentors cannot be chosen.</p>
+                <div className="grid max-h-80 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+                  {list.map((f, i) => {
+                    const cap = capOf(info, f.name); const used = info.load[f.name] || 0; const full = used >= cap && v.name !== f.name; const on = v.name === f.name;
+                    return (
+                      <motion.button key={f.name} type="button" disabled={full} onClick={() => set({ ...v, name: f.name })}
+                        initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 12) * 0.02 }}
+                        className={`flex items-center gap-3 rounded-xl border-2 px-3 py-2.5 text-left text-sm transition ${on ? 'border-ink bg-brand-yellow' : full ? 'cursor-not-allowed border-white/10 bg-white/[0.03] opacity-50' : 'border-white/15 bg-snow hover:-translate-y-0.5 hover:border-ink'}`}>
+                        <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${on ? 'bg-ink text-snow' : 'bg-white/10'}`}>{on ? <Check size={14} /> : <UserRound size={14} />}</span>
+                        <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{f.name}</span>{f.designation && <span className="block truncate text-[11px] text-slate-500">{f.designation}</span>}</span>
+                        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${full ? 'bg-red-300/15 text-red-300' : 'bg-white/5 text-slate-500'}`}>{full ? 'Full' : `${cap - used} of ${cap} free`}</span>
+                      </motion.button>
+                    );
+                  })}
+                  {!list.length && <p className="col-span-full py-6 text-center text-sm text-slate-500">No mentors available in this department.</p>}
+                </div>
+              </div>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
 function RegistrationForm({ now }: { now: number }) {
   const [step, setStep] = useState(0);
   const [teamName, setTeamName] = useState('');
@@ -71,6 +141,7 @@ function RegistrationForm({ now }: { now: number }) {
   const [size, setSize] = useState(0);
   const [members, setMembers] = useState<Member[]>([blank(), blank(), blank(), blank()]);
   const [file, setFile] = useState<File | null>(null);
+  const [mentor, setMentor] = useState<MentorPick>({ want: '', dept: '', name: '' });
   const [agree, setAgree] = useState(false);
   const [hp, setHp] = useState('');
   const [err, setErr] = useState('');
@@ -95,8 +166,9 @@ function RegistrationForm({ now }: { now: number }) {
       const mails = team.map((m) => m.email.trim().toLowerCase());
       if (new Set(mails).size !== mails.length) return 'Each member needs a different email';
     }
-    if (s === 2 && !file) return 'Upload your PPT';
-    if (s === 3 && !agree) return 'Please accept the declaration';
+    if (s === 2 && MENTOR_STATE.enabled) { if (!mentor.want) return 'Choose whether your team wants a mentor'; if (mentor.want === 'yes' && !mentor.name) return 'Choose a mentor, or select “No mentor needed”'; }
+    if (s === 3 && !file) return 'Upload your PPT';
+    if (s === 4 && !agree) return 'Please accept the declaration';
     return null;
   };
   const next = () => { const e = stepError(step); if (e) { setErr(e); return; } setErr(''); setStep(step + 1); };
@@ -110,7 +182,7 @@ function RegistrationForm({ now }: { now: number }) {
   };
 
   const submit = async () => {
-    for (let s = 0; s < 4; s++) { const e = stepError(s); if (e) { setErr(e); setStep(s); return; } }
+    for (let s = 0; s < 5; s++) { const e = stepError(s); if (e) { setErr(e); setStep(s); return; } }
     if (!apiReady()) { setErr('Online submission is not connected yet.'); return; }
     setBusy(true); setErr('');
     try {
@@ -119,8 +191,9 @@ function RegistrationForm({ now }: { now: number }) {
         action: 'register', website: hp, teamName: teamName.trim(), problemId, problemTitle: problem?.title ?? '',
         members: team.map((m, i) => ({ name: m.name, roll: m.roll.trim().toUpperCase(), branch: m.branch, batch: m.batch, year: m.year, section: m.section, phone: m.phone, email: m.email.trim().toLowerCase(), idCard: ids[i] })),
         file: { name: file!.name, type: file!.type, data: await fileToBase64(file!) },
+        wantMentor: MENTOR_STATE.enabled && mentor.want === 'yes', mentor: mentor.want === 'yes' ? mentor.name : '', mentorDept: mentor.want === 'yes' ? mentor.dept : '',
       });
-      if (!res.ok) throw new Error(res.error);
+      if (!res.ok) { if (/mentor/i.test(res.error ?? '')) { setStep(2); setMentor((m) => ({ ...m, name: '' })); } throw new Error(res.error); }
       setDone({ teamId: res.teamId, team: res.team });
     } catch (e) { setErr(e instanceof Error && e.message ? e.message : 'Could not submit. Check your internet and try again.'); }
     finally { setBusy(false); }
@@ -130,11 +203,11 @@ function RegistrationForm({ now }: { now: number }) {
     return (
       <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="flex flex-col items-center py-10 text-center">
         <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: 'spring', delay: 0.2 }} className="grid h-20 w-20 place-items-center rounded-full bg-brand-lime text-ink"><Check size={40} strokeWidth={3} /></motion.span>
-        <p className="mt-6 font-display text-3xl font-bold">You’re registered!</p>
+        <p className="mt-6 font-display text-3xl font-bold">Round 1 PPT submitted!</p>
         <p className="mt-2 text-slate-300">Team <b className="text-white">{done.team}</b></p>
         <p className="mt-6 text-xs uppercase tracking-widest text-slate-400">Your Team ID</p>
         <p className="mt-1 rounded-2xl border border-brand-cyan/40 bg-brand-cyan/10 px-6 py-3 font-mono text-3xl font-bold text-brand-cyan">{done.teamId}</p>
-        <p className="mt-6 max-w-md text-sm text-slate-400">The Team ID and team details have been emailed to <b className="text-white">every team member</b>. Any member can check the status after {fmtDay(EVENT.resultsPublishAt)} using the Team ID and their own email.</p>
+        <p className="mt-6 max-w-md text-sm text-slate-400">A confirmation with the Team ID has been emailed to <b className="text-white">every team member</b>{mentor.want === 'yes' && mentor.name ? <> (mentor: <b className="text-white">{mentor.name}</b>)</> : null}. The shortlist result on {fmtDay(EVENT.resultsPublishAt)} is emailed to the <b className="text-white">team leader</b>.</p>
       </motion.div>
     );
   }
@@ -196,6 +269,7 @@ function RegistrationForm({ now }: { now: number }) {
 
           {step === 1 && (
             <div className="space-y-5">
+              <p className="rounded-xl border-2 border-ink/15 bg-brand-yellow/20 px-4 py-3 text-sm">The first member is the <b>team leader</b>. Round 1 results (shortlist) are emailed to the team leader; the submission confirmation goes to every member.</p>
               {team.map((m, i) => (
                 <div key={i} className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 sm:p-5">
                   <p className="mb-4 font-display font-semibold">{who(i)} <span className="text-xs font-normal text-slate-500">· {i + 1} of {size}</span></p>
@@ -205,7 +279,9 @@ function RegistrationForm({ now }: { now: number }) {
             </div>
           )}
 
-          {step === 2 && (
+          {step === 2 && <MentorStep v={mentor} set={setMentor} />}
+
+          {step === 3 && (
             <div className="space-y-4">
               <div onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={(e) => { e.preventDefault(); setDrag(false); pick(e.dataTransfer.files?.[0]); }} onClick={() => fileRef.current?.click()}
                 className={`flex cursor-pointer flex-col items-center justify-center rounded-3xl border-2 border-dashed px-6 py-14 text-center transition ${drag ? 'border-brand-cyan bg-brand-cyan/10' : file ? 'border-brand-lime/60 bg-brand-lime/[0.06]' : 'border-white/20 hover:border-white/40'}`}>
@@ -218,7 +294,7 @@ function RegistrationForm({ now }: { now: number }) {
             </div>
           )}
 
-          {step === 3 && (
+          {step === 4 && (
             <div className="space-y-4 text-sm">
               <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
                 <p className="text-xs uppercase tracking-wider text-slate-400">Team</p>
@@ -228,9 +304,10 @@ function RegistrationForm({ now }: { now: number }) {
               <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
                 <ul className="space-y-2">{team.map((m, i) => <li key={i}><b>{m.name}</b> {i === 0 && <span className="text-brand-cyan">(leader)</span>} · {m.roll.toUpperCase()} · {m.branch} · {m.batch} · {m.year} {m.section} · {m.phone} · {m.email} · <span className="text-brand-lime">ID ✓</span></li>)}</ul>
               </div>
+              <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5"><p className="text-xs uppercase tracking-wider text-slate-400">Round 1 mentor</p><p className="mt-1">{mentor.want === 'yes' ? <><b>{mentor.name}</b> · {mentor.dept}</> : 'No mentor requested'}</p></div>
               <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-5"><FileUp className="text-brand-lime" size={20} /> {file?.name}</div>
               <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-white/10 p-4">
-                <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-1 h-4 w-4 accent-cyan-400" />
+                <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-1 h-4 w-4" />
                 <span className="text-slate-300">We confirm all details and ID cards are genuine, the PPT is our own work, each member is in only one team, and we accept the rules. The team name or one member can be changed only once, through a request approved by the organisers.</span>
               </label>
             </div>
@@ -241,8 +318,8 @@ function RegistrationForm({ now }: { now: number }) {
       {err && <p className="mt-5 flex items-center gap-2 rounded-xl border border-red-400/30 bg-red-400/10 px-4 py-3 text-sm text-red-200"><AlertCircle size={16} className="shrink-0" />{err}</p>}
       <div className="mt-8 flex items-center justify-between gap-3">
         <button onClick={() => { setErr(''); setStep(Math.max(0, step - 1)); }} disabled={step === 0 || busy} className="btn-ghost disabled:opacity-30"><ArrowLeft size={16} /> Back</button>
-        {step < 3 ? <button onClick={next} className="btn-primary">Next <ArrowRight size={16} /></button>
-          : <button onClick={submit} disabled={busy} className="btn-primary disabled:opacity-60">{busy ? <><Loader2 size={16} className="animate-spin" /> Uploading… don’t close</> : <>Submit registration <Check size={16} /></>}</button>}
+        {step < 4 ? <button onClick={next} className="btn-primary">Next <ArrowRight size={16} /></button>
+          : <button onClick={submit} disabled={busy} className="btn-primary disabled:opacity-60">{busy ? <><Loader2 size={16} className="animate-spin" /> Uploading… don’t close</> : <>Submit Round 1 <Check size={16} /></>}</button>}
       </div>
     </div>
   );
@@ -300,7 +377,7 @@ function TeamDesk() {
           <p className="mt-1 text-xs text-slate-400">{res.members.map((m) => m.name).join(' · ')}</p>
           <p className={`mt-3 font-display text-2xl font-bold ${tone[res.status] ?? 'text-brand-cyan'}`}>{res.published ? res.status : 'Registration received'}</p>
           {!res.published && <p className="mt-1 text-sm text-slate-400">Results appear here on {fmtDay(EVENT.resultsPublishAt)}.</p>}
-          {res.status === 'Shortlisted' && <p className="mt-2 text-sm text-slate-300">{res.paid ? '✓ Fee received — your place is confirmed.' : 'Pay the fee by 23 Dec, 11:59 PM to confirm your place.'}</p>}
+          {res.status === 'Shortlisted' && <p className="mt-2 text-sm text-slate-300">{res.paid ? '✓ Fee received — your place is confirmed.' : 'Pay the fee by 25 Dec, 11:59 PM to confirm your place.'}</p>}
           {res.modification && <p className="mt-2 text-xs text-slate-400">Change request: {res.modification}</p>}
           <div className="mt-4 flex flex-wrap gap-2">
             {res.whatsapp && <a href={res.whatsapp} target="_blank" rel="noopener noreferrer" className="btn !bg-[#25D366] !text-ink"><MessageCircle size={16} /> Join WhatsApp group</a>}

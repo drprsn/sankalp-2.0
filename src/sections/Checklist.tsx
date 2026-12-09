@@ -1,20 +1,10 @@
+import { CHECKLIST } from '../data/content';
 import { motion } from 'framer-motion';
 import { Check, RotateCcw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Reveal, SectionHead } from '../components/ui';
 
-const ITEMS = [
-  'Formed a team of 2–4 members',
-  'Chose one screening problem statement',
-  'Prepared a 6–7 slide PPT',
-  'Team leader submitted the registration form by 15 Dec',
-  'Checked email on 19 Dec for shortlisting',
-  'Paid the team fee by 23 Dec (if shortlisted)',
-  'Joined the official WhatsApp group',
-  'Got the consent letter signed by parent/guardian',
-  'Every member has a GitHub account',
-  'Packed laptop, charger, extension board and college ID',
-];
+const ITEMS = CHECKLIST;
 const KEY = 'sankalp2-checklist';
 
 function load(): boolean[] {

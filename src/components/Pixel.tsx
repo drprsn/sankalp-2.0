@@ -120,9 +120,9 @@ export function ConvergeArt({ className = '' }: { className?: string }) {
 
 /** The SANKALP journey as a pixel path. The hero stands at today's stage and walks there when the page opens. */
 const QUEST = () => [
-  { k: 'REGISTER', m: 'REG', s: '10–15 Dec', at: EVENT.registrationOpens },
-  { k: 'SCREENING', m: 'SCREEN', s: '16–18 Dec', at: EVENT.registrationCloses },
-  { k: 'SHORTLIST', m: 'LIST', s: '19 Dec', at: EVENT.resultsPublishAt },
+  { k: 'REGISTER', m: 'REG', s: '10–19 Dec', at: EVENT.registrationOpens },
+  { k: 'SCREENING', m: 'SCREEN', s: '20 Dec', at: EVENT.registrationCloses },
+  { k: 'SHORTLIST', m: 'LIST', s: '21 Dec', at: EVENT.resultsPublishAt },
   { k: 'HACKATHON', m: 'HACK', s: '8–9 Jan', at: EVENT.start },
   { k: 'RESULTS', m: 'RESULT', s: '9 Jan', at: EVENT.end },
 ];

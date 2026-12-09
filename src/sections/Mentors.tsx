@@ -1,3 +1,4 @@
+import { EDITIONS } from '../data/content';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowUpRight, Building2, Compass, Gavel, HelpCircle, Linkedin, Mail, MapPin, Timer, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -5,10 +6,6 @@ import { LINKS } from '../config/event';
 import { JUDGES, MENTORS, PARTNERS, type Member } from '../data/team';
 import { Reveal, SectionHead, TiltCard } from '../components/ui';
 
-const EDITIONS = [
-  { year: '2025', name: 'SANKALP', text: 'The first edition of MVGR’s 24-hour hackathon.', href: LINKS.previousEdition },
-  { year: '2027', name: 'SANKALP 2.0', text: 'All departments, screening by industry experts, in collaboration with HackerRank.', href: '#top', current: true },
-];
 const GLYPHS = '01<>/{}[]#$%&*+=?ABCDEFGHJKLMNPQRSTUVWXYZ';
 
 /** Text that "decrypts": random glyphs settle into the real letters from left to right. */
@@ -147,7 +144,7 @@ export function Mentors() {
           <Reveal delay={0.1} className="card">
             <p className="eyebrow">Through the years</p>
             <ol className="mt-5 space-y-4">
-              {EDITIONS.map((e) => (
+              {EDITIONS.map((e0) => { const e = { ...e0, href: e0.href || LINKS.previousEdition }; return (
                 <li key={e.year}>
                   <a href={e.href} target={e.href.startsWith('http') ? '_blank' : undefined} rel="noopener noreferrer" className={`group flex items-center gap-5 rounded-2xl border p-4 transition hover:bg-white/[0.06] ${e.current ? 'border-brand-cyan/40 bg-brand-cyan/[0.06]' : 'border-white/10'}`}>
                     <span className="font-display text-3xl font-bold text-brand-cyan">{e.year}</span>
@@ -155,7 +152,7 @@ export function Mentors() {
                     <ArrowUpRight size={18} className="text-slate-400 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-white" />
                   </a>
                 </li>
-              ))}
+              ); })}
             </ol>
           </Reveal>
         </div>

@@ -39,7 +39,7 @@ export const EVENT = {
   institution: 'Maharaj Vijayaram Gajapathi Raj College of Engineering (Autonomous)',
   short: 'MVGRCE(A)',
   heroLead: 'A 24-hour offline hackathon where students from every department team up, pick a real-world problem and turn their idea into a working solution — with AI tools welcome.',
-  aboutLead: 'SANKALP is the 24-hour offline software hackathon of Maharaj Vijayaram Gajapathi Raj College of Engineering (Autonomous). Teams of 2–4 students from any department and any year choose a problem, understand it deeply, and build a working prototype on campus through the night. Registration closes on 15 December 2026 at 11:59 PM.',
+  aboutLead: 'SANKALP is the 24-hour offline software hackathon of Maharaj Vijayaram Gajapathi Raj College of Engineering (Autonomous). Teams of 2–4 students from any department and any year choose a problem, understand it deeply, and build a working prototype on campus through the night. Registration closes on 21 December 2026 at 11:59 PM.',
   changeRequestsCloseAt: '2027-01-05T23:59:59+05:30',
   city: 'Vizianagaram, Andhra Pradesh',
   partner: { name: 'HackerRank', logo: '/logos/hackerrank-logo.png', label: 'In collaboration with' },
@@ -47,13 +47,17 @@ export const EVENT = {
   start: '2027-01-08T14:00:00+05:30', // Friday 2:00 PM — hour 0
   end: '2027-01-09T14:00:00+05:30', // Saturday 2:00 PM — hour 24 (code freeze)
   registrationOpens: '2026-12-10T00:00:00+05:30',
-  registrationCloses: '2026-12-15T23:59:59+05:30',
-  resultsPublishAt: '2026-12-19T10:00:00+05:30', // shortlist becomes visible
+  registrationCloses: '2026-12-19T23:59:59+05:30',
+  resultsPublishAt: '2026-12-21T10:00:00+05:30', // shortlist becomes visible
   dayRevealAt: '2027-01-08T13:40:00+05:30', // event-day problem statements revealed
   logo: '/logos/sankalp-logo.webp',
   logoSmall: '/logos/sankalp-logo-sm.webp',
   registrationPaused: false,
   registrationForceOpen: false, // admin switch: open the form now, ignoring dates (testing)
+  mentorChoiceEnabled: true, // teams may pick an optional Round 1 mentor
+  mentorCap: 2, // max teams per mentor (admin can change per person)
+  showSubmissions: false, // admin switch: list submitted teams on the website
+  showEventScores: false, // admin switch: show event-day marks (rounds 1–3) for shortlisted teams
   introEnabled: true, // poster intro screen
   footerTagline: 'Twenty-four hours. One team. One idea. When we push the code, the bugs step aside. Mind it!',
   teamSize: { min: 2, max: 4 },
@@ -70,13 +74,13 @@ export type DateItem = { title: string; start: string; end: string; detail?: str
 /** Key dates — taken from the approved schedule. */
 export const KEY_DATES: DateItem[] = [
   { title: 'Registration opens; screening problem statements published', start: '2026-12-10T00:00:00+05:30', end: '2026-12-10T23:59:59+05:30' },
-  { title: 'Registration and PPT submission', detail: 'Closes 15 Dec, 11:59 PM. Late entries are not accepted.', start: '2026-12-10T00:00:00+05:30', end: '2026-12-15T23:59:59+05:30', highlight: true },
-  { title: 'Screening of presentations by industry experts', start: '2026-12-16T00:00:00+05:30', end: '2026-12-18T23:59:59+05:30' },
-  { title: 'Shortlisted teams announced', detail: 'On this website, by email to every member, with the official WhatsApp group link.', start: '2026-12-19T00:00:00+05:30', end: '2026-12-19T23:59:59+05:30' },
-  { title: 'Fee payment by shortlisted teams', detail: 'One combined payment per team. Closes 23 Dec, 11:59 PM.', start: '2026-12-19T00:00:00+05:30', end: '2026-12-23T23:59:59+05:30', highlight: true },
-  { title: 'Unpaid places offered to waitlisted teams', start: '2026-12-24T00:00:00+05:30', end: '2026-12-26T23:59:59+05:30' },
-  { title: 'Event confirmed (go / no-go)', start: '2026-12-28T00:00:00+05:30', end: '2026-12-28T23:59:59+05:30' },
-  { title: 'Final team list, reporting instructions and consent forms sent', start: '2026-12-29T00:00:00+05:30', end: '2026-12-29T23:59:59+05:30' },
+  { title: 'Registration and PPT submission', detail: 'Closes 19 Dec, 11:59 PM. Late entries are not accepted.', start: '2026-12-10T00:00:00+05:30', end: '2026-12-19T23:59:59+05:30', highlight: true },
+  { title: 'Screening of presentations by industry experts', start: '2026-12-20T00:00:00+05:30', end: '2026-12-20T23:59:59+05:30' },
+  { title: 'Shortlisted teams announced', detail: 'On this website, by email to the team leader, with the official WhatsApp group link.', start: '2026-12-21T00:00:00+05:30', end: '2026-12-21T23:59:59+05:30' },
+  { title: 'Fee payment by shortlisted teams', detail: 'One combined payment per team. Closes 25 Dec, 11:59 PM.', start: '2026-12-21T00:00:00+05:30', end: '2026-12-25T23:59:59+05:30', highlight: true },
+  { title: 'Unpaid places offered to waitlisted teams', start: '2026-12-26T00:00:00+05:30', end: '2026-12-28T23:59:59+05:30' },
+  { title: 'Event confirmed (go / no-go)', start: '2026-12-29T00:00:00+05:30', end: '2026-12-29T23:59:59+05:30' },
+  { title: 'Final team list, reporting instructions and consent forms sent', start: '2026-12-30T00:00:00+05:30', end: '2026-12-30T23:59:59+05:30' },
   { title: 'SANKALP 2.0 — the 24-hour hackathon', detail: 'Fri 8 Jan, 2:00 PM → Sat 9 Jan, 2:00 PM · three evaluation rounds', start: '2027-01-08T14:00:00+05:30', end: '2027-01-09T14:00:00+05:30', highlight: true },
   { title: 'Round 3 final jury, results and valedictory', start: '2027-01-09T14:00:00+05:30', end: '2027-01-09T17:30:00+05:30' },
   { title: 'E-certificates and social media release', start: '2027-01-16T00:00:00+05:30', end: '2027-01-16T23:59:59+05:30' },
@@ -185,7 +189,7 @@ export const RULE_GROUPS: { title: string; icon: string; points: string[] }[] = 
     title: 'Round 1 — online screening (free)',
     icon: 'presentation',
     points: [
-      'Pick one screening problem statement from the website and submit a PPT (6–7 slides, official template) by 15 Dec, 11:59 PM.',
+      'Pick one screening problem statement from the website and submit a PPT (6–7 slides, official template) by 19 Dec, 11:59 PM.',
       'A working project is not needed for screening. Plagiarised or copied content is rejected.',
       'Industry experts evaluate the PPTs. Results come by official email. Shortlisting decisions are final.',
     ],
@@ -270,13 +274,13 @@ export const FAQ: { q: string; a: string; tag: string }[] = [
   { tag: 'Round 1', q: 'Does Round 1 need a working project?', a: 'No. A clear idea, approach and plan in the 7-slide template is enough. Screenshots or links are optional.' },
   { tag: 'Event day', q: 'Will the event-day problem be the same as our Round 1 problem?', a: 'No. Original problem statements are revealed only on 8 January at 1:40 PM, with the same number for every department. Each team picks one fresh problem.' },
   { tag: 'Round 1', q: 'Can a CSE team pick a Civil or Mechanical problem statement?', a: 'Yes. Any team from any department can choose any problem statement. Department tags only show which backgrounds may help.' },
-  { tag: 'Round 1', q: 'Where can I see if my team is shortlisted?', a: 'In the Results section of this website from 19 December (team name and team leader), and by official email.' },
+  { tag: 'Round 1', q: 'Where can I see if my team is shortlisted?', a: 'In the Results section of this website from 21 December (team name and team leader), and by official email.' },
   { tag: 'Round 1', q: 'Who evaluates the PPTs?', a: 'Industry experts screen the presentations from 16 to 18 December 2026.' },
-  { tag: 'Round 1', q: 'When are results announced?', a: 'Shortlisted teams are announced on 19 December 2026 on this website and by email to every team member, with the WhatsApp group link.' },
+  { tag: 'Round 1', q: 'When are results announced?', a: 'Shortlisted teams are announced on 21 December 2026 on this website and by email to the team leader, with the WhatsApp group link.' },
   { tag: 'Event day', q: 'Is vibe coding allowed?', a: 'Yes. AI tools are allowed and welcome, so students who are not strong coders get an equal chance. Every member must understand the solution — judges may ask you to explain or change the working code. Most marks in the final round go to presentation, explanation and impact.' },
   { tag: 'Event day', q: 'How are teams evaluated on the event day?', a: 'Three rounds, 100 marks: Round 1 problem understanding (20, evening), Round 2 midnight checkpoint (20), Round 3 final jury (60). Teams also post progress updates and the final GitHub link on the team dashboard.' },
-  { tag: 'Payment', q: 'How do we pay?', a: 'The team leader pays one combined amount (₹600 × members) through the official payment link between 19 and 23 December.' },
-  { tag: 'Payment', q: 'What if we miss the payment deadline?', a: 'Unpaid places are offered to waitlisted teams between 24 and 26 December.' },
+  { tag: 'Payment', q: 'How do we pay?', a: 'The team leader pays one combined amount (₹600 × members) through the official payment link between 21 and 25 December.' },
+  { tag: 'Payment', q: 'What if we miss the payment deadline?', a: 'Unpaid places are offered to waitlisted teams between 26 and 28 December.' },
   { tag: 'Payment', q: 'Is the fee refundable?', a: 'Only if the event is cancelled. Once the event is confirmed on 28 December, fees are not refundable.' },
   { tag: 'Event day', q: 'When does the hackathon start and end?', a: 'Hour 0 is Friday 8 January at 2:00 PM. Code freeze is Saturday 9 January at 2:00 PM. Reporting starts at 11:00 AM on Friday.' },
   { tag: 'Event day', q: 'Can we reuse our Round 1 project?', a: 'No. All code must be written during the 24 hours on a new problem statement.' },

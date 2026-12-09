@@ -1,8 +1,8 @@
-import { Activity, CheckCircle2, Download, Gavel, KeyRound, Repeat2, UserCog, ExternalLink, Eye, EyeOff, FileJson, Image as ImageIcon, Loader2, LogOut, Mail, Megaphone, Plus, RefreshCw, Save, Settings, Trash2, Users } from 'lucide-react';
+import { Activity, ListChecks, CheckCircle2, Download, Gavel, KeyRound, Repeat2, UserCog, ExternalLink, Eye, EyeOff, FileJson, Image as ImageIcon, Loader2, LogOut, Mail, Megaphone, Plus, RefreshCw, Save, Settings, Trash2, Users } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { API_URL, EVENT } from '../config/event';
-import { DEFAULTS, api, fileToBase64, isoToLocal, localToIso, mergeTeam } from '../lib/api';
+import { DEFAULTS, api, fileToBase64, isoToLocal, localToIso, mergeFaculty, mergeTeam } from '../lib/api';
 import type { TeamGroup } from '../data/team';
 
 type Row = Record<string, string | number | boolean> & { 'Team ID': string };
@@ -43,10 +43,103 @@ function Login({ onIn }: { onIn: (t: string) => void }) {
 const STATUSES = ['Submitted', 'Shortlisted', 'Waitlisted', 'Not shortlisted'];
 const tone: Record<string, string> = { Shortlisted: 'text-brand-lime', Waitlisted: 'text-amber-300', 'Not shortlisted': 'text-slate-400', Submitted: 'text-brand-cyan' };
 
+type SumRow = { teamId: string; team: string; problemId: string; status: string; count: number; average: number | null };
+
+/** Build the shortlist from the judges' Round 1 marks; the admin checks the preview and confirms. Marks stay private. */
+function ShortlistPanel({ call, onDone }: { call: Call; onDone: () => void }) {
+  const [open, setOpen] = useState(false); const [rows, setRows] = useState<SumRow[] | null>(null); const [max, setMax] = useState(100);
+  const [mode, setMode] = useState<'top' | 'cut'>('top'); const [n, setN] = useState(30); const [cut, setCut] = useState(60); const [wl, setWl] = useState(10);
+  const [rest, setRest] = useState(true); const [email, setEmail] = useState(true); const [publish, setPublish] = useState(false);
+  const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');
+  const load = async () => { setBusy(true); const r = await call<{ rows: SumRow[]; max: number }>({ action: 'scoreSummary', round: 'round1' }); if (r) { setRows(r.rows); setMax(r.max); } setBusy(false); };
+  useEffect(() => { if (open && !rows) load(); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const scored = (rows ?? []).filter((r) => r.average != null).sort((a, b) => (b.average ?? 0) - (a.average ?? 0));
+  const unscored = (rows ?? []).filter((r) => r.average == null);
+  const sl = mode === 'top' ? scored.slice(0, Math.max(0, n)) : scored.filter((r) => (r.average ?? 0) >= cut);
+  const inSl = new Set(sl.map((r) => r.teamId));
+  const wlList = scored.filter((r) => !inSl.has(r.teamId)).slice(0, Math.max(0, wl));
+  const inWl = new Set(wlList.map((r) => r.teamId));
+  const ns = rest ? scored.filter((r) => !inSl.has(r.teamId) && !inWl.has(r.teamId)) : [];
+  const tie = mode === 'top' && sl.length && scored[sl.length] && scored[sl.length].average === sl[sl.length - 1].average;
+  const proposed = (id: string) => (inSl.has(id) ? 'Shortlisted' : inWl.has(id) ? 'Waitlisted' : rest ? 'Not shortlisted' : '—');
+  const apply = async () => {
+    if (!confirm(`Shortlisted: ${sl.length} · Waitlisted: ${wlList.length} · Not shortlisted: ${ns.length}.\n${email ? 'Result emails will be sent to the TEAM LEADERS now.' : 'No emails will be sent.'}${publish ? '\nThe shortlist will be shown on the website.' : ''}\n\nContinue?`)) return;
+    setBusy(true);
+    const r = await call<{ updated: number; mail: Record<string, { sent: number; failed: number; quotaLeft: number }> }>({ action: 'applyShortlist', shortlisted: [...inSl], waitlisted: [...inWl], notShortlisted: ns.map((x) => x.teamId), email, publish });
+    if (r) {
+      const m = Object.entries(r.mail || {}).map(([k, v]) => `${k}: ${v.sent} sent${v.failed ? `, ${v.failed} not sent` : ''}`).join(' · ');
+      setMsg(`Updated ${r.updated} teams.${m ? ' Emails — ' + m + '.' : ''}`); onDone(); await load();
+    }
+    setBusy(false);
+  };
+  return (
+    <div className="mt-3 rounded-2xl border-2 border-ink bg-snow p-4 shadow-[0_4px_0_#0B1D30]">
+      <button onClick={() => setOpen(!open)} className="flex w-full items-center gap-3 text-left">
+        <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-yellow"><ListChecks size={18} /></span>
+        <span className="flex-1"><span className="block font-semibold">Shortlist from Round 1 marks</span><span className="block text-xs text-slate-500">Ranks teams by the judges' average, shows a preview, then sets statuses and emails the team leaders. Marks are never shown on the website.</span></span>
+        <span className="text-sm text-slate-400">{open ? 'Close' : 'Open'}</span>
+      </button>
+      <AnimatePresence>{open && (
+        <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+          <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-4">
+            <label className="text-xs text-slate-500">Rule
+              <select className={inp + ' mt-1'} value={mode} onChange={(e) => setMode(e.target.value as 'top' | 'cut')}><option value="top">Top N teams</option><option value="cut">Everyone at or above a mark</option></select></label>
+            {mode === 'top'
+              ? <label className="text-xs text-slate-500">N (teams to shortlist)<input type="number" min={0} className={inp + ' mt-1'} value={n} onChange={(e) => setN(Number(e.target.value))} /></label>
+              : <label className="text-xs text-slate-500">Cut-off mark (out of {max})<input type="number" min={0} max={max} className={inp + ' mt-1'} value={cut} onChange={(e) => setCut(Number(e.target.value))} /></label>}
+            <label className="text-xs text-slate-500">Waitlist the next<input type="number" min={0} className={inp + ' mt-1'} value={wl} onChange={(e) => setWl(Number(e.target.value))} /></label>
+            <div className="flex flex-col justify-end gap-1 text-sm">
+              <label className="flex items-center gap-2"><input type="checkbox" checked={rest} onChange={(e) => setRest(e.target.checked)} /> Mark the rest “Not shortlisted”</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={email} onChange={(e) => setEmail(e.target.checked)} /> Email team leaders</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={publish} onChange={(e) => setPublish(e.target.checked)} /> Show shortlist on website</label>
+            </div>
+          </div>
+          {busy && !rows && <p className="mt-4 flex items-center gap-2 text-sm text-slate-400"><Loader2 size={14} className="animate-spin" /> Loading marks…</p>}
+          {rows && (
+            <>
+              <div className="mt-4 flex flex-wrap gap-2 text-xs">
+                <span className="chip">Scored: {scored.length}</span><span className="chip text-brand-lime">Shortlist: {sl.length}</span><span className="chip text-amber-300">Waitlist: {wlList.length}</span><span className="chip">Not shortlisted: {ns.length}</span>
+                {unscored.length > 0 && <span className="chip text-red-300">Not scored yet: {unscored.length} (left as they are)</span>}
+                {tie ? <span className="chip text-red-300">Tie at the cut-off — check the last places</span> : null}
+              </div>
+              <div className="mt-3 max-h-80 overflow-auto rounded-xl border border-white/10">
+                <table className="w-full text-left text-sm">
+                  <thead className="sticky top-0 bg-navy-800 text-xs uppercase tracking-wider text-slate-400"><tr>{['#', 'Team ID', 'Team', 'Problem', 'Judges', `Avg / ${max}`, 'Now', 'Will become'].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr></thead>
+                  <tbody className="divide-y divide-white/5">
+                    {[...scored, ...unscored].map((r, i) => {
+                      const p = r.average == null ? '—' : proposed(r.teamId);
+                      return (
+                        <tr key={r.teamId} className={p === 'Shortlisted' ? 'bg-brand-lime/[0.07]' : p === 'Waitlisted' ? 'bg-amber-300/[0.07]' : ''}>
+                          <td className="px-3 py-1.5 text-xs text-slate-500">{r.average == null ? '' : i + 1}</td>
+                          <td className="px-3 py-1.5 font-mono text-xs">{r.teamId}</td><td className="px-3 py-1.5 font-semibold">{r.team}</td>
+                          <td className="px-3 py-1.5 font-mono text-xs">{r.problemId}</td><td className="px-3 py-1.5 text-xs">{r.count}</td>
+                          <td className="px-3 py-1.5 font-mono">{r.average ?? '—'}</td><td className={`px-3 py-1.5 text-xs ${tone[r.status] ?? ''}`}>{r.status}</td>
+                          <td className={`px-3 py-1.5 text-xs font-semibold ${tone[p] ?? 'text-slate-500'}`}>{p}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button onClick={load} className="btn-ghost !py-2"><RefreshCw size={14} className={busy ? 'animate-spin' : ''} /> Reload marks</button>
+                <button onClick={apply} disabled={busy || !scored.length} className="btn-primary !py-2 disabled:opacity-40"><CheckCircle2 size={14} /> Apply{email ? ' & email leaders' : ''}</button>
+                {msg && <span className="text-sm text-brand-lime">{msg}</span>}
+              </div>
+            </>
+          )}
+        </motion.div>
+      )}</AnimatePresence>
+    </div>
+  );
+}
+
 function Registrations({ call, cfg, saveSettings }: { call: Call; cfg: Cfg; saveSettings: (s: Record<string, unknown>) => Promise<void> }) {
   const [rows, setRows] = useState<Row[]>([]); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');
   const [q, setQ] = useState(''); const [f, setF] = useState('All');
-  const [edits, setEdits] = useState<Record<string, { status?: string; paid?: boolean }>>({});
+  const [edits, setEdits] = useState<Record<string, { status?: string; paid?: boolean; mentor?: string; mentorDept?: string }>>({});
+  const faculty = useMemo(() => (Array.isArray(cfg.faculty) ? mergeFaculty(DEF.faculty as F[], cfg.faculty as F[]) : (DEF.faculty as F[])) as F[], [cfg.faculty]);
+  const mentorOf = (r: Row) => String(edits[r['Team ID']]?.mentor ?? r['Mentor'] ?? '');
   const load = useCallback(async () => { setBusy(true); const r = await call<{ rows: Row[] }>({ action: 'listRegs' }); if (r) setRows(r.rows); setEdits({}); setBusy(false); }, [call]);
   useEffect(() => { load(); }, [load]);
   const val = (r: Row, k: 'status' | 'paid') => (edits[r['Team ID']]?.[k] ?? (k === 'status' ? r['Status'] : r['Fee paid'] === true)) as never;
@@ -96,11 +189,12 @@ function Registrations({ call, cfg, saveSettings }: { call: Call; cfg: Cfg; save
         <button onClick={async () => { setBusy(true); const r = await call<{ sent: number; left: number; quotaLeft: number }>({ action: 'resendRegEmails' }); if (r) setMsg(`Registration emails sent: ${r.sent}. Still pending: ${r.left}. Quota left today: ${r.quotaLeft}.`); setBusy(false); }} className="btn-ghost !px-3 !py-1.5 text-xs"><Mail size={12} /> Send pending registration emails</button>
       </div>
       {msg && <p className="mt-3 text-sm text-brand-cyan">{msg}</p>}
+      <ShortlistPanel call={call} onDone={load} />
 
       <div className="mt-4 overflow-x-auto rounded-2xl border border-white/10">
-        <table className="w-full min-w-[980px] text-left text-sm">
+        <table className="w-full min-w-[1150px] text-left text-sm">
           <thead className="bg-white/5 text-xs uppercase tracking-wider text-slate-400">
-            <tr>{['Team ID', 'Team', 'Leader', 'Contact', 'Problem', 'Size', 'Files', 'Status', 'Paid', 'Emailed'].map((h) => <th key={h} className="px-3 py-3">{h}</th>)}</tr>
+            <tr>{['Team ID', 'Team', 'Leader', 'Contact', 'Problem', 'Size', 'Mentor', 'Files', 'Status', 'Paid', 'Emailed'].map((h) => <th key={h} className="px-3 py-3">{h}</th>)}</tr>
           </thead>
           <tbody className="divide-y divide-white/5">
             {list.map((r) => (
@@ -111,6 +205,13 @@ function Registrations({ call, cfg, saveSettings }: { call: Call; cfg: Cfg; save
                 <td className="px-3 py-2 text-xs">{String(r['M1 Phone'])}<div className="text-slate-400">{r['M1 Email']}</div></td>
                 <td className="px-3 py-2 font-mono text-xs">{r['Problem ID']}</td>
                 <td className="px-3 py-2 text-xs" title={[2, 3, 4].map((i) => r[`M${i} Name`] ? `${r[`M${i} Name`]} · ${r[`M${i} Roll no`]} · ${r[`M${i} Branch`]}` : '').filter(Boolean).join('\n')}>{r['Team size']}<div className="text-slate-500">{[...new Set([1, 2, 3, 4].map((i) => r[`M${i} Branch`]).filter(Boolean))].join(', ')}</div></td>
+                <td className="px-3 py-2">
+                  <select value={mentorOf(r)} onChange={(e) => { const fx = faculty.find((x) => x.name === e.target.value); setEdits({ ...edits, [r['Team ID']]: { ...edits[r['Team ID']], mentor: e.target.value, mentorDept: fx?.dept ?? '' } }); }} className="w-40 rounded-lg border border-white/15 bg-navy-900 px-2 py-1 text-xs">
+                    <option value="">— No mentor</option>
+                    {mentorOf(r) && !faculty.some((x) => x.name === mentorOf(r)) && <option value={mentorOf(r)}>{mentorOf(r)}</option>}
+                    {DEPTS.map((d) => <optgroup key={d} label={d}>{faculty.filter((x) => x.dept === d).map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}</optgroup>)}
+                  </select>
+                </td>
                 <td className="px-3 py-2 text-xs"><a href={String(r['PPT link'])} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-brand-cyan hover:underline">PPT <ExternalLink size={11} /></a><br /><a href={String(r['Team folder'])} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-slate-400 hover:underline">ID cards <ExternalLink size={11} /></a></td>
                 <td className="px-3 py-2">
                   <select value={val(r, 'status')} onChange={(e) => setEdits({ ...edits, [r['Team ID']]: { ...edits[r['Team ID']], status: e.target.value } })} className={`rounded-lg border border-white/15 bg-navy-900 px-2 py-1 text-xs ${tone[val(r, 'status')]}`}>
@@ -125,7 +226,7 @@ function Registrations({ call, cfg, saveSettings }: { call: Call; cfg: Cfg; save
           </tbody>
         </table>
       </div>
-      <p className="mt-3 text-xs text-slate-500">Full member details are in the Google Sheet. Steps on 19 Dec: set statuses → Save → set WhatsApp links in Settings → Publish results → Email shortlisted / waitlisted.</p>
+      <p className="mt-3 text-xs text-slate-500">Full member details are in the Google Sheet. Steps on 21 Dec: set statuses → Save → set WhatsApp links in Settings → Publish results → Email shortlisted / waitlisted.</p>
     </div>
   );
 }
@@ -136,6 +237,7 @@ const GROUPS: { title: string; fields: FieldDef[] }[] = [
   { title: 'Home page text', fields: [
     { k: 'tagline', l: 'Tagline', type: 'text' }, { k: 'datesLabel', l: 'Dates label', type: 'text' },
     { k: 'heroLead', l: 'Hero paragraph', type: 'text' }, { k: 'aboutLead', l: 'About paragraph', type: 'text' },
+    { k: 'missionLead', l: 'Objective paragraph (leave empty for the built-in text)', type: 'text' },
     { k: 'footerTagline', l: 'Footer tagline', type: 'text' },
     { k: 'venue', l: 'Venue', type: 'text' }, { k: 'introEnabled', l: 'Show poster intro before the website', type: 'bool' },
   ] },
@@ -147,10 +249,16 @@ const GROUPS: { title: string; fields: FieldDef[] }[] = [
   ] },
   { title: 'Registration and results', fields: [
     { k: 'registrationForceOpen', l: 'Open registration now (ignore dates — for testing)', type: 'bool' },
-    { k: 'registrationPaused', l: 'Pause registration form', type: 'bool' }, { k: 'resultsPublished', l: 'Results published on website', type: 'bool' },
+    { k: 'registrationPaused', l: 'Pause registration form', type: 'bool' }, { k: 'resultsPublished', l: 'Show shortlisted / waitlisted teams on website', type: 'bool' },
+    { k: 'showSubmissions', l: 'Show list of Round 1 submissions on website (team, problem, departments — no marks)', type: 'bool' },
+    { k: 'showEventScores', l: 'Show event-day marks (R1–R3) of shortlisted teams on website — Round 1 screening marks are never shown', type: 'bool' },
     { k: 'whatsappShortlisted', l: 'WhatsApp group link — shortlisted (private)', type: 'url', hint: 'Shown only to shortlisted teams (status check + email).' },
     { k: 'whatsappWaitlisted', l: 'WhatsApp group link — waitlisted (private)', type: 'url' },
     { k: 'paymentLink', l: 'Fee payment link (private)', type: 'url' },
+  ] },
+  { title: 'Round 1 mentors', fields: [
+    { k: 'mentorChoiceEnabled', l: 'Teams can choose an optional Round 1 mentor in the form', type: 'bool' },
+    { k: 'mentorCap', l: 'Maximum teams per mentor (default for everyone)', type: 'number' },
   ] },
   { title: 'Prize and fee', fields: [
     { k: 'prizePool', l: 'Prize pool (₹)', type: 'number' }, { k: 'feePerParticipant', l: 'Fee per participant (₹)', type: 'number' }, { k: 'prizeNote', l: 'Prize note', type: 'text' },
@@ -198,7 +306,7 @@ function SettingsTab({ cfg, saveSettings, call }: { cfg: Cfg; saveSettings: (s: 
       ))}
       <PasswordCard call={call} />
       <div className="sticky bottom-4 flex flex-wrap items-center gap-3">
-        <button onClick={async () => { if (!confirm('Reset dates, texts and numbers to the website defaults? WhatsApp links, payment link, results and pause switches are kept.')) return; const keep = ['whatsappShortlisted', 'whatsappWaitlisted', 'paymentLink', 'resultsPublished', 'registrationPaused', 'registrationForceOpen']; const k: Record<string, unknown> = { ...DEFAULTS.settings }; keep.forEach((x) => { if (s[x] !== undefined) k[x] = s[x]; }); setS(k); setBusy('save'); await saveSettings(k); setBusy(''); setMsg('Reset to website defaults.'); }} className="btn-ghost">Reset to website defaults</button>
+        <button onClick={async () => { if (!confirm('Reset dates, texts and numbers to the website defaults? WhatsApp links, payment link, results and pause switches are kept.')) return; const keep = ['whatsappShortlisted', 'whatsappWaitlisted', 'paymentLink', 'resultsPublished', 'registrationPaused', 'registrationForceOpen', 'showSubmissions', 'showEventScores', 'mentorChoiceEnabled', 'mentorCap']; const k: Record<string, unknown> = { ...DEFAULTS.settings }; keep.forEach((x) => { if (s[x] !== undefined) k[x] = s[x]; }); setS(k); setBusy('save'); await saveSettings(k); setBusy(''); setMsg('Reset to website defaults.'); }} className="btn-ghost">Reset to website defaults</button>
         <button onClick={async () => { setBusy('save'); await saveSettings(s); setBusy(''); setMsg('Saved. The website shows the change on the next page load.'); }} className="btn-primary">{busy === 'save' ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />} Save settings</button>
         {msg && <span className="text-sm text-brand-lime">{msg}</span>}
       </div>
@@ -266,7 +374,7 @@ function UpdatesTab({ cfg, saveKey }: { cfg: Cfg; saveKey: SaveKey }) {
 /* ---------------------------------------------------------------- Content */
 const DEF = DEFAULTS as Record<string, unknown>;
 const CONTENT: { k: string; l: string; hint: string }[] = [
-  { k: 'problems', l: 'Screening problem statements', hint: 'Round 1 list. Keep the same number per track (2 each).' },
+  { k: 'problems', l: 'Screening problem statements', hint: 'Round 1 list. Keep the same number per track (4 each). Fields: id, track, title, summary, …' },
   { k: 'dayProblems', l: 'Event-day problem statements', hint: 'Kept secret by the server until the reveal time. Same fields as screening problems, e.g. id "D-CSE-01".' },
   { k: 'keyDates', l: 'Key dates timeline', hint: 'title, start, end, detail, highlight' },
   { k: 'schedule', l: 'Event-day schedule', hint: 'Day 1 / Day 2 slots: time, start, end, title, type' },
@@ -274,7 +382,12 @@ const CONTENT: { k: string; l: string; hint: string }[] = [
   { k: 'gallery', l: 'Gallery photos', hint: 'src, caption, category (Winners | Teams at work | Organisers | Moments)' },
   { k: 'faq', l: 'FAQ', hint: 'q, a, tag' },
   { k: 'winners', l: 'Final winners', hint: 'place, team, leader, prize' },
-  { k: 'posters', l: 'Intro posters', hint: 'src (e.g. /posters/poster-1.jpeg or an uploaded link), title, text, cta {label, href}' },
+  { k: 'posters', l: 'Intro posters', hint: 'Posters shown before the website opens (3 random ones per visit). Upload an image, add a title, text and button.' },
+  { k: 'missionBadges', l: 'Objective badges', hint: 'title, text, color (hex), icon: idea | team | brain | bot | mic | timer | target | rocket' },
+  { k: 'roundSteps', l: '“How it works” steps', hint: 'title, when, text, icon: form | presentation | wallet | laptop | trophy | users | compass. {fee} = fee per member.' },
+  { k: 'checklist', l: 'Ready checklist', hint: 'List of text lines (visitors tick them on their own device).' },
+  { k: 'marquee', l: 'Scrolling words', hint: 'List of short words shown in the moving strip.' },
+  { k: 'editions', l: 'Through the years', hint: 'year, name, text, href ("#top" = this site; empty = SANKALP 2025 link), current (true/false)' },
   { k: 'rules', l: 'Rules', hint: 'Groups: title, icon (users | presentation | wallet | code | map | trophy | shield), points [ ]' },
   { k: 'facilities', l: 'Facilities', hint: 'title, text, icon (utensils | zap | bed | sparkles | heart | badge)' },
   { k: 'bring', l: 'What to bring', hint: 'List of text lines' },
@@ -282,6 +395,53 @@ const CONTENT: { k: string; l: string; hint: string }[] = [
   { k: 'pptStructure', l: 'PPT slide list', hint: 'List of slide titles shown on the website' },
   { k: 'functions', l: 'Function teams', hint: 'List of names' },
 ];
+type PosterT = { src: string; title: string; text: string; cta?: { label: string; href: string } };
+/** Visual poster editor: upload image, edit text and button, reorder, preview. */
+function PosterEditor({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Call }) {
+  const [list, setList] = useState<PosterT[]>(() => JSON.parse(JSON.stringify((cfg.posters as PosterT[]) ?? DEF.posters)));
+  const [up, setUp] = useState(-1); const [msg, setMsg] = useState('');
+  const set = (i: number, p: Partial<PosterT>) => setList((l) => l.map((x, k) => (k === i ? { ...x, ...p } : x)));
+  const move = (i: number, d: number) => setList((l) => { const t = i + d; if (t < 0 || t >= l.length) return l; const c = [...l]; [c[i], c[t]] = [c[t], c[i]]; return c; });
+  const upload = async (i: number, f?: File) => { if (!f) return; setUp(i); const r = await call<{ url: string }>({ action: 'uploadImage', name: f.name, type: f.type, data: await fileToBase64(f) }); if (r) set(i, { src: r.url }); setUp(-1); };
+  const save = async () => { const clean = list.filter((p) => p.src.trim()); if (await saveKey('posters', clean)) setMsg(`Saved ${clean.length} posters. They show on the next visit to the website.`); };
+  return (
+    <div>
+      <p className="text-sm text-slate-400">Posters appear before the website opens (3 random ones per visit). Upload a portrait image (about 1080 × 1440 px, under 5 MB). Turn the intro on or off in Settings.</p>
+      <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {list.map((p, i) => (
+          <motion.div key={i} layout className="rounded-2xl border-2 border-ink/15 bg-snow p-3">
+            <div className="relative aspect-[3/4] overflow-hidden rounded-xl bg-navy-800">
+              {p.src ? <img src={p.src} alt="" className="h-full w-full object-cover" /> : <span className="grid h-full place-items-center text-sm text-slate-500">No image</span>}
+              <span className="absolute left-2 top-2 rounded-full bg-ink px-2 py-0.5 font-mono text-[11px] text-snow">{i + 1}</span>
+              <span className="btn-ghost absolute bottom-2 right-2 !px-3 !py-1.5 text-xs">{up === i ? <Loader2 size={12} className="animate-spin" /> : <ImageIcon size={12} />} {p.src ? 'Replace' : 'Upload'}<input type="file" accept="image/*" className="absolute inset-0 cursor-pointer opacity-0" onChange={(e) => upload(i, e.target.files?.[0])} /></span>
+            </div>
+            <input className={inp + ' mt-3'} placeholder="Title" value={p.title} onChange={(e) => set(i, { title: e.target.value })} />
+            <textarea className={inp + ' mt-2'} rows={2} placeholder="Short text" value={p.text} onChange={(e) => set(i, { text: e.target.value })} />
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <input className={inp} placeholder="Button text" value={p.cta?.label ?? ''} onChange={(e) => set(i, { cta: { label: e.target.value, href: p.cta?.href ?? '#register' } })} />
+              <select className={inp + ' bg-navy-900'} value={p.cta?.href ?? ''} onChange={(e) => set(i, { cta: { label: p.cta?.label || 'Open', href: e.target.value } })}>
+                {['#register', '#problems', '#timeline', '#rules', '#prizes', '#schedule', '#experts', '#team', '#faq', '#results'].map((h) => <option key={h} value={h}>{h.slice(1)}</option>)}
+              </select>
+            </div>
+            <input className={inp + ' mt-2 font-mono text-[11px]'} placeholder="…or image link (/posters/poster-1.png)" value={p.src} onChange={(e) => set(i, { src: e.target.value })} />
+            <div className="mt-2 flex items-center gap-2">
+              <button onClick={() => move(i, -1)} className="rounded-lg border border-white/15 px-2 py-1 text-xs">←</button>
+              <button onClick={() => move(i, 1)} className="rounded-lg border border-white/15 px-2 py-1 text-xs">→</button>
+              <button onClick={() => setList((l) => l.filter((_, k) => k !== i))} className="ml-auto flex items-center gap-1 text-xs text-slate-400 hover:text-red-300"><Trash2 size={13} /> Remove</button>
+            </div>
+          </motion.div>
+        ))}
+      </div>
+      <div className="sticky bottom-4 mt-4 flex w-max flex-wrap items-center gap-2 rounded-full border border-white/10 bg-paper/90 p-2 backdrop-blur">
+        <button onClick={() => setList((l) => [...l, { src: '', title: '', text: '', cta: { label: 'Register now', href: '#register' } }])} className="btn-ghost !py-2"><Plus size={14} /> Add poster</button>
+        <button onClick={save} className="btn-primary !py-2"><Save size={14} /> Save posters</button>
+        <button onClick={() => setList(JSON.parse(JSON.stringify(DEF.posters)))} className="btn-ghost !py-2">Load website default</button>
+        {msg && <span className="px-2 text-sm text-brand-lime">{msg}</span>}
+      </div>
+    </div>
+  );
+}
+
 function ContentTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Call }) {
   const [k, setK] = useState(CONTENT[0].k);
   const initial = useMemo(() => JSON.stringify(cfg[k] ?? DEF[k], null, 2), [cfg, k]);
@@ -298,9 +458,9 @@ function ContentTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: 
       <div className="flex gap-2 overflow-x-auto lg:flex-col">
         {CONTENT.map((c) => <button key={c.k} onClick={() => setK(c.k)} className={`shrink-0 rounded-xl px-4 py-2.5 text-left text-sm ${k === c.k ? 'bg-ink text-snow' : 'border border-white/10 text-slate-300 hover:text-white'}`}>{c.l}</button>)}
       </div>
-      <div>
+      {k === 'posters' ? <PosterEditor cfg={cfg} saveKey={saveKey} call={call} /> : <div>
         <p className="text-sm text-slate-400">{meta.hint}</p>
-        <textarea spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} className="mt-3 h-[60vh] w-full rounded-2xl border border-white/15 bg-snow p-4 font-mono text-xs leading-relaxed text-slate-100 focus:border-brand-cyan/60 focus:outline-none" />
+        <textarea spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} className="mt-3 h-[60vh] w-full rounded-2xl border border-white/15 bg-snow p-4 font-mono text-xs leading-relaxed text-ink focus:border-brand-cyan/60 focus:outline-none" />
         {err && <p className="mt-2 text-sm text-red-300">{err}</p>}
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <button onClick={save} className="btn-primary !py-2"><Save size={14} /> Save</button>
@@ -309,7 +469,7 @@ function ContentTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: 
           {msg && <span className="text-sm text-brand-lime">{msg}</span>}
         </div>
         {img && <p className="mt-2 break-all rounded-lg bg-white/5 p-2 font-mono text-xs">Photo link: {img} <button onClick={() => navigator.clipboard?.writeText(img)} className="ml-2 text-brand-cyan">copy</button></p>}
-      </div>
+      </div>}
     </div>
   );
 }
@@ -502,7 +662,7 @@ function ProgressTab({ call, saveKey }: { call: Call; saveKey: SaveKey }) {
 type M = { name: string; role: string; dept?: string; photo?: string; linkedin?: string; website?: string; bio?: string; roll?: string; phone?: string; location?: string; rounds?: string };
 type G = { id: string; title: string; short: string; subtitle?: string; members: M[] };
 type F = { name: string; designation: string; dept: string };
-const DEPTS = ['CSE', 'DE', 'IECT', 'ECE', 'ME', 'EEE', 'CHEM', 'CIVIL'];
+const DEPTS = ['CSE', 'DE', 'IECT', 'ECE', 'ME', 'EEE', 'CHEM', 'CIVIL', 'MBA'];
 const normDept = (raw: string) => {
   const u = raw.toUpperCase();
   if (/\(CSE\)|COMPUTER SCIENCE|^CSE$/.test(u)) return 'CSE';
@@ -513,8 +673,52 @@ const normDept = (raw: string) => {
   if (/\(ME\)|MECHANICAL|^ME$/.test(u)) return 'ME';
   if (/CHEM/.test(u)) return 'CHEM';
   if (/CIVIL|\(CE\)|^CE$/.test(u)) return 'CIVIL';
+  if (/MBA|MANAGEMENT|BUSINESS/.test(u)) return 'MBA';
   return raw.trim();
 };
+
+/** Round 1 mentor limits: how many teams each faculty member can take (blank = default), or switch someone off. */
+function MentorCaps({ cfg, call, saveKey, faculty }: { cfg: Cfg; call: Call; saveKey: SaveKey; faculty: F[] }) {
+  const def = Number((cfg.settings as Record<string, unknown> | undefined)?.mentorCap) > 0 ? Number((cfg.settings as Record<string, unknown>).mentorCap) : 2;
+  const [caps, setCaps] = useState<Record<string, number | ''>>(() => ({ ...((cfg.mentorCaps as Record<string, number>) ?? {}) }));
+  const [load, setLoad] = useState<Record<string, string[]>>({});
+  const [d, setD] = useState('All'); const [q, setQ] = useState(''); const [onlyUsed, setOnlyUsed] = useState(false); const [msg, setMsg] = useState('');
+  useEffect(() => { call<{ rows: Row[] }>({ action: 'listRegs' }).then((r) => { if (!r) return; const m: Record<string, string[]> = {}; r.rows.forEach((x) => { const k = String(x['Mentor'] || ''); if (k) (m[k] = m[k] || []).push(`${x['Team ID']} · ${x['Team name']}`); }); setLoad(m); }); }, [call]);
+  const capOf = (n: string) => (caps[n] === undefined || caps[n] === '' ? def : Number(caps[n]));
+  const list = faculty.filter((f) => (d === 'All' || f.dept === d) && f.name.toLowerCase().includes(q.toLowerCase()) && (!onlyUsed || load[f.name]?.length));
+  const totalUsed = Object.values(load).reduce((a, x) => a + x.length, 0);
+  const save = async () => { const clean: Record<string, number> = {}; Object.entries(caps).forEach(([k, v]) => { if (v !== '' && v !== undefined && Number(v) !== def) clean[k] = Number(v); }); if (await saveKey('mentorCaps', clean)) setMsg('Mentor limits saved.'); };
+  return (
+    <div className="mt-5">
+      <p className="max-w-3xl text-sm text-slate-400">Every faculty member can be chosen as a Round 1 mentor. Default limit: <b className="text-white">{def} teams</b> (change it in Settings → Round 1 mentors). Here you can give someone a different limit, or set <b className="text-white">0</b> to hide them. To move a team to another mentor, use the Mentor column in Registrations. Teams with a mentor: <b className="text-white">{totalUsed}</b>.</p>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <select value={d} onChange={(e) => setD(e.target.value)} className={inp + ' max-w-[12rem] bg-navy-900'}><option value="All">All departments</option>{DEPTS.map((x) => <option key={x}>{x}</option>)}</select>
+        <input className={inp + ' max-w-xs'} placeholder="Search faculty…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={onlyUsed} onChange={(e) => setOnlyUsed(e.target.checked)} /> Only mentors with teams</label>
+      </div>
+      <div className="mt-4 max-h-[60vh] overflow-auto rounded-2xl border border-white/10">
+        <table className="w-full min-w-[760px] text-left text-sm">
+          <thead className="sticky top-0 bg-navy-800 text-xs uppercase tracking-wider text-slate-400"><tr>{['Faculty', 'Dept', 'Teams', 'Limit', 'Available', 'Assigned teams'].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr></thead>
+          <tbody className="divide-y divide-white/5">
+            {list.map((f) => {
+              const used = load[f.name]?.length ?? 0; const cap = capOf(f.name);
+              return (
+                <tr key={f.name + f.dept} className={used >= cap && cap > 0 ? 'bg-amber-300/[0.07]' : cap <= 0 ? 'opacity-60' : ''}>
+                  <td className="px-3 py-1.5 font-semibold">{f.name}</td><td className="px-3 py-1.5 text-xs">{f.dept}</td>
+                  <td className="px-3 py-1.5 font-mono">{used}{used >= cap && cap > 0 ? <span className="ml-1 text-[10px] text-amber-300">FULL</span> : null}</td>
+                  <td className="px-3 py-1.5"><input type="number" min={0} max={10} placeholder={String(def)} value={caps[f.name] ?? ''} onChange={(e) => setCaps({ ...caps, [f.name]: e.target.value === '' ? '' : Number(e.target.value) })} className="w-16 rounded-lg border border-white/15 bg-navy-900 px-2 py-1 text-xs" /></td>
+                  <td className="px-3 py-1.5"><input type="checkbox" checked={cap > 0} onChange={(e) => setCaps({ ...caps, [f.name]: e.target.checked ? '' : 0 })} /></td>
+                  <td className="px-3 py-1.5 text-xs text-slate-500">{(load[f.name] ?? []).join(' | ')}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div className="mt-3 flex items-center gap-3"><button onClick={save} className="btn-primary !py-2"><Save size={14} /> Save mentor limits</button>{msg && <span className="text-sm text-brand-lime">{msg}</span>}</div>
+    </div>
+  );
+}
 
 /** Judges or mentors: flat list with photo upload. */
 function PeopleEditor({ kind, list, setList, call, onSave }: { kind: 'judge' | 'mentor'; list: M[]; setList: (f: (l: M[]) => M[]) => void; call: Call; onSave: () => void }) {
@@ -562,12 +766,12 @@ function PeopleEditor({ kind, list, setList, call, onSave }: { kind: 'judge' | '
 }
 
 function TeamTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Call }) {
-  const [part, setPart] = useState<'team' | 'judges' | 'mentors' | 'faculty' | 'contacts'>('team');
+  const [part, setPart] = useState<'team' | 'judges' | 'mentors' | 'r1mentors' | 'faculty' | 'contacts'>('team');
   const [groups, setGroups] = useState<G[]>(() => mergeTeam(DEF.team as TeamGroup[], cfg.team) as G[]);
   const [judges, setJudges] = useState<M[]>(() => JSON.parse(JSON.stringify((cfg.judges as M[]) ?? DEF.judges)));
   const [mentors, setMentors] = useState<M[]>(() => JSON.parse(JSON.stringify((cfg.mentors as M[]) ?? DEF.mentors)));
   const [gi, setGi] = useState(0);
-  const [fac, setFac] = useState<F[]>(() => (cfg.faculty as F[]) ?? (DEF.faculty as F[]));
+  const [fac, setFac] = useState<F[]>(() => (Array.isArray(cfg.faculty) ? mergeFaculty(DEF.faculty as F[], cfg.faculty as F[]) : (DEF.faculty as F[])) as F[]);
   const [contacts, setContacts] = useState<{ name: string; role: string; phone: string }[]>(() => (cfg.contacts as never) ?? (DEF.contacts as never));
   const [fd, setFd] = useState('All'); const [paste, setPaste] = useState(''); const [msg, setMsg] = useState(''); const [up, setUp] = useState('');
   const g = groups[gi];
@@ -591,7 +795,7 @@ function TeamTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Cal
   return (
     <div>
       <div className="flex flex-wrap gap-2">
-        {([['team', 'Organising committee (with photos)'], ['judges', `Judges (${judges.length})`], ['mentors', `Mentors (${mentors.length})`], ['faculty', `Faculty list (${fac.length})`], ['contacts', 'Query contacts']] as const).map(([k, l]) => (
+        {([['team', 'Organising committee (with photos)'], ['judges', `Judges (${judges.length})`], ['mentors', `Event mentors (${mentors.length})`], ['r1mentors', 'Round 1 mentor limits'], ['faculty', `Faculty list (${fac.length})`], ['contacts', 'Query contacts']] as const).map(([k, l]) => (
           <button key={k} onClick={() => { setPart(k); setMsg(''); }} className={`rounded-full px-4 py-2 text-sm ${part === k ? 'bg-ink text-snow' : 'border border-white/15 text-slate-300'}`}>{l}</button>
         ))}
       </div>
@@ -642,6 +846,8 @@ function TeamTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Cal
 
       {part === 'judges' && <PeopleEditor kind="judge" list={judges} setList={setJudges} call={call} onSave={async () => { if (await saveKey('judges', judges.filter((m) => m.name.trim()))) setMsg('Judges saved. They show on the website on the next page load.'); }} />}
       {part === 'mentors' && <PeopleEditor kind="mentor" list={mentors} setList={setMentors} call={call} onSave={async () => { if (await saveKey('mentors', mentors.filter((m) => m.name.trim()))) setMsg('Mentors saved. They show on the website on the next page load.'); }} />}
+
+      {part === 'r1mentors' && <MentorCaps cfg={cfg} call={call} saveKey={saveKey} faculty={fac} />}
 
       {part === 'faculty' && (
         <div className="mt-5 grid grid-cols-1 gap-6 xl:grid-cols-[1fr_360px]">

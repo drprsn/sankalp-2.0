@@ -59,7 +59,7 @@ export function FeeCalc() {
       <div className="mt-8 rounded-2xl border border-brand-cyan/30 bg-brand-cyan/[0.06] p-5 text-center">
         <p className="font-mono text-sm text-slate-400">{n} × {inr(EVENT.feePerParticipant)}</p>
         <motion.p key={'t' + n} initial={{ y: 10, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="mt-1 font-display text-4xl font-bold text-brand-cyan">{inr(n * EVENT.feePerParticipant)}</motion.p>
-        <p className="mt-2 text-xs text-slate-400">One combined payment by the team leader · 19–23 Dec</p>
+        <p className="mt-2 text-xs text-slate-400">One combined payment by the team leader · 21–25 Dec</p>
       </div>
       <p className="mt-5 text-xs leading-relaxed text-slate-400">Covers all meals, kit, ID card, rest areas and certificate. Refunded in full only if the event is cancelled.</p>
     </Reveal>

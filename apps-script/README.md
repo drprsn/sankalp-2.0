@@ -2,19 +2,28 @@
 
 ## ⚡ Updating to the new version (you already did the first setup)
 
-1. Open your Apps Script project → `Code.gs` → select all → paste the new `apps-script/Code.gs` → **Ctrl + S**.
-2. Choose **`setup`** → **Run** (allow any new permission). This adds the **Progress** sheet (team updates).
-3. **Deploy → Manage deployments → ✏ Edit → Version: New version → Deploy.** The URL stays the same.
-4. Open the website **/admin → Settings → "Reset to website defaults"**. Older saved settings can hide the new
-   dates (registration 10–15 Dec, results 19 Dec). The reset keeps your WhatsApp, payment and results links.
-5. **Admin → Settings → Change password** — set a new admin password (min 8 characters, letters + digits).
-6. **Admin → Progress** — check the checkpoint times. Change them if the schedule moves.
+All of this runs in the **sankalpmvgrce@gmail.com** account (the one that owns the sheet and the script). Emails are sent from it.
 
-What is new in this version:
-- **Team dashboard** at `/team` — shortlisted teams log in with Team ID + email, post progress at each
-  checkpoint and submit the public GitHub link at the end. Late or early updates are blocked by the times you set.
-- **Event-day marks (100):** Round 1 (evening) 20 · Round 2 (midnight) 20 · Round 3 (final jury) 60.
-  Assign judges to rounds in Admin → Jury. "Event total (100)" shows the combined result.
+1. Open **SANKALP 2.0 backend** → `Code.gs` → select all → paste the new `apps-script/Code.gs` → **Ctrl + S**.
+2. Choose **`setup`** → **Run**. This adds two new columns to the Registrations sheet: **Mentor** and **Mentor dept**. (Safe to run again — it never deletes data.)
+3. **Deploy → Manage deployments → ✏ Edit → Version: New version → Deploy.** The URL stays the same.
+4. Website **/admin → Settings → "Reset to website defaults"** so the new dates show (registration closes 19 Dec, shortlist 21 Dec).
+
+### What is new
+- **Round 1 mentor (optional):** teams choose Yes/No → department → faculty member. Each mentor takes at most 2 teams
+  (Settings → Round 1 mentors). Per-person limits or "not available": Team & faculty → Round 1 mentor limits.
+  Move a team to another mentor in Registrations → Mentor column → Save.
+- **Emails:** the Round 1 submission confirmation goes to **every member**. Shortlist / waitlist / not-shortlisted
+  emails go to the **team leader only**.
+- **Shortlist from marks:** Registrations → "Shortlist from Round 1 marks" → choose Top N or a cut-off → check the
+  preview → Apply & email leaders. Round 1 marks are never shown on the website.
+- **Website switches (Settings → Registration and results):** show shortlist, show Round 1 submissions list,
+  show event-day scoreboard.
+- **Posters:** Content → Intro posters (upload images, text, button).
+
+### Email limit
+A free Gmail account can send to about **100 recipients per day**. A team of 4 uses 4. If the limit is reached,
+the confirmation is not lost: click **Registrations → "Send pending registration emails"** the next day.
 
 ---
 

@@ -6,6 +6,8 @@ import { SHORTLISTED, WAITLISTED, WINNERS } from '../data/results';
 import { FACULTY } from '../data/faculty';
 import { CONTACTS, FUNCTIONS, JUDGES, MENTORS, PARTNERS, TEAM, type TeamGroup } from '../data/team';
 import { UPDATES } from '../data/updates';
+import { MENTOR_STATE } from './mentors';
+import { CHECKLIST, EDITIONS, MARQUEE, MISSION_BADGES, ROUND_STEPS } from '../data/content';
 
 export const apiReady = () => !!API_URL;
 
@@ -26,6 +28,7 @@ export const SETTING_KEYS = [
   'registrationOpens', 'registrationCloses', 'resultsPublishAt', 'dayRevealAt', 'start', 'end',
   'prizePool', 'feePerParticipant', 'prizeNote', 'tagline', 'logo', 'logoSmall',
   'heroLead', 'aboutLead', 'footerTagline', 'changeRequestsCloseAt', 'introEnabled', 'registrationPaused', 'registrationForceOpen', 'venue', 'datesLabel',
+  'mentorChoiceEnabled', 'mentorCap', 'showSubmissions', 'showEventScores', 'missionLead',
 ] as const;
 export const LINK_KEYS = ['email', 'instagram', 'rulebook', 'consentLetter', 'pptTemplate', 'problemStatements'] as const;
 
@@ -34,13 +37,16 @@ export const LISTS = {
   updates: UPDATES, keyDates: KEY_DATES, schedule: SCHEDULE, problems: SCREENING_PROBLEMS, dayProblems: DAY_PROBLEMS,
   team: TEAM, judges: JUDGES, mentors: MENTORS, partners: PARTNERS, gallery: GALLERY, faq: FAQ, winners: WINNERS,
   faculty: FACULTY, contacts: CONTACTS,
-  posters: POSTERS, rules: RULE_GROUPS, facilities: FACILITIES, bring: BRING_LIST, pptStructure: PPT_STRUCTURE, functions: FUNCTIONS,
+  posters: POSTERS, missionBadges: MISSION_BADGES, roundSteps: ROUND_STEPS, checklist: CHECKLIST, marquee: MARQUEE, editions: EDITIONS, rules: RULE_GROUPS, facilities: FACILITIES, bring: BRING_LIST, pptStructure: PPT_STRUCTURE, functions: FUNCTIONS,
 } as const;
 export const DEFAULTS = JSON.parse(JSON.stringify({ ...LISTS, criteria: CRITERIA, settings: { ...EVENT, ...LINKS } }));
 
 export type RemoteConfig = {
   settings?: Record<string, unknown>;
   shortlist?: typeof SHORTLISTED; waitlist?: typeof WAITLISTED;
+  submissions?: { team: string; ps: string; depts: string; at: string }[];
+  leaderboard?: { team: string; ps: string; parts: (number | null)[]; total: number | null }[];
+  mentorLoad?: Record<string, number>; mentorCaps?: Record<string, number | string>;
 } & Partial<Record<keyof typeof LISTS, unknown[]>>;
 
 const replace = (target: unknown[], src: unknown) => { if (Array.isArray(src)) target.splice(0, target.length, ...src); };
@@ -52,13 +58,29 @@ export function mergeTeam(defaults: TeamGroup[], saved: unknown): TeamGroup[] {
   return defaults.map((d) => { const g = byId.get(d.id); return g ? { ...d, title: g.title || d.title, subtitle: g.subtitle ?? d.subtitle, members: Array.isArray(g.members) ? g.members : d.members } : JSON.parse(JSON.stringify(d)); });
 }
 
+/** A saved faculty list wins, but departments it does not have yet (e.g. MBA added later) come from the built-in list. */
+export function mergeFaculty(defaults: { dept: string }[], saved: { dept: string }[]) {
+  const have = new Set(saved.map((f) => f.dept));
+  return [...saved, ...defaults.filter((f) => !have.has(f.dept))];
+}
+
+/** Lists the server shares only when the admin switches them on. */
+export const PUBLIC: { submissions: RemoteConfig['submissions'] | null; leaderboard: RemoteConfig['leaderboard'] | null } = { submissions: null, leaderboard: null };
+
 export function applyRemote(c: RemoteConfig) {
   const s = c.settings ?? {};
   const ev = EVENT as Record<string, unknown>;
   const ln = LINKS as Record<string, unknown>;
-  for (const k of SETTING_KEYS) if (s[k] !== undefined && s[k] !== '') ev[k] = k === 'prizePool' || k === 'feePerParticipant' ? Number(s[k]) : s[k];
+  for (const k of SETTING_KEYS) if (s[k] !== undefined && s[k] !== '') ev[k] = k === 'prizePool' || k === 'feePerParticipant' || k === 'mentorCap' ? Number(s[k]) : s[k];
+  MENTOR_STATE.enabled = ev.mentorChoiceEnabled === undefined ? true : String(ev.mentorChoiceEnabled) !== 'false';
+  MENTOR_STATE.cap = Number(ev.mentorCap) > 0 ? Number(ev.mentorCap) : 2;
+  if (c.mentorLoad) MENTOR_STATE.load = c.mentorLoad;
+  if (c.mentorCaps && typeof c.mentorCaps === 'object') MENTOR_STATE.caps = c.mentorCaps;
+  PUBLIC.submissions = Array.isArray(c.submissions) ? c.submissions : null;
+  PUBLIC.leaderboard = Array.isArray(c.leaderboard) ? c.leaderboard : null;
   for (const k of LINK_KEYS) if (typeof s[k] === 'string') ln[k] = s[k];
-  (Object.keys(LISTS) as (keyof typeof LISTS)[]).forEach((k) => replace(LISTS[k] as unknown[], k === 'team' && c.team ? mergeTeam(DEFAULTS.team, c.team) : c[k]));
+  (Object.keys(LISTS) as (keyof typeof LISTS)[]).forEach((k) => replace(LISTS[k] as unknown[],
+    k === 'team' && c.team ? mergeTeam(DEFAULTS.team, c.team) : k === 'faculty' && Array.isArray(c.faculty) ? mergeFaculty(DEFAULTS.faculty, c.faculty as { dept: string }[]) : c[k]));
   const cr = (c as { criteria?: typeof CRITERIA }).criteria;
   if (cr && cr.round1 && cr.final) Object.assign(CRITERIA, cr);
   replace(SHORTLISTED, c.shortlist);

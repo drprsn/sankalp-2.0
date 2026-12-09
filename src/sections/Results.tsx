@@ -1,11 +1,12 @@
 import { motion } from 'framer-motion';
-import { BellRing, CheckCircle2, Clock3, Search, Trophy, Users } from 'lucide-react';
+import { BarChart3, BellRing, CheckCircle2, Clock3, FileCheck2, Search, Trophy, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { EVENT } from '../config/event';
 import { SHORTLISTED, WAITLISTED, type TeamRow } from '../data/results';
 import { UPDATES } from '../data/updates';
 import { Reveal, SectionHead } from '../components/ui';
 import { resultsOut } from '../lib/phase';
+import { PUBLIC } from '../lib/api';
 import { fmtDay, splitDuration, t } from '../lib/time';
 
 function Table({ rows, kind }: { rows: TeamRow[]; kind: 'Shortlisted' | 'Waitlisted' }) {
@@ -47,6 +48,58 @@ function Table({ rows, kind }: { rows: TeamRow[]; kind: 'Shortlisted' | 'Waitlis
   );
 }
 
+/** Round 1 submissions (admin switch). Team, problem and departments only — never marks. */
+function Submissions() {
+  const rows = PUBLIC.submissions ?? [];
+  const [q, setQ] = useState('');
+  const list = rows.filter((r) => `${r.team} ${r.ps} ${r.depts}`.toLowerCase().includes(q.trim().toLowerCase()));
+  return (
+    <Reveal className="card mt-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3"><FileCheck2 className="text-brand-cyan" /><p className="font-display text-xl font-semibold">Round 1 submissions</p><span className="chip">{rows.length} teams</span></div>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search team or problem…" className="w-full max-w-xs rounded-full border border-white/15 bg-snow px-4 py-2 text-sm focus:outline-none" />
+      </div>
+      <div className="mt-5 grid max-h-[420px] grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
+        {list.map((r, i) => (
+          <motion.div key={r.team + i} initial={{ opacity: 0, y: 10 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: Math.min(i, 15) * 0.03 }}
+            className="flex items-center gap-3 rounded-xl border border-white/10 bg-snow px-4 py-3 text-sm">
+            <CheckCircle2 size={16} className="shrink-0 text-brand-lime" />
+            <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{r.team}</span><span className="block truncate text-xs text-slate-500">{r.depts}</span></span>
+            <span className="shrink-0 rounded-md bg-brand-yellow px-2 py-0.5 font-mono text-[11px] font-bold">{r.ps}</span>
+          </motion.div>
+        ))}
+        {!list.length && <p className="col-span-full py-6 text-center text-sm text-slate-500">No team matches.</p>}
+      </div>
+    </Reveal>
+  );
+}
+
+/** Event-day marks of shortlisted teams (admin switch). Round 1 screening marks are never published. */
+function Leaderboard() {
+  const rows = PUBLIC.leaderboard ?? [];
+  const top = Math.max(1, ...rows.map((r) => r.total ?? 0));
+  return (
+    <Reveal className="card mt-6">
+      <div className="flex items-center gap-3"><BarChart3 className="text-brand-cyan" /><p className="font-display text-xl font-semibold">Event-day scoreboard</p><span className="chip">out of 100</span></div>
+      <p className="mt-1 text-xs text-slate-500">R1 (evening, 20) · R2 (midnight, 20) · R3 (final jury, 60). Updated as judges submit marks.</p>
+      <ol className="mt-5 space-y-2">
+        {rows.map((r, i) => (
+          <motion.li key={r.team} initial={{ opacity: 0, x: -16 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true }} transition={{ delay: Math.min(i, 15) * 0.04 }}
+            className="relative overflow-hidden rounded-xl border border-white/10 bg-snow px-4 py-3">
+            <motion.span className="absolute inset-y-0 left-0 bg-brand-yellow/25" initial={{ width: 0 }} whileInView={{ width: `${((r.total ?? 0) / top) * 100}%` }} viewport={{ once: true }} transition={{ duration: 1, delay: 0.2 + Math.min(i, 15) * 0.04 }} />
+            <div className="relative flex flex-wrap items-center gap-3 text-sm">
+              <span className={`grid h-8 w-8 place-items-center rounded-full font-mono text-xs font-bold ${i < 3 ? 'bg-ink text-snow' : 'bg-white/10'}`}>{i + 1}</span>
+              <span className="min-w-0 flex-1 font-semibold">{r.team} <span className="font-mono text-xs font-normal text-slate-500">{r.ps}</span></span>
+              <span className="hidden gap-3 font-mono text-xs text-slate-500 sm:flex">{r.parts.map((p, k) => <span key={k}>R{k + 1} {p ?? '—'}</span>)}</span>
+              <span className="font-mono text-lg font-bold">{r.total ?? '—'}</span>
+            </div>
+          </motion.li>
+        ))}
+      </ol>
+    </Reveal>
+  );
+}
+
 export function Results({ now }: { now: number }) {
   const out = resultsOut(now) && SHORTLISTED.length > 0;
   const [tab, setTab] = useState<'Shortlisted' | 'Waitlisted'>('Shortlisted');
@@ -76,7 +129,7 @@ export function Results({ now }: { now: number }) {
                     </div>
                   )}
                 </div>
-                <p className="mt-2 text-sm text-slate-400">Shortlisted teams: pay the fee by <b className="text-white">23 Dec, 11:59 PM</b> and join the official WhatsApp group. Waitlisted teams may get places from 24–26 Dec.</p>
+                <p className="mt-2 text-sm text-slate-400">Shortlisted teams: pay the fee by <b className="text-white">25 Dec, 11:59 PM</b> and join the official WhatsApp group. Waitlisted teams may get places from 26–28 Dec.</p>
                 <div className="mt-6"><Table key={tab} rows={tab === 'Shortlisted' ? SHORTLISTED : WAITLISTED} kind={tab} /></div>
               </>
             ) : (
@@ -116,6 +169,8 @@ export function Results({ now }: { now: number }) {
             </ol>
           </Reveal>
         </div>
+        {PUBLIC.leaderboard && PUBLIC.leaderboard.length > 0 && <Leaderboard />}
+        {PUBLIC.submissions && PUBLIC.submissions.length > 0 && <Submissions />}
       </div>
     </section>
   );
