@@ -3,7 +3,7 @@ import { ArrowRight, CalendarPlus, ChevronDown, Clock, MapPin, Megaphone, Users 
 import { useRef } from 'react';
 import { EVENT, LINKS } from '../config/event';
 import { NetworkCanvas } from '../components/NetworkCanvas';
-import { Clouds, CodeBlock, Coin, Hills } from '../components/Pixel';
+import { Clouds, Hills, QuestPath } from '../components/Pixel';
 import { RegisterButton } from '../components/RegisterButton';
 import { UPDATES } from '../data/updates';
 import { phaseOf } from '../lib/phase';
@@ -63,21 +63,16 @@ export function Hero({ now }: { now: number }) {
   const latest = UPDATES.find((u) => t(u.date) <= now);
 
   return (
-    <section id="top" ref={ref} className="relative flex min-h-[100svh] items-center overflow-hidden pb-20 pt-28">
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,#12306b_0%,#050B1A_60%)]" />
+    <section id="top" ref={ref} className="relative flex min-h-[100svh] flex-col justify-center overflow-hidden pb-24 pt-28 lg:pb-48">
+      <div className="absolute inset-0 bg-[linear-gradient(180deg,#0B1740_0%,#13265C_45%,#1B3A7A_80%,#24509E_100%)]" />
       <div className="grid-bg absolute inset-0" />
       <NetworkCanvas className="absolute inset-0 h-full w-full" />
       <Clouds />
       <Hills />
-      <CodeBlock id="h-b1" className="left-[6%] top-[18%] hidden md:block" />
-      <CodeBlock id="h-b2" className="left-[calc(6%+40px)] top-[18%] hidden md:block" />
-      <Coin id="h-c1" className="left-[8%] top-[11%] hidden md:block" />
-      <Coin id="h-c2" className="right-[4%] top-[30%]" />
-      <Coin id="h-c3" className="bottom-24 left-[46%]" />
-      <div className="glow-orb -left-40 top-10 h-[28rem] w-[28rem] bg-brand-blue" />
-      <div className="glow-orb -right-40 bottom-0 h-[26rem] w-[26rem] bg-brand-cyan/70" />
+      <div className="glow-orb -left-40 top-10 h-[28rem] w-[28rem] bg-brand-blue/60" />
+      <div className="glow-orb -right-40 bottom-24 h-[22rem] w-[22rem] bg-brand-cyan/25" />
 
-      <motion.div style={{ y, opacity: fade }} className="container-x relative z-10">
+      <motion.div style={{ y, opacity: fade }} className="container-x relative z-10 w-full">
         <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-[1.25fr_1fr]">
           <div>
             <motion.div initial={{ opacity: 0, scale: 0.7 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.7 }} className="mb-6 lg:hidden">
@@ -134,7 +129,7 @@ export function Hero({ now }: { now: number }) {
             <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.2 }} className="mt-9 flex flex-wrap gap-3">
               <RegisterButton now={now} />
               <button onClick={downloadIcs} className="btn-ghost"><CalendarPlus size={16} /> Add to calendar</button>
-              <span className="hidden self-center font-pixel text-[10px] text-amber-200 sm:inline animate-blink">▶ PRESS START</span>
+              <span className="hidden self-center font-pixel text-[10px] text-brand-lime sm:inline animate-blink">▶ PRESS START</span>
             </motion.div>
           </div>
 
@@ -172,7 +167,9 @@ export function Hero({ now }: { now: number }) {
         </div>
       </motion.div>
 
-      <a href="#about" aria-label="Scroll to about" className="absolute bottom-6 left-1/2 z-10 -translate-x-1/2 animate-float text-slate-400 hover:text-white">
+      <div className="relative z-[6] mt-10 w-full lg:absolute lg:inset-x-0 lg:bottom-[4.6rem] lg:mt-0"><div className="container-x"><QuestPath now={now} /></div></div>
+
+      <a href="#about" aria-label="Scroll to about" className="absolute bottom-1 left-1/2 z-10 -translate-x-1/2 animate-float text-white/70 hover:text-white">
         <ChevronDown />
       </a>
     </section>

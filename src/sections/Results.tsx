@@ -105,7 +105,7 @@ export function Results({ now }: { now: number }) {
             <ol className="mt-6 space-y-5 border-l border-white/10 pl-5">
               {updates.map((u, i) => (
                 <li key={u.date + u.title} className="relative">
-                  <span className={`absolute -left-[26px] top-1.5 h-2.5 w-2.5 rounded-full ${i === 0 ? 'bg-brand-cyan shadow-[0_0_12px_#38E1FF]' : 'bg-white/30'}`} />
+                  <span className={`absolute -left-[26px] top-1.5 h-2.5 w-2.5 rounded-full ${i === 0 ? 'bg-brand-cyan shadow-[0_0_12px_#FEAAC0]' : 'bg-white/30'}`} />
                   <p className="font-mono text-[11px] uppercase tracking-wider text-slate-500">{fmtDay(u.date)}{i === 0 && <span className="ml-2 rounded bg-brand-cyan px-1.5 py-0.5 text-[10px] font-bold text-ink">NEW</span>}</p>
                   <p className={`mt-1 text-sm ${u.important ? 'font-semibold text-white' : 'text-slate-200'}`}>{u.title}</p>
                   {u.text && <p className="mt-1 text-xs text-slate-400">{u.text}</p>}

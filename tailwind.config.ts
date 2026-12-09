@@ -5,9 +5,18 @@ export default {
   theme: {
     extend: {
       colors: {
-        ink: '#050B1A',
-        navy: { 950: '#050B1A', 900: '#0A1630', 800: '#0F2147', 700: '#1B3A6B', 600: '#24508F' },
-        brand: { cyan: '#38E1FF', blue: '#4F7CFF', red: '#E3262E', lime: '#B8FF5C' },
+        // SANKALP 2027 palette — 2025 colours (charcoal, cream, pastels, pink) + darker Pixel Quest blue
+        ink: '#121212',
+        navy: { 950: '#121212', 900: '#1A1A1A', 800: '#242424', 700: '#1B3A7A', 600: '#24509E' },
+        brand: {
+          cyan: '#FEAAC0', // pink highlight (2025)
+          blue: '#2B55C4', // darker Pixel Quest blue
+          deep: '#13265C', // hero sky / deep blue
+          red: '#E3262E',
+          lime: '#F9E784', // warm pixel yellow
+          sky: '#C5EFFF', lilac: '#DCD0FE', lemon: '#F9FFA5', cream: '#FCF2E8',
+        },
+        slate: { 200: '#ECE6DE', 300: '#D5CEC5', 400: '#ABA49B', 500: '#837C73', 600: '#5F5952' },
       },
       fontFamily: {
         display: ['"Space Grotesk"', 'system-ui', 'sans-serif'],

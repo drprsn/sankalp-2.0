@@ -1,7 +1,8 @@
 import { Activity, CheckCircle2, Download, Gavel, KeyRound, Repeat2, UserCog, ExternalLink, Eye, EyeOff, FileJson, Image as ImageIcon, Loader2, LogOut, Mail, Megaphone, Plus, RefreshCw, Save, Settings, Trash2, Users } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { API_URL, EVENT } from '../config/event';
-import { DEFAULTS, api, fileToBase64, isoToLocal, localToIso } from '../lib/api';
+import { DEFAULTS, api, fileToBase64, isoToLocal, localToIso, mergeTeam } from '../lib/api';
+import type { TeamGroup } from '../data/team';
 
 type Row = Record<string, string | number | boolean> & { 'Team ID': string };
 type Cfg = Record<string, unknown> & { settings?: Record<string, unknown> };
@@ -19,7 +20,7 @@ function Login({ onIn }: { onIn: (t: string) => void }) {
     catch (x) { setErr(x instanceof Error ? x.message : 'Login failed'); } finally { setBusy(false); }
   };
   return (
-    <div className="grid min-h-screen place-items-center bg-[radial-gradient(ellipse_at_top,#12306b_0%,#050B1A_60%)] p-5">
+    <div className="grid min-h-screen place-items-center bg-[radial-gradient(ellipse_at_top,#1B3A7A_0%,#121212_60%)] p-5">
       <form onSubmit={go} className="w-full max-w-sm rounded-3xl border border-white/10 bg-navy-900/80 p-8 backdrop-blur">
         <span className="mx-auto block w-max rounded-xl bg-white p-2"><img src={EVENT.logoSmall} alt="SANKALP 2.0" className="h-14 w-auto" /></span>
         <h1 className="mt-6 text-center font-display text-2xl font-bold">Admin panel</h1>
@@ -267,7 +268,7 @@ const CONTENT: { k: string; l: string; hint: string }[] = [
   { k: 'dayProblems', l: 'Event-day problem statements', hint: 'Kept secret by the server until the reveal time. Same fields as screening problems, e.g. id "D-CSE-01".' },
   { k: 'keyDates', l: 'Key dates timeline', hint: 'title, start, end, detail, highlight' },
   { k: 'schedule', l: 'Event-day schedule', hint: 'Day 1 / Day 2 slots: time, start, end, title, type' },
-  { k: 'judges', l: 'Judges and mentors', hint: 'name, role, dept, photo, linkedin' },
+  { k: 'partners', l: 'Partners', hint: 'name, logo (e.g. /logos/x.png or an uploaded link), href, note' },
   { k: 'gallery', l: 'Gallery photos', hint: 'src, caption, category (Winners | Teams at work | Organisers | Moments)' },
   { k: 'faq', l: 'FAQ', hint: 'q, a, tag' },
   { k: 'winners', l: 'Final winners', hint: 'place, team, leader, prize' },
@@ -496,7 +497,7 @@ function ProgressTab({ call, saveKey }: { call: Call; saveKey: SaveKey }) {
 }
 
 /* ------------------------------------------------------ Team & faculty */
-type M = { name: string; role: string; dept?: string; photo?: string; linkedin?: string; website?: string; bio?: string; roll?: string; phone?: string };
+type M = { name: string; role: string; dept?: string; photo?: string; linkedin?: string; website?: string; bio?: string; roll?: string; phone?: string; location?: string; rounds?: string };
 type G = { id: string; title: string; short: string; subtitle?: string; members: M[] };
 type F = { name: string; designation: string; dept: string };
 const DEPTS = ['CSE', 'DE', 'IECT', 'ECE', 'ME', 'EEE', 'CHEM', 'CIVIL'];
@@ -513,9 +514,56 @@ const normDept = (raw: string) => {
   return raw.trim();
 };
 
+/** Judges or mentors: flat list with photo upload. */
+function PeopleEditor({ kind, list, setList, call, onSave }: { kind: 'judge' | 'mentor'; list: M[]; setList: (f: (l: M[]) => M[]) => void; call: Call; onSave: () => void }) {
+  const [up, setUp] = useState('');
+  const set = (i: number, patch: Partial<M>) => setList((l) => l.map((m, k) => (k === i ? { ...m, ...patch } : m)));
+  const move = (i: number, d: number) => setList((l) => { const ms = [...l]; const t = i + d; if (t < 0 || t >= ms.length) return l; [ms[i], ms[t]] = [ms[t], ms[i]]; return ms; });
+  const photo = async (i: number, f?: File) => { if (!f) return; setUp(String(i)); const r = await call<{ url: string }>({ action: 'uploadImage', name: f.name, type: f.type, data: await fileToBase64(f) }); if (r) set(i, { photo: r.url }); setUp(''); };
+  return (
+    <div className="mt-5">
+      <p className="max-w-3xl text-sm text-slate-400">{kind === 'judge'
+        ? 'Judges evaluate Round 1 (online screening) and/or the final jury. Write which rounds each judge covers in “Rounds”, e.g. “Round 1 screening · Final jury”. To let a judge enter marks, also create a login in the Jury tab.'
+        : 'Mentors guide teams during the 24 hours and do not award marks. Use “Availability” for the time or area, e.g. “Full 24 hours” or “Night shift · Web & AI”.'}</p>
+      <div className="mt-4 space-y-3">
+        {list.map((m, i) => (
+          <div key={i} className="grid grid-cols-1 gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4 md:grid-cols-[110px_1fr_auto]">
+            <div className="flex flex-col items-center gap-2">
+              <span className="grid h-24 w-24 place-items-center overflow-hidden rounded-xl bg-navy-800 text-xs text-slate-500">{m.photo ? <img src={m.photo} alt="" className="h-full w-full object-cover" /> : 'No photo'}</span>
+              <span className="btn-ghost relative !px-3 !py-1 text-[11px]">{up === String(i) ? <Loader2 size={12} className="animate-spin" /> : <ImageIcon size={12} />} Photo<input type="file" accept="image/*" className="absolute inset-0 cursor-pointer opacity-0" onChange={(e) => photo(i, e.target.files?.[0])} /></span>
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <input className={inp} placeholder="Name" value={m.name} onChange={(e) => set(i, { name: e.target.value })} />
+              <input className={inp} placeholder="Designation (e.g. Director of Engineering)" value={m.role} onChange={(e) => set(i, { role: e.target.value })} />
+              <input className={inp} placeholder="Organisation / department" value={m.dept ?? ''} onChange={(e) => set(i, { dept: e.target.value })} />
+              <input className={inp} placeholder="Location (optional)" value={m.location ?? ''} onChange={(e) => set(i, { location: e.target.value })} />
+              <input className={inp} placeholder={kind === 'judge' ? 'Rounds (e.g. Round 1 screening · Final jury)' : 'Availability (e.g. Full 24 hours)'} value={m.rounds ?? ''} onChange={(e) => set(i, { rounds: e.target.value })} />
+              <input className={inp} placeholder="LinkedIn URL (optional)" value={m.linkedin ?? ''} onChange={(e) => set(i, { linkedin: e.target.value })} />
+              <textarea className={inp + ' sm:col-span-2'} rows={2} placeholder="Short bio (optional)" value={m.bio ?? ''} onChange={(e) => set(i, { bio: e.target.value })} />
+              <input className={inp + ' sm:col-span-2'} placeholder="…or paste a photo link (e.g. /gallery/name.jpg)" value={m.photo ?? ''} onChange={(e) => set(i, { photo: e.target.value })} />
+            </div>
+            <div className="flex gap-2 md:flex-col">
+              <button onClick={() => move(i, -1)} className="rounded-lg border border-white/15 px-2 py-1 text-xs">↑</button>
+              <button onClick={() => move(i, 1)} className="rounded-lg border border-white/15 px-2 py-1 text-xs">↓</button>
+              <button onClick={() => setList((l) => l.filter((_, k) => k !== i))} className="text-slate-400 hover:text-red-300" aria-label="Remove"><Trash2 size={16} /></button>
+            </div>
+          </div>
+        ))}
+        {!list.length && <p className="rounded-2xl border border-dashed border-white/15 p-6 text-center text-sm text-slate-400">No {kind}s yet — the website shows “To be announced”.</p>}
+      </div>
+      <div className="sticky bottom-4 mt-4 flex w-max flex-wrap gap-2 rounded-full border border-white/10 bg-ink/90 p-2 backdrop-blur">
+        <button onClick={() => setList((l) => [...l, { name: '', role: '' }])} className="btn-ghost !py-2"><Plus size={14} /> Add {kind}</button>
+        <button onClick={onSave} className="btn-primary !py-2"><Save size={14} /> Save {kind}s</button>
+      </div>
+    </div>
+  );
+}
+
 function TeamTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Call }) {
-  const [part, setPart] = useState<'team' | 'faculty' | 'contacts'>('team');
-  const [groups, setGroups] = useState<G[]>(() => JSON.parse(JSON.stringify((cfg.team as G[]) ?? DEF.team)));
+  const [part, setPart] = useState<'team' | 'judges' | 'mentors' | 'faculty' | 'contacts'>('team');
+  const [groups, setGroups] = useState<G[]>(() => mergeTeam(DEF.team as TeamGroup[], cfg.team) as G[]);
+  const [judges, setJudges] = useState<M[]>(() => JSON.parse(JSON.stringify((cfg.judges as M[]) ?? DEF.judges)));
+  const [mentors, setMentors] = useState<M[]>(() => JSON.parse(JSON.stringify((cfg.mentors as M[]) ?? DEF.mentors)));
   const [gi, setGi] = useState(0);
   const [fac, setFac] = useState<F[]>(() => (cfg.faculty as F[]) ?? (DEF.faculty as F[]));
   const [contacts, setContacts] = useState<{ name: string; role: string; phone: string }[]>(() => (cfg.contacts as never) ?? (DEF.contacts as never));
@@ -541,7 +589,7 @@ function TeamTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Cal
   return (
     <div>
       <div className="flex flex-wrap gap-2">
-        {([['team', 'Organising team (with photos)'], ['faculty', `Faculty list (${fac.length})`], ['contacts', 'Query contacts']] as const).map(([k, l]) => (
+        {([['team', 'Organising committee (with photos)'], ['judges', `Judges (${judges.length})`], ['mentors', `Mentors (${mentors.length})`], ['faculty', `Faculty list (${fac.length})`], ['contacts', 'Query contacts']] as const).map(([k, l]) => (
           <button key={k} onClick={() => { setPart(k); setMsg(''); }} className={`rounded-full px-4 py-2 text-sm ${part === k ? 'bg-white text-ink' : 'border border-white/15 text-slate-300'}`}>{l}</button>
         ))}
       </div>
@@ -589,6 +637,9 @@ function TeamTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Cal
           </div>
         </div>
       )}
+
+      {part === 'judges' && <PeopleEditor kind="judge" list={judges} setList={setJudges} call={call} onSave={async () => { if (await saveKey('judges', judges.filter((m) => m.name.trim()))) setMsg('Judges saved. They show on the website on the next page load.'); }} />}
+      {part === 'mentors' && <PeopleEditor kind="mentor" list={mentors} setList={setMentors} call={call} onSave={async () => { if (await saveKey('mentors', mentors.filter((m) => m.name.trim()))) setMsg('Mentors saved. They show on the website on the next page load.'); }} />}
 
       {part === 'faculty' && (
         <div className="mt-5 grid grid-cols-1 gap-6 xl:grid-cols-[1fr_360px]">

@@ -3,7 +3,7 @@ import { Globe, GraduationCap, Linkedin, Search, UserPlus, X } from 'lucide-reac
 import { useEffect, useMemo, useState } from 'react';
 import { EVENT } from '../config/event';
 import { FACULTY } from '../data/faculty';
-import { FUNCTIONS, TEAM, type Member } from '../data/team';
+import { FUNCTIONS, TEAM, type Member, type TeamGroup, type Tier } from '../data/team';
 import { Reveal, SectionHead } from '../components/ui';
 
 const initials = (name: string) => {
@@ -72,7 +72,7 @@ function Card({ m, i, onOpen }: { m: Member; i: number; onOpen: () => void }) {
     <motion.button onClick={onOpen} initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i * 0.04, 0.4) }}
       className="group card card-hover flex flex-col items-center !p-4 text-center sm:!p-6" aria-label={`Open profile of ${m.name}`}>
       <span className="relative mx-auto block h-28 w-28 sm:h-36 sm:w-36">
-        <span className="absolute -inset-1 rounded-full bg-gradient-to-br from-brand-cyan via-brand-blue to-brand-lime opacity-50 blur-sm transition duration-500 group-hover:opacity-100 group-hover:blur-md" />
+        <span className="absolute -inset-1 rounded-full bg-gradient-to-br from-brand-cyan via-brand-sky to-brand-lime opacity-50 blur-sm transition duration-500 group-hover:opacity-100 group-hover:blur-md" />
         <span className="relative block h-full w-full overflow-hidden rounded-full border-2 border-white/25"><Photo m={m} className="h-full w-full text-3xl transition duration-500 group-hover:scale-110" /></span>
       </span>
       <span className="mt-4 font-display text-base font-semibold leading-tight sm:text-lg">{m.name}</span>
@@ -117,23 +117,23 @@ function Volunteers({ members }: { members: Member[] }) {
   );
 }
 
-const DEPT_COLOR: Record<string, string> = { CSE: '#38E1FF', DE: '#A78BFA', IECT: '#4F7CFF', ECE: '#FF6B8B', ME: '#FF9F43', EEE: '#FFD166', CHEM: '#2DD4BF', CIVIL: '#B8FF5C' };
+const DEPT_COLOR: Record<string, string> = { CSE: '#C5EFFF', DE: '#A78BFA', IECT: '#9DB8FF', ECE: '#FF6B8B', ME: '#FF9F43', EEE: '#FFD166', CHEM: '#2DD4BF', CIVIL: '#E3F59A' };
 
 function FacultyDirectory() {
   const depts = EVENT.departments;
   const [dept, setDept] = useState(depts[0]);
   const [q, setQ] = useState('');
-  const c = DEPT_COLOR[dept] ?? '#38E1FF';
+  const c = DEPT_COLOR[dept] ?? '#FEAAC0';
   const list = useMemo(() => FACULTY.filter((f) => f.dept === dept && (!q || `${f.name} ${f.designation}`.toLowerCase().includes(q.toLowerCase()))), [dept, q]);
   return (
     <div>
       <div className="grid grid-cols-4 gap-2 sm:grid-cols-8">
         {depts.map((d, i) => {
-          const on = d === dept; const col = DEPT_COLOR[d] ?? '#38E1FF';
+          const on = d === dept; const col = DEPT_COLOR[d] ?? '#FEAAC0';
           return (
             <motion.button key={d} onClick={() => { setDept(d); setQ(''); }} whileHover={{ y: -4 }} whileTap={{ y: 2 }}
               className="relative overflow-hidden rounded-xl border-2 px-2 py-3 text-center transition-colors"
-              style={on ? { background: col, borderColor: col, color: '#050B1A', boxShadow: `0 6px 0 ${col}55` } : { borderColor: 'rgba(255,255,255,.12)', background: 'rgba(255,255,255,.03)' }}>
+              style={on ? { background: col, borderColor: col, color: '#121212', boxShadow: `0 6px 0 ${col}55` } : { borderColor: 'rgba(255,255,255,.12)', background: 'rgba(255,255,255,.03)' }}>
               <span className="block font-pixel text-[10px] leading-none opacity-70">W{i + 1}</span>
               <span className="mt-1.5 block font-display text-sm font-bold">{d}</span>
               <span className={`mt-1 block text-[10px] ${on ? 'opacity-80' : 'text-slate-500'}`}>{FACULTY.filter((f) => f.dept === d).length} faculty</span>
@@ -167,52 +167,77 @@ function FacultyDirectory() {
   );
 }
 
+const TIERS: { id: Tier | 'faculty-list'; short: string; title: string }[] = [
+  { id: 'leadership', short: 'Leadership', title: 'Patrons and Convenors' },
+  { id: 'faculty', short: 'Faculty team', title: 'Faculty organising team' },
+  { id: 'students', short: 'Student team', title: 'Student organising team' },
+  { id: 'faculty-list', short: 'All faculty', title: 'Faculty of MVGRCE(A)' },
+];
+const tierOf = (g: TeamGroup): Tier => g.tier ?? (/student|volunteer/.test(g.id) ? 'students' : /patron|convenor|leadership/.test(g.id) && g.id !== 'co-convenors' ? 'leadership' : 'faculty');
+const gridFor = (n: number) => ({ 1: 'max-w-xs grid-cols-1', 2: 'max-w-xl grid-cols-2', 3: 'max-w-4xl grid-cols-2 sm:grid-cols-3', 4: 'max-w-5xl grid-cols-2 lg:grid-cols-4' } as Record<number, string>)[n] ?? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5';
+
+function Group({ g, n, onOpen }: { g: TeamGroup; n: number; onOpen: (m: Member) => void }) {
+  return (
+    <div className="relative">
+      <div className="mb-6 flex items-center justify-center gap-3 text-center">
+        <span className="hidden h-px flex-1 bg-gradient-to-r from-transparent to-white/15 sm:block" />
+        <div>
+          <p className="font-pixel text-[9px] text-brand-cyan">LEVEL {String(n).padStart(2, '0')}</p>
+          <h3 className="mt-2 font-display text-2xl font-semibold">{g.title}</h3>
+          {g.subtitle && <p className="mt-1 text-sm text-slate-400">{g.subtitle}</p>}
+        </div>
+        <span className="hidden h-px flex-1 bg-gradient-to-l from-transparent to-white/15 sm:block" />
+      </div>
+      {g.members.length === 0 ? (
+        <p className="mx-auto flex max-w-sm items-center justify-center gap-2 rounded-2xl border border-dashed border-white/20 bg-white/[0.02] px-5 py-4 text-sm text-slate-400"><UserPlus size={16} className="text-brand-cyan" /> Names will be added soon</p>
+      ) : g.id === 'volunteers' ? <Volunteers members={g.members} /> : (
+        <div className={`mx-auto grid gap-3 sm:gap-5 ${gridFor(g.members.length)}`}>
+          {g.members.map((m, i) => <Card key={m.name + i} m={m} i={i} onOpen={() => onOpen(m)} />)}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Team() {
-  const tabs = [...TEAM.map((g) => ({ id: g.id, short: g.short, n: g.members.length })), { id: 'faculty', short: 'Faculty', n: FACULTY.length }];
-  const [tab, setTab] = useState(TEAM[0]?.id ?? 'faculty');
+  const [tab, setTab] = useState<(typeof TIERS)[number]['id']>('leadership');
   const [open, setOpen] = useState<Member | null>(null);
-  const active = TEAM.find((g) => g.id === tab);
-  const isVol = active?.id === 'volunteers';
+  const level = (g: TeamGroup) => TEAM.indexOf(g) + 1;
+  const groups = TEAM.filter((g) => tierOf(g) === tab);
+  const count = (id: string) => (id === 'faculty-list' ? FACULTY.length : TEAM.filter((g) => tierOf(g) === id).reduce((a, g) => a + g.members.length, 0));
 
   return (
     <section id="team" className="section">
       <div className="container-x">
-        <SectionHead center eyebrow="10 · The people" title={<>Meet the <span className="text-gradient">organising team</span></>} lead="Leadership, faculty and students from every department who make SANKALP happen. Tap a photo to know more." />
+        <SectionHead center eyebrow="The people" title={<>Meet the <span className="text-gradient">organising committee</span></>} lead="From the Chief Patron to the student volunteers — the people of MVGRCE(A) who make SANKALP happen. Tap a photo to know more." />
 
-        <Reveal className="-mx-5 mt-10 flex gap-2 overflow-x-auto px-5 pb-2 sm:mx-0 sm:flex-wrap sm:justify-center sm:px-0 [&::-webkit-scrollbar]:hidden">
-          {tabs.map((g) => (
+        <Reveal className="mx-auto mt-8 flex max-w-5xl flex-wrap justify-center gap-1.5">
+          {TEAM.map((g, i) => (
+            <span key={g.id} className="flex items-center gap-1.5 text-[11px] text-slate-400">
+              <span className="rounded-md border border-white/10 bg-white/[0.03] px-2 py-1"><span className="font-mono text-brand-cyan">{i + 1}</span> {g.short}</span>
+              {i < TEAM.length - 1 && <span className="text-slate-600">›</span>}
+            </span>
+          ))}
+        </Reveal>
+
+        <Reveal className="-mx-5 mt-8 flex gap-2 overflow-x-auto px-5 pb-2 sm:mx-0 sm:flex-wrap sm:justify-center sm:px-0 [&::-webkit-scrollbar]:hidden">
+          {TIERS.map((g) => (
             <button key={g.id} onClick={() => setTab(g.id)} className={`relative shrink-0 rounded-full px-4 py-2.5 text-sm font-semibold transition ${tab === g.id ? 'text-ink' : 'border border-white/15 text-slate-300 hover:text-white'}`}>
-              {tab === g.id && <motion.span layoutId="team-pill" className="absolute inset-0 rounded-full bg-gradient-to-r from-brand-cyan to-brand-blue" />}
-              <span className="relative">{g.short}{g.n > 0 && <span className="ml-1.5 opacity-60">{g.n}</span>}</span>
+              {tab === g.id && <motion.span layoutId="team-pill" className="absolute inset-0 rounded-full bg-brand-cyan" />}
+              <span className="relative">{g.short}{count(g.id) > 0 && <span className="ml-1.5 opacity-60">{count(g.id)}</span>}</span>
             </button>
           ))}
         </Reveal>
 
         <AnimatePresence mode="wait">
-          <motion.div key={tab} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="mt-10">
-            {tab === 'faculty' ? (
+          <motion.div key={tab} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="mt-12">
+            {tab === 'faculty-list' ? (
               <>
                 <div className="mb-8 text-center"><h3 className="font-display text-2xl font-semibold">Faculty of MVGRCE(A)</h3><p className="mt-1 text-sm text-slate-400">Faculty from all eight departments supporting SANKALP 2.0</p></div>
                 <FacultyDirectory />
               </>
-            ) : active && (
-              <>
-                <div className="mb-8 text-center">
-                  <h3 className="font-display text-2xl font-semibold">{active.title}</h3>
-                  {active.subtitle && <p className="mt-1 text-sm text-slate-400">{active.subtitle}</p>}
-                </div>
-                {active.members.length === 0 ? (
-                  <div className="mx-auto max-w-md rounded-3xl border border-dashed border-white/20 bg-white/[0.02] p-10 text-center">
-                    <UserPlus className="mx-auto text-brand-cyan" size={36} />
-                    <p className="mt-4 font-display text-lg font-semibold">Team being finalised</p>
-                    <p className="mt-1 text-sm text-slate-400">Names and photos will be added here soon.</p>
-                  </div>
-                ) : isVol ? <Volunteers members={active.members} /> : (
-                  <div className={`mx-auto grid gap-3 sm:gap-5 ${({ 1: 'max-w-xs grid-cols-1', 2: 'max-w-xl grid-cols-2', 3: 'max-w-4xl grid-cols-2 sm:grid-cols-3', 4: 'max-w-5xl grid-cols-2 lg:grid-cols-4' } as Record<number, string>)[active.members.length] ?? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5'}`}>
-                    {active.members.map((m, i) => <Card key={m.name + i} m={m} i={i} onOpen={() => setOpen(m)} />)}
-                  </div>
-                )}
-              </>
+            ) : (
+              <div className="space-y-16">{groups.map((g) => <Group key={g.id} g={g} n={level(g)} onOpen={setOpen} />)}</div>
             )}
           </motion.div>
         </AnimatePresence>

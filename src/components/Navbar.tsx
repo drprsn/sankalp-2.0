@@ -2,7 +2,6 @@ import { AnimatePresence, motion, useScroll, useSpring } from 'framer-motion';
 import { Menu, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { EVENT, NAV } from '../config/event';
-import { CoinHUD } from './Pixel';
 import { RegisterButton } from './RegisterButton';
 
 export function Logo() {
@@ -42,7 +41,7 @@ export function Navbar({ now }: { now: number }) {
   return (
     <>
       <header className={`fixed inset-x-0 top-0 z-50 transition-colors duration-300 ${scrolled ? 'border-b border-white/10 bg-ink/85 backdrop-blur-xl' : 'bg-transparent'}`}>
-        <motion.div style={{ scaleX: progress }} className="absolute inset-x-0 bottom-0 h-[2px] origin-left bg-gradient-to-r from-brand-cyan via-brand-blue to-brand-lime" />
+        <motion.div style={{ scaleX: progress }} className="absolute inset-x-0 bottom-0 h-[2px] origin-left bg-gradient-to-r from-brand-cyan via-brand-sky to-brand-lime" />
         <nav className="container-x flex h-[72px] items-center justify-between gap-4" aria-label="Main">
           <a href="#top" className="flex items-center gap-3" aria-label="SANKALP 2.0 home">
             <Logo />
@@ -55,7 +54,7 @@ export function Navbar({ now }: { now: number }) {
           <ul className="hidden items-center gap-0.5 xl:flex">
             {NAV.map((n) => (
               <li key={n.href}>
-                <a href={n.href} className={`relative rounded-full px-3 py-2 text-sm transition ${active === n.href ? 'text-white' : 'text-slate-400 hover:text-white'}`}>
+                <a href={n.href} className={`relative whitespace-nowrap rounded-full px-2.5 py-2 text-sm transition ${active === n.href ? 'text-white' : 'text-slate-400 hover:text-white'}`}>
                   {active === n.href && <motion.span layoutId="nav-pill" className="absolute inset-0 -z-10 rounded-full bg-white/10" transition={{ type: 'spring', stiffness: 400, damping: 32 }} />}
                   {n.label}
                 </a>
@@ -63,7 +62,7 @@ export function Navbar({ now }: { now: number }) {
             ))}
           </ul>
 
-          <div className="flex items-center gap-3"><CoinHUD /><div className="hidden xl:block"><RegisterButton now={now} compact /></div></div>
+          <div className="flex items-center gap-3"><div className="hidden xl:block"><RegisterButton now={now} compact /></div></div>
 
           <button className="grid h-11 w-11 place-items-center rounded-full border border-white/15 bg-ink/40 xl:hidden" onClick={() => setOpen(true)} aria-label="Open menu" aria-expanded={open}>
             <Menu size={20} />
@@ -79,7 +78,7 @@ export function Navbar({ now }: { now: number }) {
             className="fixed inset-0 z-[60] flex flex-col overflow-y-auto bg-ink xl:hidden"
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}
           >
-            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,#12306b_0%,#050B1A_65%)]" />
+            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,#1B3A7A_0%,#121212_65%)]" />
             <div className="container-x relative flex h-[72px] shrink-0 items-center justify-between">
               <a href="#top" onClick={() => setOpen(false)} className="flex items-center gap-3"><Logo /></a>
               <button className="grid h-11 w-11 place-items-center rounded-full border border-white/15" onClick={() => setOpen(false)} aria-label="Close menu"><X size={20} /></button>

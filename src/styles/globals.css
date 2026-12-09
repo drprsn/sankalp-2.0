@@ -4,9 +4,9 @@
 
 :root { color-scheme: dark; }
 html { scroll-behavior: smooth; scroll-padding-top: 84px; }
-body { @apply bg-ink text-white font-sans antialiased; min-width: 320px; overflow-x: hidden; }
-::selection { background: #38E1FF; color: #050B1A; }
-:focus-visible { outline: 2px solid #38E1FF; outline-offset: 3px; border-radius: 6px; }
+body { @apply bg-ink text-brand-cream font-sans antialiased; min-width: 320px; overflow-x: hidden; }
+::selection { background: #FEAAC0; color: #121212; }
+:focus-visible { outline: 2px solid #FEAAC0; outline-offset: 3px; border-radius: 6px; }
 
 @layer components {
   .container-x { @apply mx-auto w-full max-w-7xl px-5 sm:px-8; }
@@ -15,13 +15,14 @@ body { @apply bg-ink text-white font-sans antialiased; min-width: 320px; overflo
   .h2 { @apply font-display text-4xl font-bold leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl; }
   .lead { @apply mt-5 max-w-2xl text-base leading-relaxed text-slate-300 sm:text-lg; }
   .card { @apply relative rounded-3xl border border-white/10 bg-white/[0.04] p-6 backdrop-blur-sm transition duration-300; }
-  .card-hover { @apply hover:-translate-y-1 hover:border-brand-cyan/40 hover:bg-white/[0.07] hover:shadow-[0_20px_60px_-20px_rgba(56,225,255,0.35)]; }
+  .card-hover { @apply hover:-translate-y-1 hover:border-brand-cyan/40 hover:bg-white/[0.07] hover:shadow-[0_20px_60px_-20px_rgba(254,170,192,0.30)]; }
   .chip { @apply inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-medium text-slate-200; }
   .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-6 py-3 text-sm font-semibold transition duration-150 will-change-transform; }
-  .btn-primary { @apply btn bg-gradient-to-r from-brand-cyan to-brand-blue text-ink shadow-[0_5px_0_#1f3f99] hover:-translate-y-0.5 hover:shadow-[0_7px_0_#1f3f99] active:translate-y-[3px] active:shadow-[0_2px_0_#1f3f99]; }
+  .btn-primary { @apply btn bg-brand-blue text-white shadow-[0_5px_0_#0B1B4A] hover:-translate-y-0.5 hover:bg-[#3363D8] hover:shadow-[0_7px_0_#0B1B4A] active:translate-y-[3px] active:shadow-[0_2px_0_#0B1B4A]; }
+  .btn-pink { @apply btn bg-brand-cyan text-ink shadow-[0_5px_0_#9C3D5E] hover:-translate-y-0.5 hover:shadow-[0_7px_0_#9C3D5E] active:translate-y-[3px] active:shadow-[0_2px_0_#9C3D5E]; }
   .btn-ghost { @apply btn border border-white/20 bg-white/5 text-white shadow-[0_4px_0_rgba(255,255,255,0.08)] hover:border-white/40 hover:bg-white/10 active:translate-y-[2px] active:shadow-none; }
   .btn-disabled { @apply btn cursor-not-allowed border border-white/10 bg-white/5 text-slate-400; }
-  .text-gradient { @apply bg-gradient-to-r from-brand-cyan via-white to-brand-blue bg-clip-text text-transparent; background-size: 200% auto; }
+  .text-gradient { @apply bg-gradient-to-r from-brand-cyan via-brand-cream to-brand-sky bg-clip-text text-transparent; background-size: 200% auto; }
 }
 
 .grid-bg {

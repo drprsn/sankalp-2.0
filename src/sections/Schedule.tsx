@@ -27,7 +27,7 @@ export function Schedule({ now }: { now: number }) {
           <Reveal className="flex rounded-full border border-white/10 bg-white/5 p-1" >
             {SCHEDULE.map((d, i) => (
               <button key={d.day} onClick={() => setTab(i)} className={`relative rounded-full px-5 py-2.5 text-sm font-semibold transition ${tab === i ? 'text-ink' : 'text-slate-300 hover:text-white'}`}>
-                {tab === i && <motion.span layoutId="day-pill" className="absolute inset-0 rounded-full bg-gradient-to-r from-brand-cyan to-brand-blue" />}
+                {tab === i && <motion.span layoutId="day-pill" className="absolute inset-0 rounded-full bg-brand-cyan" />}
                 <span className="relative">{d.day} · {i === 0 ? 'Fri 8' : 'Sat 9'}</span>
               </button>
             ))}
@@ -37,7 +37,7 @@ export function Schedule({ now }: { now: number }) {
         <Reveal className="mt-10">
           <div className="flex items-center justify-between font-mono text-xs text-slate-400"><span>Hour 0 · Fri 2:00 PM</span><span>Hour 24 · Sat 2:00 PM</span></div>
           <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10">
-            <motion.div className="h-full rounded-full bg-gradient-to-r from-brand-cyan via-brand-blue to-brand-lime" initial={{ width: 0 }} whileInView={{ width: `${elapsed * 100}%` }} viewport={{ once: true }} transition={{ duration: 1.2 }} />
+            <motion.div className="h-full rounded-full bg-gradient-to-r from-brand-cyan via-brand-sky to-brand-lime" initial={{ width: 0 }} whileInView={{ width: `${elapsed * 100}%` }} viewport={{ once: true }} transition={{ duration: 1.2 }} />
           </div>
           <p className="mt-2 text-right font-mono text-xs text-slate-500">{elapsed === 0 ? 'Not started' : elapsed === 1 ? 'Completed' : `${Math.floor(elapsed * 24)} h elapsed`}</p>
         </Reveal>
@@ -52,7 +52,7 @@ export function Schedule({ now }: { now: number }) {
                 const Icon = ICON[type];
                 return (
                   <li key={s.start} className={`group flex items-center gap-4 rounded-2xl border p-4 transition sm:gap-6 sm:p-5 ${
-                    st === 'live' ? 'border-brand-cyan bg-brand-cyan/10 shadow-[0_0_40px_-10px_rgba(56,225,255,0.6)]' : 'border-white/10 bg-white/[0.03] hover:border-white/25 hover:bg-white/[0.06]'
+                    st === 'live' ? 'border-brand-cyan bg-brand-cyan/10 shadow-[0_0_40px_-10px_rgba(254,170,192,0.6)]' : 'border-white/10 bg-white/[0.03] hover:border-white/25 hover:bg-white/[0.06]'
                   } ${st === 'done' ? 'opacity-50' : ''}`}>
                     <span className="w-20 shrink-0 font-mono text-sm font-semibold text-white sm:w-24 sm:text-base">{s.time}</span>
                     <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${COLOR[type]}`}><Icon size={18} /></span>

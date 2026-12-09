@@ -18,7 +18,7 @@ export function Timeline({ now }: { now: number }) {
 
         <ol ref={ref} className="relative mt-16 space-y-6 pl-10 sm:pl-14">
           <div className="absolute bottom-2 left-[15px] top-2 w-[2px] bg-white/10 sm:left-[23px]" aria-hidden />
-          <motion.div style={{ scaleY: line }} className="absolute bottom-2 left-[15px] top-2 w-[2px] origin-top bg-gradient-to-b from-brand-cyan via-brand-blue to-brand-lime sm:left-[23px]" aria-hidden />
+          <motion.div style={{ scaleY: line }} className="absolute bottom-2 left-[15px] top-2 w-[2px] origin-top bg-gradient-to-b from-brand-cyan via-brand-sky to-brand-lime sm:left-[23px]" aria-hidden />
           {KEY_DATES.map((k, i) => {
             const s = statusOf(now, k.start, k.end);
             const when = sameDay(k.start, k.end) ? fmtDay(k.start) : `${fmtDay(k.start)} → ${fmtDay(k.end)}`;

@@ -5,7 +5,7 @@ import { GALLERY, type Shot } from '../data/gallery';
 import { Reveal, SectionHead } from '../components/ui';
 
 const EXTS = ['jpg', 'jpeg', 'JPG', 'JPEG', 'png', 'webp'];
-const ACCENT: Record<string, string> = { Winners: '#FFD166', Evaluation: '#38E1FF', Moments: '#FF6B8B' };
+const ACCENT: Record<string, string> = { Winners: '#FFD166', Evaluation: '#FEAAC0', Moments: '#FF6B8B' };
 const PAGE = 18;
 
 /** Tries .jpg, .jpeg, .png … until the file loads; shows a placeholder if none exists. */

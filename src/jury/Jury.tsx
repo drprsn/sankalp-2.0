@@ -17,7 +17,7 @@ function Login({ onIn }: { onIn: (t: string, rounds: string[]) => void }) {
     catch (x) { setErr(x instanceof Error ? x.message : 'Login failed'); } finally { setBusy(false); }
   };
   return (
-    <div className="grid min-h-screen place-items-center bg-[radial-gradient(ellipse_at_top,#12306b_0%,#050B1A_60%)] p-5">
+    <div className="grid min-h-screen place-items-center bg-[radial-gradient(ellipse_at_top,#1B3A7A_0%,#121212_60%)] p-5">
       <form onSubmit={go} className="w-full max-w-sm rounded-3xl border border-white/10 bg-navy-900/80 p-8 backdrop-blur">
         <span className="mx-auto block w-max rounded-xl bg-white p-2"><img src={EVENT.logoSmall} alt="SANKALP 2.0" className="h-14 w-auto" /></span>
         <h1 className="mt-6 flex items-center justify-center gap-2 font-display text-2xl font-bold"><Gavel size={22} className="text-brand-cyan" /> Jury portal</h1>

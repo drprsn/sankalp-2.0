@@ -31,7 +31,7 @@ function Criteria() {
           <li key={k + label}>
             <div className="flex justify-between text-sm"><span>{label}</span><span className="font-mono text-brand-cyan">{pct} marks</span></div>
             <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10">
-              <motion.div key={k} className="h-full rounded-full bg-gradient-to-r from-brand-cyan to-brand-blue" initial={{ width: 0 }} animate={{ width: `${(pct / Math.max(...c.items.map((x) => x[1]))) * 100}%` }} transition={{ duration: 0.8, delay: i * 0.08, ease: 'easeOut' }} />
+              <motion.div key={k} className="h-full rounded-full bg-gradient-to-r from-brand-cyan to-brand-sky" initial={{ width: 0 }} animate={{ width: `${(pct / Math.max(...c.items.map((x) => x[1]))) * 100}%` }} transition={{ duration: 0.8, delay: i * 0.08, ease: 'easeOut' }} />
             </div>
           </li>
         ))}
@@ -75,7 +75,7 @@ export function Prizes() {
 
         <Reveal className="mx-auto mt-14 max-w-4xl">
           <TiltCard className="relative overflow-hidden rounded-[2rem] border border-brand-cyan/30 bg-gradient-to-br from-navy-700/60 via-navy-900 to-ink p-10 text-center sm:p-14">
-            <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(56,225,255,0.25),transparent_60%)]" />
+            <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(254,170,192,0.25),transparent_60%)]" />
             <Trophy className="relative mx-auto text-brand-cyan" size={56} strokeWidth={1.5} />
             <p className="relative mt-4 font-mono text-xs uppercase tracking-[0.3em] text-slate-400">Total prize pool</p>
             <p className="relative mt-2 font-display text-6xl font-bold sm:text-8xl"><CountUp to={EVENT.prizePool} prefix="₹" />*</p>

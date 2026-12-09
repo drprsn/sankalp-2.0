@@ -43,7 +43,7 @@ export function Intro() {
     <AnimatePresence>
       {show && cur && (
         <motion.div className="fixed inset-0 z-[90] overflow-y-auto bg-ink" initial={{ opacity: 1 }} exit={{ opacity: 0, scale: 1.04 }} transition={{ duration: 0.45 }} role="dialog" aria-label="SANKALP 2.0 posters">
-          <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top,#12306b_0%,#050B1A_65%)]" />
+          <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top,#1B3A7A_0%,#121212_65%)]" />
           <div className="grid-bg pointer-events-none fixed inset-0 opacity-60" />
           <div className="relative mx-auto flex min-h-full max-w-7xl flex-col px-5 py-5 sm:px-8">
             <div className="flex items-center justify-between">

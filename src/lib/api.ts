@@ -4,7 +4,7 @@ import { GALLERY } from '../data/gallery';
 import { DAY_PROBLEMS, SCREENING_PROBLEMS } from '../data/problems';
 import { SHORTLISTED, WAITLISTED, WINNERS } from '../data/results';
 import { FACULTY } from '../data/faculty';
-import { CONTACTS, FUNCTIONS, JUDGES, TEAM } from '../data/team';
+import { CONTACTS, FUNCTIONS, JUDGES, MENTORS, PARTNERS, TEAM, type TeamGroup } from '../data/team';
 import { UPDATES } from '../data/updates';
 
 export const apiReady = () => !!API_URL;
@@ -32,7 +32,7 @@ export const LINK_KEYS = ['email', 'instagram', 'rulebook', 'consentLetter', 'pp
 /** Lists the admin panel can replace, with the built-in defaults. */
 export const LISTS = {
   updates: UPDATES, keyDates: KEY_DATES, schedule: SCHEDULE, problems: SCREENING_PROBLEMS, dayProblems: DAY_PROBLEMS,
-  team: TEAM, judges: JUDGES, gallery: GALLERY, faq: FAQ, winners: WINNERS,
+  team: TEAM, judges: JUDGES, mentors: MENTORS, partners: PARTNERS, gallery: GALLERY, faq: FAQ, winners: WINNERS,
   faculty: FACULTY, contacts: CONTACTS,
   posters: POSTERS, rules: RULE_GROUPS, facilities: FACILITIES, bring: BRING_LIST, pptStructure: PPT_STRUCTURE, functions: FUNCTIONS,
 } as const;
@@ -45,13 +45,20 @@ export type RemoteConfig = {
 
 const replace = (target: unknown[], src: unknown) => { if (Array.isArray(src)) target.splice(0, target.length, ...src); };
 
+/** Team groups follow the built-in committee order; saved members are kept for groups with the same id. */
+export function mergeTeam(defaults: TeamGroup[], saved: unknown): TeamGroup[] {
+  if (!Array.isArray(saved)) return JSON.parse(JSON.stringify(defaults));
+  const byId = new Map((saved as TeamGroup[]).filter((g) => g && g.id).map((g) => [g.id, g]));
+  return defaults.map((d) => { const g = byId.get(d.id); return g ? { ...d, title: g.title || d.title, subtitle: g.subtitle ?? d.subtitle, members: Array.isArray(g.members) ? g.members : d.members } : JSON.parse(JSON.stringify(d)); });
+}
+
 export function applyRemote(c: RemoteConfig) {
   const s = c.settings ?? {};
   const ev = EVENT as Record<string, unknown>;
   const ln = LINKS as Record<string, unknown>;
   for (const k of SETTING_KEYS) if (s[k] !== undefined && s[k] !== '') ev[k] = k === 'prizePool' || k === 'feePerParticipant' ? Number(s[k]) : s[k];
   for (const k of LINK_KEYS) if (typeof s[k] === 'string') ln[k] = s[k];
-  (Object.keys(LISTS) as (keyof typeof LISTS)[]).forEach((k) => replace(LISTS[k] as unknown[], c[k]));
+  (Object.keys(LISTS) as (keyof typeof LISTS)[]).forEach((k) => replace(LISTS[k] as unknown[], k === 'team' && c.team ? mergeTeam(DEFAULTS.team, c.team) : c[k]));
   const cr = (c as { criteria?: typeof CRITERIA }).criteria;
   if (cr && cr.round1 && cr.final) Object.assign(CRITERIA, cr);
   replace(SHORTLISTED, c.shortlist);

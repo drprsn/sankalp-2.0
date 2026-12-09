@@ -27,14 +27,14 @@ export type Problem = {
 };
 
 export const TRACKS: { name: Track; code: string; color: string; full: string }[] = [
-  { name: 'CSE', code: 'CSE', color: '#38E1FF', full: 'Computer Science & Engineering' },
+  { name: 'CSE', code: 'CSE', color: '#C5EFFF', full: 'Computer Science & Engineering' },
   { name: 'DE', code: 'DE', color: '#A78BFA', full: 'Data Engineering' },
-  { name: 'IECT', code: 'IECT', color: '#4F7CFF', full: 'Information Engineering and Computational Technology' },
+  { name: 'IECT', code: 'IECT', color: '#9DB8FF', full: 'Information Engineering and Computational Technology' },
   { name: 'ECE', code: 'ECE', color: '#FF6B8B', full: 'Electronics & Communication Engineering' },
   { name: 'EEE', code: 'EEE', color: '#FFD166', full: 'Electrical & Electronics Engineering' },
   { name: 'ME', code: 'ME', color: '#FF9F43', full: 'Mechanical Engineering' },
   { name: 'CHEM', code: 'CHEM', color: '#2DD4BF', full: 'Chemical Engineering' },
-  { name: 'CIVIL', code: 'CIV', color: '#B8FF5C', full: 'Civil Engineering' },
+  { name: 'CIVIL', code: 'CIV', color: '#E3F59A', full: 'Civil Engineering' },
   { name: 'MULTI', code: 'MULTI', color: '#F0997B', full: 'Multidisciplinary (any mix of branches)' },
 ];
 

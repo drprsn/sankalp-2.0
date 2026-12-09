@@ -296,6 +296,7 @@ export const NAV = [
   { label: 'Schedule', href: '#schedule' },
   { label: 'Prizes', href: '#prizes' },
   { label: 'Gallery', href: '#gallery' },
+  { label: 'Judges & Mentors', href: '#experts' },
   { label: 'Team', href: '#team' },
   { label: 'FAQ', href: '#faq' },
 ];

@@ -96,7 +96,7 @@ export function Footer() {
       <motion.a
         href="#top" aria-label="Back to top"
         initial={false} animate={{ opacity: show ? 1 : 0, y: show ? 0 : 20, pointerEvents: show ? 'auto' : 'none' }}
-        className="fixed bottom-6 right-6 z-40 grid h-12 w-12 place-items-center rounded-full bg-gradient-to-br from-brand-cyan to-brand-blue text-ink shadow-lg shadow-brand-cyan/30"
+        className="fixed bottom-6 right-6 z-40 grid h-12 w-12 place-items-center rounded-full bg-brand-cyan text-ink shadow-lg shadow-brand-cyan/30"
       >
         <ArrowUp size={20} />
       </motion.a>

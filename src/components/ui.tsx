@@ -51,14 +51,14 @@ export function CountUp({ to, prefix = '', suffix = '', duration = 1.6 }: { to: 
 }
 
 /** Card that tilts slightly toward the pointer. */
-export function TiltCard({ children, className = '' }: { children: ReactNode; className?: string }) {
+export function TiltCard({ children, className = '', style: base }: { children: ReactNode; className?: string; style?: React.CSSProperties }) {
   const ref = useRef<HTMLDivElement>(null);
   const [style, setStyle] = useState<React.CSSProperties>({});
   return (
     <div
       ref={ref}
       className={className}
-      style={{ ...style, transformStyle: 'preserve-3d', transition: 'transform .25s ease-out' }}
+      style={{ ...base, ...style, transformStyle: 'preserve-3d', transition: 'transform .25s ease-out' }}
       onPointerMove={(e) => {
         if (e.pointerType !== 'mouse' || !ref.current) return;
         const r = ref.current.getBoundingClientRect();

@@ -11,6 +11,8 @@ const STEPS = [
   { icon: Trophy, n: '05', title: 'Demo & win', when: '9 Jan', text: 'Code freeze at 2:00 PM, submit GitHub link, demonstrate to judges, celebrate at the valedictory.' },
 ];
 
+const PASTEL = ['#F9FFA5', '#FEAAC0', '#C5EFFF', '#DCD0FE', '#C8F5D8'];
+
 export function Rounds() {
   return (
     <section id="rounds" className="section bg-gradient-to-b from-transparent via-navy-900/50 to-transparent">
@@ -21,11 +23,11 @@ export function Rounds() {
           <div className="absolute left-0 right-0 top-[52px] hidden h-px bg-gradient-to-r from-transparent via-brand-cyan/40 to-transparent md:block" aria-hidden />
           {STEPS.map((s, i) => (
             <Reveal key={s.n} delay={i * 0.1}>
-              <TiltCard className="card card-hover h-full text-center">
-                <span className="relative mx-auto grid h-14 w-14 place-items-center rounded-2xl border border-brand-cyan/30 bg-navy-900 text-brand-cyan shadow-[0_0_30px_-5px_rgba(56,225,255,0.5)]"><s.icon size={24} /></span>
-                <p className="mt-4 font-mono text-xs text-brand-cyan">{s.n} · {s.when}</p>
-                <h3 className="mt-2 font-display text-lg font-semibold">{s.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-slate-400">{s.text}</p>
+              <TiltCard className="h-full rounded-3xl p-6 text-center text-ink shadow-[0_6px_0_rgba(0,0,0,0.35)] transition hover:-translate-y-1" style={{ background: PASTEL[i % PASTEL.length] }}>
+                <span className="relative mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-ink text-brand-cream"><s.icon size={24} /></span>
+                <p className="mt-4 inline-block rounded-full bg-ink px-2.5 py-0.5 font-mono text-[11px] text-brand-cream">{s.n} · {s.when}</p>
+                <h3 className="mt-2 font-display text-lg font-bold">{s.title}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-ink/75">{s.text}</p>
               </TiltCard>
             </Reveal>
           ))}

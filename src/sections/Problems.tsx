@@ -6,7 +6,7 @@ import { DAY_PER_TRACK, DAY_PROBLEMS, SCREENING_PROBLEMS, TRACKS, type Problem }
 import { Reveal, SectionHead } from '../components/ui';
 import { fmtDay, splitDuration, t } from '../lib/time';
 
-const colorOf = (p: Problem) => TRACKS.find((x) => x.name === p.track)?.color ?? '#38E1FF';
+const colorOf = (p: Problem) => TRACKS.find((x) => x.name === p.track)?.color ?? '#FEAAC0';
 
 function Detail({ p, onClose, eventDay }: { p: Problem; onClose: () => void; eventDay?: boolean }) {
   const [copied, setCopied] = useState(false);
@@ -181,7 +181,7 @@ export function Problems({ now }: { now: number }) {
               const on = track === i;
               return (
                 <button key={tr.name} onClick={() => setTrack(i)} className="shrink-0 rounded-full border px-4 py-1.5 text-xs font-semibold transition"
-                  style={on ? { background: tr.color, borderColor: tr.color, color: '#050B1A' } : { borderColor: 'rgba(255,255,255,.15)', color: '#cbd5e1' }}>
+                  style={on ? { background: tr.color, borderColor: tr.color, color: '#121212' } : { borderColor: 'rgba(255,255,255,.15)', color: '#cbd5e1' }}>
                   {tr.name} · {SCREENING_PROBLEMS.filter((p) => p.track === tr.name).length}
                 </button>
               );

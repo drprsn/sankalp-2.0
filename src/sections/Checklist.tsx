@@ -37,7 +37,7 @@ export function Checklist() {
             <svg width="140" height="140" viewBox="0 0 140 140" className="-rotate-90" aria-hidden>
               <circle cx="70" cy="70" r={R} stroke="rgba(255,255,255,.1)" strokeWidth="10" fill="none" />
               <motion.circle cx="70" cy="70" r={R} stroke="url(#g)" strokeWidth="10" fill="none" strokeLinecap="round" strokeDasharray={C} animate={{ strokeDashoffset: C - (C * pct) / 100 }} transition={{ duration: 0.6 }} />
-              <defs><linearGradient id="g"><stop offset="0" stopColor="#38E1FF" /><stop offset="1" stopColor="#B8FF5C" /></linearGradient></defs>
+              <defs><linearGradient id="g"><stop offset="0" stopColor="#FEAAC0" /><stop offset="1" stopColor="#F9E784" /></linearGradient></defs>
             </svg>
             <div>
               <p className="font-display text-5xl font-bold">{pct}%</p>
