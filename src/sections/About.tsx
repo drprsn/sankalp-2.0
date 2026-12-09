@@ -30,7 +30,7 @@ function Collab() {
         <div className="grid-bg absolute inset-0 opacity-60" />
         <div className="relative grid grid-cols-1 items-center gap-10 lg:grid-cols-2">
           <div>
-            <p className="eyebrow">Not a CSE event. A campus event.</p>
+            <p className="eyebrow">One campus. All departments. One massive event. for all</p>
             <h3 className="mt-4 font-display text-3xl font-bold leading-tight sm:text-5xl">Best ideas come from <span className="text-gradient">mixed teams.</span></h3>
             <p className="mt-5 text-slate-300">SANKALP is not tied to any single programme. A CIV student who knows roads, an ME student who knows machines, a CHEM student who knows materials, an ECE student who knows sensors and a CSE student who writes code — together they build what none could alone. With AI tools allowed, everyone can build.</p>
             <ul className="mt-6 grid gap-3 sm:grid-cols-2">
