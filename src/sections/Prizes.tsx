@@ -107,7 +107,7 @@ export function Prizes() {
 
         <div className="mx-auto mt-10 max-w-4xl">
           <Criteria />
-          <p className="mt-4 text-center text-sm text-slate-400">Event day: Round 1 (20) + Round 2 (20) + Round 3 final jury (60) = 100 marks. Presentation and explanation carry the most weight, so non-coders using AI tools get an equal chance.</p>
+          <p className="mt-4 text-center text-sm text-slate-400">Screening (Round 1 PPT) is marked out of 50. Event day: Round 1 (20) + Round 2 (20) + Round 3 final jury (60) = 100 marks. Presentation and explanation carry the most weight, so non-coders using AI tools get an equal chance.</p>
         </div>
       </div>
     </section>

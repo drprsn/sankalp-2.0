@@ -32,7 +32,7 @@ const PROG_HEADERS = ['Key', 'Team ID', 'Checkpoint', 'Data (JSON)', 'Updated', 
 const REQ_HEADERS = ['Request ID', 'Team ID', 'Team name', 'Type', 'Details (JSON)', 'Reason', 'Status', 'Requested at', 'Decided at', 'Admin note'];
 
 const DEFAULT_CRITERIA = {
-  round1: { label: 'Screening (Round 1 PPT) · 100', items: [['Problem understanding', 25], ['Feasibility of the solution', 25], ['Technical approach and execution', 20], ['Innovation and originality', 20], ['Presentation', 10]] },
+  round1: { label: 'Screening (Round 1 PPT) · 50', items: [['Problem understanding', 12], ['Feasibility of the solution', 12], ['Use of technology in the solution', 10], ['Innovation and originality', 10], ['Presentation quality', 6]] },
   day1: { label: 'Event Round 1 · Problem understanding · 20', items: [['Problem understanding and domain insight', 8], ['Scope: the one feature (MVC) to build', 6], ['Team roles and plan, incl. AI tools', 6]] },
   day2: { label: 'Event Round 2 · Midnight checkpoint · 20', items: [['Core flow working (even roughly)', 8], ['Progress against the plan', 6], ['Every member can explain the work', 6]] },
   final: { label: 'Event Round 3 · Final jury · 60', items: [['Presentation and pitch clarity', 15], ['Explanation and Q&A by every member (incl. AI use)', 15], ['Problem–solution fit and impact', 10], ['Innovation and usefulness', 8], ['Working prototype and demo', 12]] },
@@ -118,6 +118,7 @@ function setConfigKey_(key, value) {
   if (json.length > 49000) throw new Error('"' + key + '" is too large to save.');
   const i = keys.indexOf(key);
   if (i >= 0) sh.getRange(i + 2, 2).setValue(json); else sh.appendRow([key, json]);
+  bust_();
 }
 const settings_ = () => getConfig_().settings || {};
 const criteria_ = () => Object.assign({}, DEFAULT_CRITERIA, getConfig_().criteria || {});
@@ -135,6 +136,16 @@ function members_(r) {
 const emailsOf_ = (r) => members_(r).map((m) => m.email).filter((e) => /@/.test(e));
 const leaderEmail_ = (r) => { const m = members_(r)[0]; return m && /@/.test(m.email) ? [m.email] : []; };
 const truthy_ = (v) => v === true || String(v) === 'true';
+/** Team names are compared without capitals, spaces or symbols: "Code Crusaders" = "code-crusaders" = "CodeCrusaders". */
+const nameKey_ = (n) => String(n || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+function nameTaken_(name, exceptTeamId) { const k = nameKey_(name); return !!k && regs_().some((r) => r['Team ID'] !== exceptTeamId && nameKey_(r['Team name']) === k); }
+/** Next Team ID: one more than the highest existing number, never below the admin's starting number. */
+function nextTeamNo_(existing) {
+  const s = settings_(); const start = Number(s.teamIdStart) > 0 ? Number(s.teamIdStart) : ID_START;
+  const maxNo = existing.reduce((m, r) => Math.max(m, Number(String(r['Team ID']).replace(/\D/g, '')) || 0), 0);
+  return Math.max(maxNo + 1, start);
+}
+const fileSafe_ = (t) => String(t || '').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_').slice(0, 40) || 'Team';
 
 /* Round 1 mentors: any faculty member, at most `mentorCap` teams each (admin can change per person; 0 = not available). */
 function mentorInfo_() {
@@ -189,12 +200,25 @@ function memberError_(m, label) {
 function doGet(e) {
   try {
     const a = e.parameter.action || 'config';
-    if (a === 'config') return out_(publicConfig_());
+    if (a === 'config') return out_(cachedPublicConfig_());
     if (a === 'status') return out_(status_(e.parameter.teamId, e.parameter.email));
     if (a === 'mentors') return out_(mentorInfo_());
+    if (a === 'checkName') return out_({ ok: true, taken: nameTaken_(clean_(e.parameter.name, 60)) });
     return out_({ ok: false, error: 'Unknown action' });
   } catch (err) { return out_({ ok: false, error: String(err.message || err) }); }
 }
+
+/* Public settings are cached for 2 minutes so the website loads fast. Any change by admin, a new registration or a
+   status change clears the cache at once. */
+function cachedPublicConfig_() {
+  const c = CacheService.getScriptCache();
+  const hit = c.get('pubcfg');
+  if (hit) { try { return JSON.parse(hit); } catch (e) { /* rebuild */ } }
+  const res = publicConfig_();
+  try { const txt = JSON.stringify(res); if (txt.length < 95000) c.put('pubcfg', txt, 120); } catch (e) { /* too large to cache */ }
+  return res;
+}
+function bust_() { try { CacheService.getScriptCache().remove('pubcfg'); } catch (e) { /* ignore */ } }
 
 function publicConfig_() {
   const cfg = getConfig_();
@@ -267,6 +291,9 @@ function doPost(e) {
     if (a === 'applyShortlist') { lock.waitLock(25000); return out_(applyShortlist_(b)); }
     if (a === 'resendRegEmails') return out_(resendRegEmails_());
     if (a === 'uploadImage') return out_(uploadImage_(b));
+    if (a === 'uploadDoc') return out_(uploadDoc_(b));
+    if (a === 'deleteTeam') { lock.waitLock(20000); return out_(deleteTeam_(b.teamId)); }
+    if (a === 'nextTeamId') return out_({ ok: true, next: 'SANKALP' + nextTeamNo_(regs_()), count: regs_().length });
     if (a === 'listRequests') return out_({ ok: true, rows: table_(SH.REQ, REQ_HEADERS) });
     if (a === 'decideRequest') { lock.waitLock(20000); return out_(decideRequest_(b)); }
     if (a === 'listJudges') return out_({ ok: true, rows: table_(SH.JURY, JURY_HEADERS).map((j) => ({ username: j['Username'], name: j['Name'], designation: j['Designation'], rounds: String(j['Rounds']).split(',').filter(Boolean), active: j['Active'] === true })) });
@@ -331,24 +358,24 @@ function register_(b) {
   const used = new Set(existing.flatMap((r) => String(r['All roll numbers']).split(',').map((x) => x.trim()).filter(Boolean)));
   const clash = rolls.find((r) => used.has(r));
   if (clash) return { ok: false, error: 'Roll number ' + clash + ' is already in another team. Each student can be in only one team.' };
-  if (existing.some((r) => String(r['Team name']).toLowerCase() === team.toLowerCase())) return { ok: false, error: 'This team name is already taken.' };
+  if (existing.some((r) => nameKey_(r['Team name']) === nameKey_(team))) return { ok: false, error: 'The team name “' + team + '” is already taken by another team. Please choose a different name.' };
 
-  const maxNo = existing.reduce((m, r) => Math.max(m, Number(String(r['Team ID']).replace(/\D/g, '')) || 0), ID_START - 1);
-  const teamId = 'SANKALP' + (maxNo + 1);
-  const safe = team.replace(/[^\w\- ]+/g, '').replace(/\s+/g, '_').slice(0, 40);
+  const teamId = 'SANKALP' + nextTeamNo_(existing);
+  const safe = fileSafe_(team);
   const root = DriveApp.getFolderById(P().getProperty('FOLDER_ID'));
   const folder = root.createFolder(teamId + '_' + safe);
   let ppt;
   try {
-    ppt = saveFile_(folder, b.file, teamId + '_PPT_' + safe, ['ppt', 'pptx', 'pdf'], MAX_PPT_MB);
+    ppt = saveFile_(folder, b.file, teamId + '_' + safe, ['ppt', 'pptx', 'pdf'], MAX_PPT_MB); // e.g. SANKALP201_Code_Crusaders.pptx
     ppt.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); // jury can preview with the link
-    raw.forEach((m, i) => { members[i].idCard = saveFile_(folder, m.idCard, teamId + '_ID_' + (i + 1) + '_' + members[i].roll, ['jpg', 'jpeg', 'png', 'webp', 'pdf'], MAX_ID_MB).getUrl(); });
+    raw.forEach((m, i) => { members[i].idCard = saveFile_(folder, m.idCard, teamId + '_' + safe + '_ID_M' + (i + 1) + '_' + members[i].roll, ['jpg', 'jpeg', 'png', 'webp', 'pdf'], MAX_ID_MB).getUrl(); });
   } catch (err) { folder.setTrashed(true); return { ok: false, error: err.message }; }
 
   const row = [teamId, new Date(), team, clean_(b.problemId, 20), clean_(b.problemTitle, 120), members.length];
   for (let i = 0; i < MAX_MEMBERS; i++) { const m = members[i]; row.push.apply(row, m ? MKEYS.map((k) => (k === 'phone' ? "'" + m[k] : m[k])) : MKEYS.map(() => '')); }
   row.push(rolls.join(', '), folder.getUrl(), ppt.getUrl(), 'Submitted', false, '', '', '', mentor, mentorDept);
   sheet_(SH.REG).appendRow(row);
+  bust_();
 
   const r = regs_().find((x) => x['Team ID'] === teamId);
   const sent = sendRegEmail_(r);
@@ -391,7 +418,7 @@ function requestChange_(b) {
   if (b.type === 'name') {
     const nn = clean_(b.newName, 60);
     if (!nn) return { ok: false, error: 'Enter the new team name.' };
-    if (regs_().some((x) => String(x['Team name']).toLowerCase() === nn.toLowerCase())) return { ok: false, error: 'That team name is already taken.' };
+    if (nameTaken_(nn)) return { ok: false, error: 'That team name is already taken by another team.' };
     details = { newName: nn, oldName: r['Team name'] };
   } else if (b.type === 'member') {
     const idx = Number(b.memberIndex);
@@ -416,6 +443,7 @@ function requestChange_(b) {
 }
 
 function decideRequest_(b) {
+  bust_();
   const q = table_(SH.REQ, REQ_HEADERS).find((x) => x['Request ID'] === b.requestId);
   if (!q) return { ok: false, error: 'Request not found.' };
   if (q['Status'] !== 'Pending') return { ok: false, error: 'This request is already ' + q['Status'] + '.' };
@@ -425,7 +453,7 @@ function decideRequest_(b) {
   const note = clean_(b.note, 300);
   if (b.approve) {
     if (q['Type'] === 'Team name') {
-      if (regs_().some((x) => x['Team ID'] !== r['Team ID'] && String(x['Team name']).toLowerCase() === d.newName.toLowerCase())) return { ok: false, error: 'That team name is now taken by another team.' };
+      if (nameTaken_(d.newName, r['Team ID'])) return { ok: false, error: 'That team name is now taken by another team.' };
       setCell_(SH.REG, REG_HEADERS, r._row, 'Team name', d.newName);
       r['Team name'] = d.newName;
     } else {
@@ -451,6 +479,7 @@ function decideRequest_(b) {
 /* ================================================================= STATUS */
 
 function setStatus_(updates) {
+  bust_();
   const all = regs_();
   updates.forEach((u) => {
     const r = all.find((x) => x['Team ID'] === u.teamId);
@@ -503,6 +532,32 @@ function applyShortlist_(b) {
   }
   if (b.publish) { const cfg = getConfig_(); const st = cfg.settings || {}; st.resultsPublished = true; setConfigKey_('settings', st); }
   return { ok: true, updated: updates.length, mail };
+}
+
+/** Admin deletes a response: the sheet row, its Drive folder (PPT + ID cards go to Drive trash), marks and progress. */
+function deleteTeam_(teamId) {
+  const id = clean_(teamId, 20);
+  const r = regs_().find((x) => x['Team ID'] === id);
+  if (!r) return { ok: false, error: 'Team ' + id + ' not found.' };
+  let files = 'not found';
+  try { DriveApp.getFolderById(fileId_(r['Team folder'])).setTrashed(true); files = 'moved to Drive trash'; } catch (e) { /* folder already gone */ }
+  sheet_(SH.REG).deleteRow(r._row);
+  [[SH.SCORES, SCORE_HEADERS], [SH.PROG, PROG_HEADERS]].forEach(([name, headers]) => {
+    table_(name, headers).filter((x) => x['Team ID'] === id).reverse().forEach((x) => sheet_(name).deleteRow(x._row));
+  });
+  bust_();
+  return { ok: true, deleted: id, team: r['Team name'], files, next: 'SANKALP' + nextTeamNo_(regs_()) };
+}
+
+/** Admin uploads a document (PPT template, rule book, consent letter). Returns a direct download link. */
+function uploadDoc_(b) {
+  const bytes = Utilities.base64Decode(String(b.data || ''));
+  if (!bytes.length || bytes.length > 15 * 1048576) return { ok: false, error: 'File must be under 15 MB.' };
+  const ext = String(b.name || '').split('.').pop().toLowerCase();
+  if (['ppt', 'pptx', 'pdf', 'doc', 'docx'].indexOf(ext) < 0) return { ok: false, error: 'Upload a PPT, PPTX, PDF, DOC or DOCX file.' };
+  const file = DriveApp.getFolderById(P().getProperty('ASSET_FOLDER_ID')).createFile(Utilities.newBlob(bytes, b.type || 'application/octet-stream', clean_(b.name, 100)));
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  return { ok: true, url: 'https://drive.google.com/uc?export=download&id=' + file.getId(), name: file.getName() };
 }
 
 function uploadImage_(b) {
@@ -578,6 +633,7 @@ function judgeData_(b) {
 }
 
 function judgeScore_(b) {
+  bust_();
   const j = judge_(b.token);
   const round = roundOk_(b.round) ? b.round : 'round1';
   if (j.rounds.indexOf(round) < 0) return { ok: false, error: 'You do not have access to this round.' };

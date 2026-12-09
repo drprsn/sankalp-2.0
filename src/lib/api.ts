@@ -90,23 +90,29 @@ export function applyRemote(c: RemoteConfig) {
 const CACHE = 'sankalp2-config';
 
 /** Load live settings (2.5 s limit). Falls back to the last saved copy, then to the built-in values. */
+/**
+ * Live settings from the admin panel. Apps Script can take 3–7 s to answer, so:
+ * - with a saved copy: apply it at once, fetch fresh settings in the background, and tell the page if they changed;
+ * - first visit (no copy): wait up to 9 s before falling back to the built-in values.
+ */
 export async function loadRemoteConfig() {
   if (!API_URL) return;
-  try {
-    const cached = localStorage.getItem(CACHE);
-    if (cached) applyRemote(JSON.parse(cached));
-  } catch { /* ignore */ }
-  try {
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 2500);
-    const r = await fetch(API_URL + '?action=config', { signal: ctl.signal });
-    clearTimeout(timer);
+  let cached: string | null = null;
+  try { cached = localStorage.getItem(CACHE); if (cached) applyRemote(JSON.parse(cached)); } catch { cached = null; }
+  const fresh = (async () => {
+    const r = await fetch(API_URL + '?action=config', { cache: 'no-store' });
     const j = await r.json();
-    if (j.ok) {
-      applyRemote(j.config);
-      try { localStorage.setItem(CACHE, JSON.stringify(j.config)); } catch { /* ignore */ }
-    }
-  } catch { /* offline or slow — keep cached/default values */ }
+    if (!j.ok) return;
+    const text = JSON.stringify(j.config);
+    try { localStorage.setItem(CACHE, text); } catch { /* ignore */ }
+    if (text !== cached) { applyRemote(j.config); return true; }
+    return false;
+  })().catch(() => false);
+  if (cached) {
+    fresh.then((changed) => { if (changed) window.dispatchEvent(new Event('sankalp:config')); });
+    return;
+  }
+  await Promise.race([fresh, new Promise((r) => setTimeout(r, 9000))]);
 }
 
 export const fileToBase64 = (f: File) =>

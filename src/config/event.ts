@@ -97,11 +97,10 @@ export const SCHEDULE: { day: string; date: string; slots: Slot[] }[] = [
     day: 'Day 1',
     date: 'Friday, 8 January 2027',
     slots: [
-      { time: '11:00 AM', start: '2027-01-08T11:00:00+05:30', end: '2027-01-08T12:30:00+05:30', title: 'Reporting, check-in, ID verification, consent forms, kits and lab allotment', type: 'logistics' },
-      { time: '12:30 PM', start: '2027-01-08T12:30:00+05:30', end: '2027-01-08T13:15:00+05:30', title: 'Lunch', type: 'food' },
+      { time: '12:00 PM', start: '2027-01-08T12:00:00+05:30', end: '2027-01-08T13:15:00+05:30', title: 'Reporting, check-in, ID verification, consent forms, kits and lab allotment (please have lunch before reporting)', type: 'logistics' },
       { time: '1:15 PM', start: '2027-01-08T13:15:00+05:30', end: '2027-01-08T13:40:00+05:30', title: 'Inauguration', type: 'ceremony' },
       { time: '1:40 PM', start: '2027-01-08T13:40:00+05:30', end: '2027-01-08T14:00:00+05:30', title: 'Briefing on rules · problem statements released · each team picks one', type: 'logistics' },
-      { time: '2:00 PM', start: '2027-01-08T14:00:00+05:30', end: '2027-01-08T14:30:00+05:30', title: 'Hour 0 — development begins', type: 'milestone' },
+      { time: '2:00 PM', start: '2027-01-08T14:00:00+05:30', end: '2027-01-08T14:30:00+05:30', title: 'Hour 0 — the 24-hour hackathon begins', type: 'milestone' },
       { time: '4:30 PM', start: '2027-01-08T16:30:00+05:30', end: '2027-01-08T17:00:00+05:30', title: 'Evening tea and snacks', type: 'food' },
       { time: '5:00 PM', start: '2027-01-08T17:00:00+05:30', end: '2027-01-08T19:00:00+05:30', title: 'Round 1 · Problem understanding (evaluation, 5:00–7:00 PM)', type: 'review' },
       { time: '8:30 PM', start: '2027-01-08T20:30:00+05:30', end: '2027-01-08T21:30:00+05:30', title: 'Dinner (in batches)', type: 'food' },
@@ -112,11 +111,11 @@ export const SCHEDULE: { day: string; date: string; slots: Slot[] }[] = [
     day: 'Day 2',
     date: 'Saturday, 9 January 2027',
     slots: [
-      { time: '12:30 AM', start: '2027-01-09T00:30:00+05:30', end: '2027-01-09T01:00:00+05:30', title: 'Midnight snack + energiser', type: 'food' },
+      { time: '12:30 AM', start: '2027-01-09T00:30:00+05:30', end: '2027-01-09T01:00:00+05:30', title: 'Midnight snacks and coffee', type: 'food' },
       { time: '4:00 AM', start: '2027-01-09T04:00:00+05:30', end: '2027-01-09T05:00:00+05:30', title: 'Mentor walk-around (no marks) — anyone stuck?', type: 'logistics' },
-      { time: '6:00 AM', start: '2027-01-09T06:00:00+05:30', end: '2027-01-09T06:30:00+05:30', title: 'Morning tea', type: 'food' },
-      { time: '8:00 AM', start: '2027-01-09T08:00:00+05:30', end: '2027-01-09T09:00:00+05:30', title: 'Breakfast (in batches)', type: 'food' },
-      { time: '10:00 AM', start: '2027-01-09T10:00:00+05:30', end: '2027-01-09T11:00:00+05:30', title: 'Mentor walk-around (no marks) · final code push opens on the team dashboard', type: 'logistics' },
+      { time: '7:30 AM', start: '2027-01-09T07:30:00+05:30', end: '2027-01-09T08:30:00+05:30', title: 'Breakfast (in batches)', type: 'food' },
+      { time: '10:00 AM', start: '2027-01-09T10:00:00+05:30', end: '2027-01-09T10:30:00+05:30', title: 'Tea · final code push opens on the team dashboard', type: 'food' },
+      { time: '10:30 AM', start: '2027-01-09T10:30:00+05:30', end: '2027-01-09T11:30:00+05:30', title: 'Mentor walk-around (no marks)', type: 'logistics' },
       { time: '12:30 PM', start: '2027-01-09T12:30:00+05:30', end: '2027-01-09T13:30:00+05:30', title: 'Lunch (in batches, building continues)', type: 'food' },
       { time: '2:00 PM', start: '2027-01-09T14:00:00+05:30', end: '2027-01-09T14:15:00+05:30', title: 'Hour 24 — code freeze · final GitHub link on the team dashboard', type: 'milestone' },
       { time: '2:15 PM', start: '2027-01-09T14:15:00+05:30', end: '2027-01-09T16:30:00+05:30', title: 'Round 3 · Final jury — pitch, live demo and Q&A', type: 'review' },
@@ -127,13 +126,13 @@ export const SCHEDULE: { day: string; date: string; slots: Slot[] }[] = [
 
 export const CRITERIA = {
   round1: {
-    label: 'Screening (Round 1 PPT) · 100',
+    label: 'Screening (Round 1 PPT) · 50',
     items: [
-      ['Problem understanding', 25],
-      ['Feasibility of the solution', 25],
-      ['Technical approach and execution', 20],
-      ['Innovation and originality', 20],
-      ['Presentation', 10],
+      ['Problem understanding', 12],
+      ['Feasibility of the solution', 12],
+      ['Use of technology in the solution', 10],
+      ['Innovation and originality', 10],
+      ['Presentation quality', 6],
     ] as [string, number][],
   },
   day1: {
@@ -245,7 +244,7 @@ export const RULE_GROUPS: { title: string; icon: string; points: string[] }[] = 
 ];
 
 export const FACILITIES = [
-  { title: 'All meals covered', text: 'Lunch, evening tea, dinner, midnight snack, morning tea, breakfast and lunch again.', icon: 'utensils' },
+  { title: 'Food covered', text: '8 Jan: evening tea and snacks, dinner, midnight snacks and coffee. 9 Jan: breakfast, tea and lunch. (Have lunch before reporting on 8 Jan.)', icon: 'utensils' },
   { title: 'Power and internet', text: 'Continuous power with generator backup and a backup internet connection.', icon: 'zap' },
   { title: 'Rest areas', text: 'Classroom rest areas through the night, with separate rooms for women.', icon: 'bed' },
   { title: 'Mentoring', text: 'Three evaluation rounds with mentoring, plus mentor walk-arounds through the night.', icon: 'sparkles' },
@@ -271,7 +270,7 @@ export const FAQ: { q: string; a: string; tag: string }[] = [
   { tag: 'Registration', q: 'Can we change team members after registering?', a: 'Only once. The team leader can request to change the team name or replace one member (Register → Request a change). The change applies only after the organisers approve it; if rejected, nothing changes.' },
   { tag: 'Registration', q: 'What proof is needed?', a: 'The roll number and a photo of the college ID card for every member. The Team ID (like SANKALP214) is emailed to all members after registration.' },
   { tag: 'Round 1', q: 'Do we choose the Round 1 problem from the list?', a: 'Yes. Choose one of the screening problem statements in the Problems section and write its ID (for example SK-CSE-01) on slide 2 of the official PPT template.' },
-  { tag: 'Round 1', q: 'Does Round 1 need a working project?', a: 'No. A clear idea, approach and plan in the 7-slide template is enough. Screenshots or links are optional.' },
+  { tag: 'Round 1', q: 'Does Round 1 need a working project?', a: 'No. Round 1 needs no coding at all. Each screening problem joins a department’s field with technology; explain your solution idea, approach and plan in the 7-slide template. Screenshots or links are optional. You may take help from a faculty mentor of any department, but it is not mandatory.' },
   { tag: 'Event day', q: 'Will the event-day problem be the same as our Round 1 problem?', a: 'No. Original problem statements are revealed only on 8 January at 1:40 PM, with the same number for every department. Each team picks one fresh problem.' },
   { tag: 'Round 1', q: 'Can a CSE team pick a Civil or Mechanical problem statement?', a: 'Yes. Any team from any department can choose any problem statement. Department tags only show which backgrounds may help.' },
   { tag: 'Round 1', q: 'Where can I see if my team is shortlisted?', a: 'In the Results section of this website from 21 December (team name and team leader), and by official email.' },
@@ -282,11 +281,11 @@ export const FAQ: { q: string; a: string; tag: string }[] = [
   { tag: 'Payment', q: 'How do we pay?', a: 'The team leader pays one combined amount (₹600 × members) through the official payment link between 21 and 25 December.' },
   { tag: 'Payment', q: 'What if we miss the payment deadline?', a: 'Unpaid places are offered to waitlisted teams between 26 and 28 December.' },
   { tag: 'Payment', q: 'Is the fee refundable?', a: 'Only if the event is cancelled. Once the event is confirmed on 28 December, fees are not refundable.' },
-  { tag: 'Event day', q: 'When does the hackathon start and end?', a: 'Hour 0 is Friday 8 January at 2:00 PM. Code freeze is Saturday 9 January at 2:00 PM. Reporting starts at 11:00 AM on Friday.' },
+  { tag: 'Event day', q: 'When does the hackathon start and end?', a: 'Hour 0 is Friday 8 January at 2:00 PM. Code freeze is Saturday 9 January at 2:00 PM. Reporting starts at 12:00 PM on Friday (please have lunch before you come).' },
   { tag: 'Event day', q: 'Can we reuse our Round 1 project?', a: 'No. All code must be written during the 24 hours on a new problem statement.' },
   { tag: 'Event day', q: 'Can we use AI tools?', a: 'Yes, but every member must understand and be able to explain the work.' },
   { tag: 'Event day', q: 'Can the team leave the venue?', a: 'At least half the team must be present at all times. The whole team may not leave together.' },
-  { tag: 'Event day', q: 'Is food provided?', a: 'Yes. All meals and snacks are provided through the event.' },
+  { tag: 'Event day', q: 'Is food provided?', a: 'Yes. On 8 Jan: evening tea and snacks, dinner, and midnight snacks with coffee. On 9 Jan: breakfast, tea and lunch. Lunch is not provided on 8 Jan, so please eat before reporting at 12:00 PM.' },
   { tag: 'Event day', q: 'Where do we sleep?', a: 'Classroom rest areas are available, with separate rooms for women.' },
   { tag: 'Event day', q: 'What must we submit?', a: 'Source code, a GitHub repository link, a working prototype, and a live demonstration with explanation.' },
   { tag: 'After', q: 'Will we get certificates?', a: 'Yes. E-certificates are released by 16 January 2027.' },
@@ -301,7 +300,7 @@ export const NAV = [
   { label: 'Schedule', href: '#schedule' },
   { label: 'Prizes', href: '#prizes' },
   { label: 'Gallery', href: '#gallery' },
-  { label: 'Judges & Mentors', href: '#experts' },
+  { label: 'Judges', href: '#experts' },
   { label: 'Team', href: '#team' },
   { label: 'FAQ', href: '#faq' },
 ];

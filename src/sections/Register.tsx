@@ -85,6 +85,7 @@ function MentorStep({ v, set }: { v: MentorPick; set: (p: MentorPick) => void })
   return (
     <div className="space-y-6">
       <div>
+        <p className="mb-4 rounded-xl border-2 border-ink/15 bg-brand-sky/40 px-4 py-3 text-sm">You can take guidance from a faculty mentor of <b>any department</b> while preparing your presentation. It is <b>optional</b> — teams without a mentor are evaluated the same way.</p>
         <span className={label}>Do you want a faculty mentor for Round 1? (optional)</span>
         <div className="grid grid-cols-2 gap-3">
           {([['yes', 'Yes, we want a mentor', 'Pick one faculty member to guide your PPT'], ['no', 'No mentor needed', 'Continue without a mentor']] as const).map(([k, title, sub]) => (
@@ -142,6 +143,17 @@ function RegistrationForm({ now }: { now: number }) {
   const [members, setMembers] = useState<Member[]>([blank(), blank(), blank(), blank()]);
   const [file, setFile] = useState<File | null>(null);
   const [mentor, setMentor] = useState<MentorPick>({ want: '', dept: '', name: '' });
+  // Live check: a team name can be used by only one team (capitals, spaces and symbols are ignored).
+  const [nameState, setNameState] = useState<'' | 'checking' | 'free' | 'taken'>('');
+  useEffect(() => {
+    const n = teamName.trim();
+    if (n.length < 2 || !apiReady()) { setNameState(''); return; }
+    setNameState('checking');
+    const id = window.setTimeout(() => {
+      apiGet<{ taken: boolean }>({ action: 'checkName', name: n }).then((r) => setNameState(r.ok ? (r.taken ? 'taken' : 'free') : '')).catch(() => setNameState(''));
+    }, 600);
+    return () => window.clearTimeout(id);
+  }, [teamName]);
   const [agree, setAgree] = useState(false);
   const [hp, setHp] = useState('');
   const [err, setErr] = useState('');
@@ -158,7 +170,7 @@ function RegistrationForm({ now }: { now: number }) {
   const who = (i: number) => (i === 0 ? 'Team leader' : `Member ${i + 1}`);
 
   const stepError = (s: number): string | null => {
-    if (s === 0) { if (!teamName.trim()) return 'Enter the team (batch) name'; if (!size) return 'Choose the number of members'; if (!problemId) return 'Choose a screening problem statement'; }
+    if (s === 0) { if (!teamName.trim()) return 'Enter the team (batch) name'; if (nameState === 'taken') return 'This team name is already taken. Please choose a different name.'; if (!size) return 'Choose the number of members'; if (!problemId) return 'Choose a screening problem statement'; }
     if (s === 1) {
       for (let i = 0; i < size; i++) { const e = memberError(team[i], who(i)); if (e) return e; }
       const rolls = team.map((m) => m.roll.trim().toUpperCase());
@@ -193,7 +205,7 @@ function RegistrationForm({ now }: { now: number }) {
         file: { name: file!.name, type: file!.type, data: await fileToBase64(file!) },
         wantMentor: MENTOR_STATE.enabled && mentor.want === 'yes', mentor: mentor.want === 'yes' ? mentor.name : '', mentorDept: mentor.want === 'yes' ? mentor.dept : '',
       });
-      if (!res.ok) { if (/mentor/i.test(res.error ?? '')) { setStep(2); setMentor((m) => ({ ...m, name: '' })); } throw new Error(res.error); }
+      if (!res.ok) { if (/team name/i.test(res.error ?? '')) { setNameState('taken'); setStep(0); } if (/mentor/i.test(res.error ?? '')) { setStep(2); setMentor((m) => ({ ...m, name: '' })); } throw new Error(res.error); }
       setDone({ teamId: res.teamId, team: res.team });
     } catch (e) { setErr(e instanceof Error && e.message ? e.message : 'Could not submit. Check your internet and try again.'); }
     finally { setBusy(false); }
@@ -240,7 +252,17 @@ function RegistrationForm({ now }: { now: number }) {
         <motion.div key={step} initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -30 }} transition={{ duration: 0.25 }} className="mt-8">
           {step === 0 && (
             <div className="space-y-6">
-              <Field l="Team name (batch name)"><input className={inputCls} value={teamName} maxLength={60} onChange={(e) => setTeamName(e.target.value)} placeholder="e.g. Code Crusaders" /></Field>
+              <Field l="Team name (batch name)">
+                <div className="relative">
+                  <input className={inputCls + (nameState === 'taken' ? ' !border-red-300' : nameState === 'free' ? ' !border-brand-lime' : '')} value={teamName} maxLength={60} onChange={(e) => setTeamName(e.target.value)} placeholder="e.g. Code Crusaders" />
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold">
+                    {nameState === 'checking' && <Loader2 size={14} className="animate-spin text-slate-400" />}
+                    {nameState === 'free' && <span className="flex items-center gap-1 text-brand-lime"><Check size={14} /> Available</span>}
+                    {nameState === 'taken' && <span className="flex items-center gap-1 text-red-300"><AlertCircle size={14} /> Already taken</span>}
+                  </span>
+                </div>
+                {nameState === 'taken' && <p className="mt-1.5 text-xs text-red-300">Another team already uses this name. Each team name can be used only once — please choose a different one.</p>}
+              </Field>
               <div>
                 <span className={label}>How many members?</span>
                 <div className="grid grid-cols-3 gap-3">
@@ -427,7 +449,7 @@ export function Register({ now }: { now: number }) {
             <div className="card">
               <div className="flex items-center gap-3"><Users size={20} className="text-brand-cyan" /><p className="font-display text-lg font-semibold">Guidelines before you register</p></div>
               <ul className="mt-4 space-y-2 text-sm text-slate-300">
-                {['Each team must have two to four members. Students from different departments and years may form a team.', 'Every member must provide a roll number and upload a photograph of the college identity card.', 'A student may be a member of only one team.', 'Each team must select one screening problem statement.', 'The presentation must use the official seven-slide template and must not exceed 10 MB.', 'The team name or one member may be changed only once, after approval by the organisers.', `Registration closes on ${fmtDay(EVENT.registrationCloses)} at 11:59 PM.`].map((x) => <li key={x} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-brand-lime" />{x}</li>)}
+                {['Each team must have two to four members. Students from different departments and years may form a team.', 'Every member must provide a roll number and upload a photograph of the college identity card.', 'A student may be a member of only one team.', 'Each team must select one screening problem statement. Round 1 needs no coding — only a presentation of your solution idea.', 'Each team name can be used by only one team.', 'Teams may take guidance from a faculty mentor of any department; this is optional.', 'The presentation must use the official seven-slide template and must not exceed 10 MB.', 'The team name or one member may be changed only once, after approval by the organisers.', `Registration closes on ${fmtDay(EVENT.registrationCloses)} at 11:59 PM.`].map((x) => <li key={x} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-brand-lime" />{x}</li>)}
               </ul>
             </div>
             <FeeCalc />

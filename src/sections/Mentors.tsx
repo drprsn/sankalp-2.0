@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowUpRight, Building2, Compass, Gavel, HelpCircle, Linkedin, Mail, MapPin, Timer, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { LINKS } from '../config/event';
-import { JUDGES, MENTORS, PARTNERS, type Member } from '../data/team';
+import { JUDGES, PARTNERS, type Member } from '../data/team';
 import { Reveal, SectionHead, TiltCard } from '../components/ui';
 
 const GLYPHS = '01<>/{}[]#$%&*+=?ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -120,13 +120,11 @@ export function Mentors() {
   return (
     <section id="experts" className="section">
       <div className="container-x">
-        <SectionHead center eyebrow="Judges · Mentors · Partners" title={<>The people in <span className="text-gradient">your corner</span></>}
-          lead="Judges evaluate your work. Mentors help you build it. Tap a person to know more." />
+        <SectionHead center eyebrow="Judges · Partners" title={<>Meet the <span className="text-gradient">judges</span></>}
+          lead="Industry experts who evaluate the Round 1 presentations and the final jury round. Tap a judge to know more." />
 
         <Block kind="judge" title="Judges" list={JUDGES} onOpen={show}
           text="Evaluate the Round 1 presentations (online screening) and the final jury round on 9 January. Judges award the marks." />
-        <Block kind="mentor" title="Mentors" list={MENTORS} onOpen={show}
-          text="Available throughout the 24 hours to guide teams, answer questions and help you get unstuck. Mentors do not award marks." />
 
         <div className="mt-14 grid grid-cols-1 gap-6 lg:grid-cols-2">
           <Reveal className="card">

@@ -1,4 +1,4 @@
-import { Activity, ListChecks, CheckCircle2, Download, Gavel, KeyRound, Repeat2, UserCog, ExternalLink, Eye, EyeOff, FileJson, Image as ImageIcon, Loader2, LogOut, Mail, Megaphone, Plus, RefreshCw, Save, Settings, Trash2, Users } from 'lucide-react';
+import { Activity, ListChecks, CheckCircle2, Download, Gavel, KeyRound, Repeat2, UserCog, ExternalLink, Eye, EyeOff, FileJson, Image as ImageIcon, Loader2, LogOut, Mail, Megaphone, Plus, RefreshCw, Save, Settings, Trash2, Upload, Users } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { API_URL, EVENT } from '../config/event';
@@ -140,8 +140,20 @@ function Registrations({ call, cfg, saveSettings }: { call: Call; cfg: Cfg; save
   const [edits, setEdits] = useState<Record<string, { status?: string; paid?: boolean; mentor?: string; mentorDept?: string }>>({});
   const faculty = useMemo(() => (Array.isArray(cfg.faculty) ? mergeFaculty(DEF.faculty as F[], cfg.faculty as F[]) : (DEF.faculty as F[])) as F[], [cfg.faculty]);
   const mentorOf = (r: Row) => String(edits[r['Team ID']]?.mentor ?? r['Mentor'] ?? '');
-  const load = useCallback(async () => { setBusy(true); const r = await call<{ rows: Row[] }>({ action: 'listRegs' }); if (r) setRows(r.rows); setEdits({}); setBusy(false); }, [call]);
+  const [nextId, setNextId] = useState('');
+  const load = useCallback(async () => {
+    setBusy(true); const r = await call<{ rows: Row[] }>({ action: 'listRegs' }); if (r) setRows(r.rows); setEdits({}); setBusy(false);
+    const n = await call<{ next: string }>({ action: 'nextTeamId' }); if (n) setNextId(n.next);
+  }, [call]);
   useEffect(() => { load(); }, [load]);
+  const remove = async (r: Row) => {
+    const id = String(r['Team ID']);
+    const typed = prompt(`Delete ${id} · ${r['Team name']}?\n\nThis removes the row from the sheet and moves its PPT and ID cards to Drive trash (restorable for 30 days). Marks and progress of this team are also removed.\n\nType the Team ID to confirm:`);
+    if (typed === null) return;
+    if (typed.trim().toUpperCase() !== id) { setMsg('Not deleted — the Team ID did not match.'); return; }
+    const res = await call<{ files: string; next: string }>({ action: 'deleteTeam', teamId: id });
+    if (res) { setMsg(`${id} deleted. Files ${res.files}. Next new team will get ${res.next}.`); setRows((x) => x.filter((y) => y['Team ID'] !== id)); setNextId(res.next); }
+  };
   const val = (r: Row, k: 'status' | 'paid') => (edits[r['Team ID']]?.[k] ?? (k === 'status' ? r['Status'] : r['Fee paid'] === true)) as never;
   const list = rows.filter((r) => (f === 'All' || val(r, 'status') === f) && (!q || JSON.stringify(r).toLowerCase().includes(q.toLowerCase())));
   const count = (s: string) => rows.filter((r) => val(r, 'status') === s).length;
@@ -189,12 +201,13 @@ function Registrations({ call, cfg, saveSettings }: { call: Call; cfg: Cfg; save
         <button onClick={async () => { setBusy(true); const r = await call<{ sent: number; left: number; quotaLeft: number }>({ action: 'resendRegEmails' }); if (r) setMsg(`Registration emails sent: ${r.sent}. Still pending: ${r.left}. Quota left today: ${r.quotaLeft}.`); setBusy(false); }} className="btn-ghost !px-3 !py-1.5 text-xs"><Mail size={12} /> Send pending registration emails</button>
       </div>
       {msg && <p className="mt-3 text-sm text-brand-cyan">{msg}</p>}
+      {nextId && <p className="mt-3 text-xs text-slate-500">Teams: <b className="text-ink">{rows.length}</b> · Next new team gets <b className="font-mono text-ink">{nextId}</b> (change the starting number in Settings → Registration and results).</p>}
       <ShortlistPanel call={call} onDone={load} />
 
       <div className="mt-4 overflow-x-auto rounded-2xl border border-white/10">
         <table className="w-full min-w-[1150px] text-left text-sm">
           <thead className="bg-white/5 text-xs uppercase tracking-wider text-slate-400">
-            <tr>{['Team ID', 'Team', 'Leader', 'Contact', 'Problem', 'Size', 'Mentor', 'Files', 'Status', 'Paid', 'Emailed'].map((h) => <th key={h} className="px-3 py-3">{h}</th>)}</tr>
+            <tr>{['Team ID', 'Team', 'Leader', 'Contact', 'Problem', 'Size', 'Mentor', 'Files', 'Status', 'Paid', 'Emailed', ''].map((h) => <th key={h} className="px-3 py-3">{h}</th>)}</tr>
           </thead>
           <tbody className="divide-y divide-white/5">
             {list.map((r) => (
@@ -220,6 +233,7 @@ function Registrations({ call, cfg, saveSettings }: { call: Call; cfg: Cfg; save
                 </td>
                 <td className="px-3 py-2"><input type="checkbox" className="h-4 w-4 accent-lime-400" checked={val(r, 'paid')} onChange={(e) => setEdits({ ...edits, [r['Team ID']]: { ...edits[r['Team ID']], paid: e.target.checked } })} /></td>
                 <td className="px-3 py-2 text-xs text-slate-400">{String(r['Emailed'] || '—')}</td>
+                <td className="px-2 py-2"><button onClick={() => remove(r)} title="Delete this response" className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 transition hover:bg-red-300/10 hover:text-red-300"><Trash2 size={15} /></button></td>
               </tr>
             ))}
             {!list.length && <tr><td colSpan={10} className="px-3 py-10 text-center text-slate-400">{busy ? 'Loading…' : 'No registrations yet.'}</td></tr>}
@@ -232,7 +246,7 @@ function Registrations({ call, cfg, saveSettings }: { call: Call; cfg: Cfg; save
 }
 
 /* --------------------------------------------------------------- Settings */
-type FieldDef = { k: string; l: string; type: 'datetime' | 'number' | 'text' | 'url' | 'bool' | 'image'; hint?: string };
+type FieldDef = { k: string; l: string; type: 'datetime' | 'number' | 'text' | 'url' | 'bool' | 'image' | 'doc'; hint?: string };
 const GROUPS: { title: string; fields: FieldDef[] }[] = [
   { title: 'Home page text', fields: [
     { k: 'tagline', l: 'Tagline', type: 'text' }, { k: 'datesLabel', l: 'Dates label', type: 'text' },
@@ -249,7 +263,8 @@ const GROUPS: { title: string; fields: FieldDef[] }[] = [
   ] },
   { title: 'Registration and results', fields: [
     { k: 'registrationForceOpen', l: 'Open registration now (ignore dates — for testing)', type: 'bool' },
-    { k: 'registrationPaused', l: 'Pause registration form', type: 'bool' }, { k: 'resultsPublished', l: 'Show shortlisted / waitlisted teams on website', type: 'bool' },
+    { k: 'registrationPaused', l: 'Pause registration form', type: 'bool' },
+    { k: 'teamIdStart', l: 'Team IDs start from (number)', type: 'number', hint: 'Default 201 → SANKALP201. After deleting test teams the next ID is the highest remaining + 1, never below this number.' }, { k: 'resultsPublished', l: 'Show shortlisted / waitlisted teams on website', type: 'bool' },
     { k: 'showSubmissions', l: 'Show list of Round 1 submissions on website (team, problem, departments — no marks)', type: 'bool' },
     { k: 'showEventScores', l: 'Show event-day marks (R1–R3) of shortlisted teams on website — Round 1 screening marks are never shown', type: 'bool' },
     { k: 'whatsappShortlisted', l: 'WhatsApp group link — shortlisted (private)', type: 'url', hint: 'Shown only to shortlisted teams (status check + email).' },
@@ -265,8 +280,8 @@ const GROUPS: { title: string; fields: FieldDef[] }[] = [
   ] },
   { title: 'Logos', fields: [{ k: 'logo', l: 'Main logo (hero, footer)', type: 'image' }, { k: 'logoSmall', l: 'Small logo (navbar)', type: 'image' }] },
   { title: 'Links and contact', fields: [
-    { k: 'email', l: 'Contact email', type: 'text' }, { k: 'instagram', l: 'Instagram URL', type: 'url' }, { k: 'pptTemplate', l: 'PPT template link', type: 'url' },
-    { k: 'consentLetter', l: 'Consent letter link', type: 'url' }, { k: 'rulebook', l: 'Rulebook PDF link', type: 'url' },
+    { k: 'email', l: 'Contact email', type: 'text' }, { k: 'instagram', l: 'Instagram URL', type: 'url' }, { k: 'pptTemplate', l: 'Round 1 PPT template', type: 'doc', hint: 'Upload a new .pptx — the website’s “Download PPT template” button uses it at once.' },
+    { k: 'consentLetter', l: 'Consent letter', type: 'doc' }, { k: 'rulebook', l: 'Rule book (PDF)', type: 'doc' },
   ] },
 ];
 
@@ -274,9 +289,9 @@ function SettingsTab({ cfg, saveSettings, call }: { cfg: Cfg; saveSettings: (s: 
   const [s, setS] = useState<Record<string, unknown>>({ ...DEFAULTS.settings, ...cfg.settings });
   const [busy, setBusy] = useState(''); const [msg, setMsg] = useState('');
   const set = (k: string, v: unknown) => setS((x) => ({ ...x, [k]: v }));
-  const upload = async (k: string, f?: File) => {
+  const upload = async (k: string, f?: File, doc = false) => {
     if (!f) return; setBusy(k);
-    const r = await call<{ url: string }>({ action: 'uploadImage', name: f.name, type: f.type, data: await fileToBase64(f) });
+    const r = await call<{ url: string }>({ action: doc ? 'uploadDoc' : 'uploadImage', name: f.name, type: f.type, data: await fileToBase64(f) });
     if (r) set(k, r.url); setBusy('');
   };
   return (
@@ -290,7 +305,15 @@ function SettingsTab({ cfg, saveSettings, call }: { cfg: Cfg; saveSettings: (s: 
                 {fd.type === 'datetime' && <input type="datetime-local" className={inp + ' mt-1'} value={isoToLocal(String(s[fd.k] ?? ''))} onChange={(e) => set(fd.k, localToIso(e.target.value))} />}
                 {fd.type === 'number' && <input type="number" className={inp + ' mt-1'} value={String(s[fd.k] ?? '')} onChange={(e) => set(fd.k, Number(e.target.value))} />}
                 {(fd.type === 'text' || fd.type === 'url') && <input className={inp + ' mt-1'} value={String(s[fd.k] ?? '')} onChange={(e) => set(fd.k, e.target.value)} placeholder={fd.type === 'url' ? 'https://…' : ''} />}
-                {fd.type === 'bool' && <span className="mt-2 flex items-center gap-2 text-sm text-white"><input type="checkbox" className="h-5 w-5 accent-cyan-400" checked={!!s[fd.k]} onChange={(e) => set(fd.k, e.target.checked)} />{s[fd.k] ? 'Yes' : 'No'}</span>}
+                {fd.type === 'bool' && <span className="mt-2 flex items-center gap-2 text-sm text-white"><input type="checkbox" className="h-5 w-5" checked={!!s[fd.k]} onChange={(e) => set(fd.k, e.target.checked)} />{s[fd.k] ? 'Yes' : 'No'}</span>}
+                {fd.type === 'doc' && (
+                  <span className="mt-1 flex items-center gap-2">
+                    <input className={inp} value={String(s[fd.k] ?? '')} onChange={(e) => set(fd.k, e.target.value)} placeholder="Link, or upload a file →" />
+                    <span className="btn-ghost relative shrink-0 !px-3 !py-2 text-xs">{busy === fd.k ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />} Upload
+                      <input type="file" accept=".ppt,.pptx,.pdf,.doc,.docx" className="absolute inset-0 cursor-pointer opacity-0" onChange={(e) => upload(fd.k, e.target.files?.[0], true)} /></span>
+                    {s[fd.k] ? <a href={String(s[fd.k])} target="_blank" rel="noreferrer" className="shrink-0 text-xs text-brand-cyan underline">open</a> : null}
+                  </span>
+                )}
                 {fd.type === 'image' && (
                   <span className="mt-1 flex items-center gap-3">
                     <span className="grid h-16 w-24 place-items-center rounded-lg bg-snow p-1"><img src={String(s[fd.k] ?? '')} alt="" className="max-h-full max-w-full" /></span>
@@ -395,6 +418,64 @@ const CONTENT: { k: string; l: string; hint: string }[] = [
   { k: 'pptStructure', l: 'PPT slide list', hint: 'List of slide titles shown on the website' },
   { k: 'functions', l: 'Function teams', hint: 'List of names' },
 ];
+type SlotT = { time: string; start: string; end: string; title: string; type: string };
+type DayT = { day: string; date: string; slots: SlotT[] };
+const SLOT_TYPES = [['logistics', 'Logistics'], ['food', 'Food / break'], ['ceremony', 'Ceremony'], ['milestone', 'Milestone'], ['review', 'Evaluation / review']];
+const clock = (iso: string) => { const d = new Date(iso); return isNaN(+d) ? '' : d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }).toUpperCase().replace(/\s+/g, ' '); };
+
+/** Visual schedule editor: edit, add, delete or move rows; times are kept in order automatically. */
+function ScheduleEditor({ cfg, saveKey }: { cfg: Cfg; saveKey: SaveKey }) {
+  const [days, setDays] = useState<DayT[]>(() => JSON.parse(JSON.stringify((cfg.schedule as DayT[]) ?? DEF.schedule)));
+  const [msg, setMsg] = useState('');
+  const setSlot = (d: number, i: number, p: Partial<SlotT>) => setDays((ds) => ds.map((x, k) => (k !== d ? x : { ...x, slots: x.slots.map((s0, j) => (j !== i ? s0 : { ...s0, ...p })) })));
+  const del = (d: number, i: number) => setDays((ds) => ds.map((x, k) => (k !== d ? x : { ...x, slots: x.slots.filter((_, j) => j !== i) })));
+  const add = (d: number) => setDays((ds) => ds.map((x, k) => {
+    if (k !== d) return x;
+    const last = x.slots[x.slots.length - 1];
+    const st = last ? last.end : (d === 0 ? '2027-01-08T14:00:00+05:30' : '2027-01-09T08:00:00+05:30');
+    const en = new Date(new Date(st).getTime() + 30 * 60000).toISOString();
+    return { ...x, slots: [...x.slots, { time: clock(st), start: st, end: en, title: 'New item', type: 'logistics' }] };
+  }));
+  const save = async () => {
+    const clean = days.map((x) => ({ ...x, slots: x.slots.filter((s0) => s0.title.trim()).map((s0) => ({ ...s0, time: clock(s0.start) })).sort((a, b) => +new Date(a.start) - +new Date(b.start)) }));
+    setDays(clean);
+    if (await saveKey('schedule', clean)) setMsg('Schedule saved. It shows on the website on the next page load.');
+  };
+  return (
+    <div>
+      <p className="text-sm text-slate-400">Change times or text, delete a row with the bin, or add a new row. Rows are put in time order when you save. Times are India time (IST).</p>
+      {days.map((d, di) => (
+        <div key={di} className="mt-5 rounded-2xl border-2 border-ink/15 bg-snow p-4">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[10rem_1fr]">
+            <input className={inp} value={d.day} onChange={(e) => setDays((ds) => ds.map((x, k) => (k === di ? { ...x, day: e.target.value } : x)))} />
+            <input className={inp} value={d.date} onChange={(e) => setDays((ds) => ds.map((x, k) => (k === di ? { ...x, date: e.target.value } : x)))} />
+          </div>
+          <div className="mt-3 space-y-2">
+            <AnimatePresence initial={false}>
+              {d.slots.map((s0, i) => (
+                <motion.div key={di + '-' + i} layout initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 30, height: 0 }}
+                  className="grid grid-cols-1 items-center gap-2 rounded-xl border border-white/10 bg-paper p-2 lg:grid-cols-[14rem_14rem_1fr_10rem_auto] md:grid-cols-2">
+                  <label className="text-[10px] uppercase tracking-wider text-slate-500">Starts<input type="datetime-local" className={inp + ' mt-0.5 !py-1.5'} value={isoToLocal(s0.start)} onChange={(e) => setSlot(di, i, { start: localToIso(e.target.value) })} /></label>
+                  <label className="text-[10px] uppercase tracking-wider text-slate-500">Ends<input type="datetime-local" className={inp + ' mt-0.5 !py-1.5'} value={isoToLocal(s0.end)} onChange={(e) => setSlot(di, i, { end: localToIso(e.target.value) })} /></label>
+                  <input className={inp} value={s0.title} onChange={(e) => setSlot(di, i, { title: e.target.value })} placeholder="What happens" />
+                  <select className={inp + ' bg-navy-900'} value={s0.type} onChange={(e) => setSlot(di, i, { type: e.target.value })}>{SLOT_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+                  <button onClick={() => del(di, i)} className="grid h-9 w-9 place-items-center rounded-lg text-slate-400 hover:bg-red-300/10 hover:text-red-300" aria-label="Delete row"><Trash2 size={16} /></button>
+                </motion.div>
+              ))}
+            </AnimatePresence>
+          </div>
+          <button onClick={() => add(di)} className="btn-ghost mt-3 !py-1.5 text-xs"><Plus size={13} /> Add a row to {d.day}</button>
+        </div>
+      ))}
+      <div className="sticky bottom-4 mt-4 flex w-max flex-wrap items-center gap-2 rounded-full border border-white/10 bg-paper/90 p-2 backdrop-blur">
+        <button onClick={save} className="btn-primary !py-2"><Save size={14} /> Save schedule</button>
+        <button onClick={() => setDays(JSON.parse(JSON.stringify(DEF.schedule)))} className="btn-ghost !py-2">Load website default</button>
+        {msg && <span className="px-2 text-sm text-brand-lime">{msg}</span>}
+      </div>
+    </div>
+  );
+}
+
 type PosterT = { src: string; title: string; text: string; cta?: { label: string; href: string } };
 /** Visual poster editor: upload image, edit text and button, reorder, preview. */
 function PosterEditor({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Call }) {
@@ -458,7 +539,7 @@ function ContentTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: 
       <div className="flex gap-2 overflow-x-auto lg:flex-col">
         {CONTENT.map((c) => <button key={c.k} onClick={() => setK(c.k)} className={`shrink-0 rounded-xl px-4 py-2.5 text-left text-sm ${k === c.k ? 'bg-ink text-snow' : 'border border-white/10 text-slate-300 hover:text-white'}`}>{c.l}</button>)}
       </div>
-      {k === 'posters' ? <PosterEditor cfg={cfg} saveKey={saveKey} call={call} /> : <div>
+      {k === 'posters' ? <PosterEditor cfg={cfg} saveKey={saveKey} call={call} /> : k === 'schedule' ? <ScheduleEditor cfg={cfg} saveKey={saveKey} /> : <div>
         <p className="text-sm text-slate-400">{meta.hint}</p>
         <textarea spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} className="mt-3 h-[60vh] w-full rounded-2xl border border-white/15 bg-snow p-4 font-mono text-xs leading-relaxed text-ink focus:border-brand-cyan/60 focus:outline-none" />
         {err && <p className="mt-2 text-sm text-red-300">{err}</p>}
@@ -795,7 +876,7 @@ function TeamTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Cal
   return (
     <div>
       <div className="flex flex-wrap gap-2">
-        {([['team', 'Organising committee (with photos)'], ['judges', `Judges (${judges.length})`], ['mentors', `Event mentors (${mentors.length})`], ['r1mentors', 'Round 1 mentor limits'], ['faculty', `Faculty list (${fac.length})`], ['contacts', 'Query contacts']] as const).map(([k, l]) => (
+        {([['team', 'Organising committee (with photos)'], ['judges', `Judges (${judges.length})`], ['r1mentors', 'Round 1 mentor limits'], ['faculty', `Faculty list (${fac.length})`], ['contacts', 'Query contacts']] as const).map(([k, l]) => (
           <button key={k} onClick={() => { setPart(k); setMsg(''); }} className={`rounded-full px-4 py-2 text-sm ${part === k ? 'bg-ink text-snow' : 'border border-white/15 text-slate-300'}`}>{l}</button>
         ))}
       </div>

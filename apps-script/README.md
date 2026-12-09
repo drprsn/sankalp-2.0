@@ -21,6 +21,17 @@ All of this runs in the **sankalpmvgrce@gmail.com** account (the one that owns t
   show event-day scoreboard.
 - **Posters:** Content → Intro posters (upload images, text, button).
 
+### Update 12 additions
+- **Schedule:** Content → Event-day schedule — edit, add or delete rows (bin icon), then Save.
+- **Delete a response:** Registrations → bin icon at the end of the row → type the Team ID. The row is removed and the
+  team's Drive folder (PPT + ID cards) goes to Drive trash (restorable for 30 days).
+- **Team IDs:** the next team gets the highest remaining number + 1. After deleting all test teams it starts again at
+  SANKALP201. Change the starting number in Settings → Registration and results.
+- **Files** are saved as `SANKALP201_Team_Name.pptx` and `SANKALP201_Team_Name_ID_M1_<roll>.jpg`.
+- **Team names** must be unique (capitals, spaces and symbols are ignored). The form shows "Already taken" live.
+- **PPT template / rule book / consent letter:** Settings → Links and contact → Upload.
+- **Round 1 marks** are out of 50.
+
 ### Email limit
 A free Gmail account can send to about **100 recipients per day**. A team of 4 uses 4. If the limit is reached,
 the confirmation is not lost: click **Registrations → "Send pending registration emails"** the next day.

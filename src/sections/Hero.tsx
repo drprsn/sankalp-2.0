@@ -16,7 +16,7 @@ function downloadIcs() {
     EVENT.start,
     EVENT.end,
     'MVGR College of Engineering\\, Vizianagaram',
-    `Reporting 11:00 AM on Fri 8 Jan. Hour 0 at 2:00 PM. Code freeze Sat 9 Jan 2:00 PM. Carry laptop\\, charger\\, college ID and consent letter. ${LINKS.email}`,
+    `Reporting 12:00 PM on Fri 8 Jan. Hour 0 at 2:00 PM. Code freeze Sat 9 Jan 2:00 PM. Carry laptop\\, charger\\, college ID and consent letter. ${LINKS.email}`,
   );
   const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
   const a = Object.assign(document.createElement('a'), { href: url, download: 'sankalp-2-0.ics' });

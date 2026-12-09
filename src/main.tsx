@@ -1,7 +1,14 @@
-import { StrictMode, type ComponentType } from 'react';
+import { StrictMode, useEffect, useState, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
 import { loadRemoteConfig } from './lib/api';
 import './styles/globals.css';
+
+/** Redraws the page when fresher admin settings arrive in the background. */
+function Live({ Page }: { Page: ComponentType }) {
+  const [v, setV] = useState(0);
+  useEffect(() => { const on = () => setV((x) => x + 1); window.addEventListener('sankalp:config', on); return () => window.removeEventListener('sankalp:config', on); }, []);
+  return <Page key={v} />;
+}
 
 async function start() {
   const path = window.location.pathname.replace(/\/+$/, '');
@@ -16,6 +23,6 @@ async function start() {
     await loadRemoteConfig(); // apply live settings from the admin panel before the page draws
     Page = (await import('./App')).default;
   }
-  createRoot(document.getElementById('root')!).render(<StrictMode><Page /></StrictMode>);
+  createRoot(document.getElementById('root')!).render(<StrictMode><Live Page={Page} /></StrictMode>);
 }
 start();

@@ -33,7 +33,7 @@ function Detail({ p, onClose, eventDay }: { p: Problem; onClose: () => void; eve
         <h3 id="ps-title" className="mt-4 font-display text-2xl font-bold leading-tight sm:text-3xl">{p.title}</h3>
         <p className="mt-5 text-xs font-semibold uppercase tracking-wider text-slate-400">The problem</p>
         <p className="mt-1.5 leading-relaxed text-slate-200">{p.problem}</p>
-        <p className="mt-6 text-xs font-semibold uppercase tracking-wider text-slate-400">What a good solution could include</p>
+        <p className="mt-6 text-xs font-semibold uppercase tracking-wider text-slate-400">{p.id.startsWith('SK-') ? 'What your presentation should explain (no coding needed in Round 1)' : 'What a good solution could include'}</p>
         <ul className="mt-2 space-y-2">{p.expected.map((e) => <li key={e} className="flex gap-3 text-slate-200"><Check size={18} className="mt-0.5 shrink-0" style={{ color }} />{e}</li>)}</ul>
         <div className="mt-8 flex flex-wrap gap-3 border-t border-white/10 pt-6">
           <button onClick={() => { navigator.clipboard?.writeText(`${p.id} — ${p.title}`); setCopied(true); setTimeout(() => setCopied(false), 1800); }} className="btn-primary">
@@ -141,11 +141,11 @@ export function Problems({ now }: { now: number }) {
       <div className="glow-orb -left-32 top-32 h-80 w-80 bg-brand-cyan/30" />
       <div className="container-x relative">
         <SectionHead eyebrow="03 · Problem statements" title={<>One list. <span className="text-gradient">Eight tracks.</span> Equal chances.</>}
-          lead="There are two sets of problem statements. For Round 1, choose one from the list below and quote its ID in your PPT. The original problem statements for the 24-hour hackathon are revealed only on the event day." />
+          lead="There are two sets of problem statements. Round 1 problems join each department’s field with technology — you do not write any code; you submit only a presentation explaining your solution idea. Choose one from the list below and quote its ID in your PPT. The original problem statements for the 24-hour hackathon are revealed only on the event day." />
 
         <Reveal className="mt-10 grid gap-3 md:grid-cols-3">
           {[
-            { n: '1', h: 'Round 1 · pick from this list', p: `Choose any one of the ${SCREENING_PROBLEMS.length} screening problem statements and write its ID on slide 2 of the PPT template.` },
+            { n: '1', h: 'Round 1 · pick from this list', p: `Choose any one of the ${SCREENING_PROBLEMS.length} screening problem statements. No coding — present how your department’s knowledge and technology solve it, with its ID on slide 2.` },
             { n: '2', h: `Same count for every department`, p: `${perTrack} problem statements per track × ${TRACKS.length} tracks. Any team can choose from any track.` },
             { n: '3', h: 'Event day · new problems', p: 'Original problem statements are revealed on 8 Jan at 1:40 PM. Each team picks one and builds it in 24 hours.' },
           ].map((x) => (

@@ -50,7 +50,7 @@ export function Rounds() {
             <h3 className="mt-3 font-display text-2xl font-semibold">What happens on the day</h3>
             <ul className="mt-5 space-y-3 text-sm text-slate-300">
               {[
-                'Report at 11:00 AM on Friday with college ID and the signed consent letter.',
+                'Report at 12:00 PM on Friday (have lunch before you come) with college ID and the signed consent letter.',
                 'Original problem statements are revealed at the 1:40 PM briefing — same count for every department. Each team picks one; no changes after that.',
                 'Hour 0 is 2:00 PM. All code must be written during the 24 hours.',
                 'Three evaluation rounds: problem understanding (evening), midnight checkpoint, final jury (60 of 100 marks).',
