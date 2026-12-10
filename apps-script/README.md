@@ -1,6 +1,12 @@
 # SANKALP 2.0 — Google backend setup
 
-## ⚡ Update 15 (help desk · view-only logins · faculty team changes)
+## ⚡ Update 16 (form-based content editing · fields you can add or remove · student email)
+
+1. Script *MVGR SANKALP* (sankalp@mvgrce.edu.in) → `Code.gs` → paste the new file → Ctrl + S →
+   **Deploy → Manage deployments → ✏ Edit → New version → Deploy.** (No setup needed.)
+2. Website: copy the zip over the local folder → `git add .` → `git commit -m "Update 16"` → `git push`.
+
+## Update 15 (help desk · view-only logins · faculty team changes)
 
 Runs in **sankalp@mvgrce.edu.in** (script *MVGR SANKALP* in Drive folder SANKALP-2027).
 1. Script → `Code.gs` → select all → paste the new file → Ctrl + S. (No need to run setup.)

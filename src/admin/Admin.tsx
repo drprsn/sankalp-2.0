@@ -4,6 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { API_URL, EVENT } from '../config/event';
 import { DEFAULTS, api, fileToBase64, isoToLocal, localToIso, mergeFaculty, mergeTeam } from '../lib/api';
 import { HelpDeskTab } from './HelpDeskTab';
+import { CriteriaForm, ListForm } from './FormEditor';
+import { FieldsPanel } from './FieldsPanel';
+import { BUILTIN, normFields, type FieldDef as MField } from '../data/fields';
 import { FUNCTIONALITIES, STUDENT_ROLE, type TeamGroup } from '../data/team';
 
 type Row = Record<string, string | number | boolean> & { 'Team ID': string };
@@ -418,27 +421,27 @@ function UpdatesTab({ cfg, saveKey }: { cfg: Cfg; saveKey: SaveKey }) {
 /* ---------------------------------------------------------------- Content */
 const DEF = DEFAULTS as Record<string, unknown>;
 const CONTENT: { k: string; l: string; hint: string }[] = [
-  { k: 'problems', l: 'Screening problem statements', hint: 'Round 1 list. Keep the same number per track (4 each). Fields: id, track, title, summary, …' },
-  { k: 'dayProblems', l: 'Event-day problem statements', hint: 'Kept secret by the server until the reveal time. Same fields as screening problems, e.g. id "D-CSE-01".' },
-  { k: 'keyDates', l: 'Key dates timeline', hint: 'title, start, end, detail, highlight' },
-  { k: 'schedule', l: 'Event-day schedule', hint: 'Day 1 / Day 2 slots: time, start, end, title, type' },
-  { k: 'partners', l: 'Partners', hint: 'name, logo (e.g. /logos/x.png or an uploaded link), href, note' },
-  { k: 'gallery', l: 'Gallery photos', hint: 'src, caption, category (Winners | Teams at work | Organisers | Moments)' },
-  { k: 'faq', l: 'FAQ', hint: 'q, a, tag' },
-  { k: 'winners', l: 'Final winners', hint: 'place, team, leader, prize' },
-  { k: 'posters', l: 'Intro posters', hint: 'Posters shown before the website opens (3 random ones per visit). Upload an image, add a title, text and button.' },
-  { k: 'missionBadges', l: 'Objective badges', hint: 'title, text, color (hex), icon: idea | team | brain | bot | mic | timer | target | rocket' },
-  { k: 'roundSteps', l: '“How it works” steps', hint: 'title, when, text, icon: form | presentation | wallet | laptop | trophy | users | compass. {fee} = fee per member.' },
-  { k: 'partnerPerks', l: 'Partner extras (HackerRank)', hint: 'icon (award | cert | sparkles | gift), title, text — shown under the prize pool.' },
-  { k: 'checklist', l: 'Ready checklist', hint: 'List of text lines (visitors tick them on their own device).' },
-  { k: 'marquee', l: 'Scrolling words', hint: 'List of short words shown in the moving strip.' },
-  { k: 'editions', l: 'Through the years', hint: 'year, name, text, href ("#top" = this site; empty = SANKALP 2025 link), current (true/false)' },
-  { k: 'rules', l: 'Rules', hint: 'Groups: title, icon (users | presentation | wallet | code | map | trophy | shield), points [ ]' },
-  { k: 'facilities', l: 'Facilities', hint: 'title, text, icon (utensils | zap | bed | sparkles | heart | badge)' },
-  { k: 'bring', l: 'What to bring', hint: 'List of text lines' },
-  { k: 'criteria', l: 'Judging criteria', hint: 'round1 and final: label, items [[criterion, max marks], …]. The jury portal uses these.' },
-  { k: 'pptStructure', l: 'PPT slide list', hint: 'List of slide titles shown on the website' },
-  { k: 'functions', l: 'Function teams', hint: 'List of names' },
+  { k: 'problems', l: 'Screening problem statements', hint: 'Round 1 list. Keep the same number per track (4 each).' },
+  { k: 'dayProblems', l: 'Event-day problem statements', hint: 'Kept secret by the server until the reveal time. Use IDs like D-CSE-01.' },
+  { k: 'keyDates', l: 'Key dates timeline', hint: 'Dates shown in the timeline section.' },
+  { k: 'schedule', l: 'Event-day schedule', hint: '' },
+  { k: 'partners', l: 'Partners', hint: 'Logos shown in the partners strip.' },
+  { k: 'gallery', l: 'Gallery photos', hint: 'Photos in the gallery. Upload a photo or paste a link.' },
+  { k: 'faq', l: 'FAQ', hint: 'Questions and answers, grouped by the group name.' },
+  { k: 'winners', l: 'Final winners', hint: 'Shown in the Prizes section after the event.' },
+  { k: 'posters', l: 'Intro posters', hint: '' },
+  { k: 'missionBadges', l: 'Objective badges', hint: 'Coloured badges in the Mission section.' },
+  { k: 'roundSteps', l: '“How it works” steps', hint: 'Steps in the Rounds section.' },
+  { k: 'partnerPerks', l: 'Partner extras (HackerRank)', hint: 'Shown under the prize pool.' },
+  { k: 'checklist', l: 'Ready checklist', hint: 'Visitors tick these lines on their own device.' },
+  { k: 'marquee', l: 'Scrolling words', hint: 'Short words in the moving strip.' },
+  { k: 'editions', l: 'Through the years', hint: 'Past and current editions.' },
+  { k: 'rules', l: 'Rules', hint: 'Rule groups, each with its own list of rules.' },
+  { k: 'facilities', l: 'Facilities', hint: 'Cards in the Facilities section.' },
+  { k: 'bring', l: 'What to bring', hint: 'Lines in the “What to bring” list.' },
+  { k: 'criteria', l: 'Judging criteria', hint: '' },
+  { k: 'pptStructure', l: 'PPT slide list', hint: 'Slide titles shown on the website.' },
+  { k: 'functions', l: 'Function teams', hint: 'Names of the function teams shown under the Team section.' },
 ];
 type SlotT = { time: string; start: string; end: string; title: string; type: string };
 type DayT = { day: string; date: string; slots: SlotT[] };
@@ -547,32 +550,16 @@ function PosterEditor({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call
 
 function ContentTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Call }) {
   const [k, setK] = useState(CONTENT[0].k);
-  const initial = useMemo(() => JSON.stringify(cfg[k] ?? DEF[k], null, 2), [cfg, k]);
-  const [text, setText] = useState(initial); const [err, setErr] = useState(''); const [msg, setMsg] = useState(''); const [img, setImg] = useState('');
-  useEffect(() => { setText(initial); setErr(''); setMsg(''); }, [initial]);
   const meta = CONTENT.find((c) => c.k === k)!;
-  const save = async () => {
-    try { const v = JSON.parse(text); if (k === 'criteria' ? !(v && v.round1 && v.final) : !Array.isArray(v)) throw new Error(k === 'criteria' ? 'Needs round1 and final' : 'Must be a list [ … ]'); setErr(''); if (await saveKey(k, v)) setMsg('Saved.'); }
-    catch (e) { setErr('Not valid: ' + (e instanceof Error ? e.message : '')); }
-  };
-  const upload = async (f?: File) => { if (!f) return; setImg('…'); const r = await call<{ url: string }>({ action: 'uploadImage', name: f.name, type: f.type, data: await fileToBase64(f) }); setImg(r ? r.url : ''); };
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-[240px_1fr]">
       <div className="flex gap-2 overflow-x-auto lg:flex-col">
         {CONTENT.map((c) => <button key={c.k} onClick={() => setK(c.k)} className={`shrink-0 rounded-xl px-4 py-2.5 text-left text-sm ${k === c.k ? 'bg-ink text-snow' : 'border border-white/10 text-slate-300 hover:text-white'}`}>{c.l}</button>)}
       </div>
-      {k === 'posters' ? <PosterEditor cfg={cfg} saveKey={saveKey} call={call} /> : k === 'schedule' ? <ScheduleEditor cfg={cfg} saveKey={saveKey} /> : <div>
-        <p className="text-sm text-slate-400">{meta.hint}</p>
-        <textarea spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} className="mt-3 h-[60vh] w-full rounded-2xl border border-white/15 bg-snow p-4 font-mono text-xs leading-relaxed text-ink focus:border-brand-cyan/60 focus:outline-none" />
-        {err && <p className="mt-2 text-sm text-red-300">{err}</p>}
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <button onClick={save} className="btn-primary !py-2"><Save size={14} /> Save</button>
-          <button onClick={() => setText(JSON.stringify(DEF[k], null, 2))} className="btn-ghost !py-2">Load website default</button>
-          <span className="btn-ghost relative !py-2"><ImageIcon size={14} /> Upload photo → get link<input type="file" accept="image/*" className="absolute inset-0 cursor-pointer opacity-0" onChange={(e) => upload(e.target.files?.[0])} /></span>
-          {msg && <span className="text-sm text-brand-lime">{msg}</span>}
-        </div>
-        {img && <p className="mt-2 break-all rounded-lg bg-white/5 p-2 font-mono text-xs">Photo link: {img} <button onClick={() => navigator.clipboard?.writeText(img)} className="ml-2 text-brand-cyan">copy</button></p>}
-      </div>}
+      {k === 'posters' ? <PosterEditor cfg={cfg} saveKey={saveKey} call={call} />
+        : k === 'schedule' ? <ScheduleEditor cfg={cfg} saveKey={saveKey} />
+        : k === 'criteria' ? <CriteriaForm key={k} value={cfg.criteria} def={DEF.criteria} onSave={(v) => saveKey('criteria', v)} />
+        : <ListForm key={k} k={k} label={meta.l} hint={meta.hint} value={cfg[k] ?? DEF[k]} def={DEF[k]} onSave={(v) => saveKey(k, v)} call={call} />}
     </div>
   );
 }
@@ -845,7 +832,7 @@ function ProgressTab({ call, saveKey, cfg }: { call: Call; saveKey: SaveKey; cfg
 }
 
 /* ------------------------------------------------------ Team & faculty */
-type M = { name: string; role: string; dept?: string; photo?: string; linkedin?: string; website?: string; bio?: string; roll?: string; phone?: string; showPhone?: boolean; func?: string; location?: string; rounds?: string };
+type M = { name: string; role: string; dept?: string; photo?: string; linkedin?: string; website?: string; bio?: string; roll?: string; phone?: string; showPhone?: boolean; func?: string; email?: string; location?: string; rounds?: string; [custom: `x_${string}`]: string | undefined };
 type G = { id: string; title: string; short: string; subtitle?: string; members: M[] };
 type F = { name: string; designation: string; dept: string };
 const DEPTS = ['CSE', 'DE', 'IECT', 'ECE', 'ME', 'EEE', 'CHEM', 'CIVIL', 'MBA'];
@@ -951,8 +938,23 @@ function PeopleEditor({ kind, list, setList, call, onSave }: { kind: 'judge' | '
   );
 }
 
+/** One editor input for a member field (built-in or added by the admin). */
+function FieldInput({ f, m, stud, set }: { f: MField; m: M; stud: boolean; set: (p: Partial<M>) => void }) {
+  const v = String((m as Record<string, unknown>)[f.key] ?? '');
+  const put = (x: string) => set({ [f.key]: x } as Partial<M>);
+  if (f.key === 'dept' && stud) return <select className={inp} value={v} onChange={(e) => put(e.target.value)}><option value="">Department…</option>{DEPTS.map((d) => <option key={d}>{d}</option>)}</select>;
+  if (f.key === 'func') return <input className={inp} list="func-list" placeholder="Functionality (e.g. Registration and Help Desk)" value={v} onChange={(e) => put(e.target.value)} />;
+  if (f.key === 'roll') return <input className={inp} placeholder="Roll number" value={v} onChange={(e) => put(e.target.value.toUpperCase())} />;
+  if (f.key === 'phone' && stud) return <>
+    <input className={inp} inputMode="tel" placeholder="Contact number" value={v} onChange={(e) => put(e.target.value)} />
+    <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={!!m.showPhone} onChange={(e) => set({ showPhone: e.target.checked })} /> Show number on website (only with the student’s consent)</label>
+  </>;
+  if (f.type === 'long') return <textarea className={inp + ' sm:col-span-2'} rows={2} placeholder={f.label + ' (optional)'} value={v} onChange={(e) => put(e.target.value)} />;
+  return <input className={inp} type={f.type === 'email' ? 'email' : f.type === 'phone' ? 'tel' : 'text'} placeholder={f.label + (f.key.startsWith('x_') ? '' : ' (optional)')} value={v} onChange={(e) => put(e.target.value)} />;
+}
+
 function TeamTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Call }) {
-  const [part, setPart] = useState<'team' | 'judges' | 'mentors' | 'r1mentors' | 'faculty' | 'contacts'>('team');
+  const [part, setPart] = useState<'team' | 'fields' | 'judges' | 'mentors' | 'r1mentors' | 'faculty' | 'contacts'>('team');
   const [groups, setGroups] = useState<G[]>(() => mergeTeam(DEF.team as TeamGroup[], cfg.team) as G[]);
   const [judges, setJudges] = useState<M[]>(() => JSON.parse(JSON.stringify((cfg.judges as M[]) ?? DEF.judges)));
   const [mentors, setMentors] = useState<M[]>(() => JSON.parse(JSON.stringify((cfg.mentors as M[]) ?? DEF.mentors)));
@@ -962,6 +964,7 @@ function TeamTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Cal
   const [fd, setFd] = useState('All'); const [paste, setPaste] = useState(''); const [msg, setMsg] = useState(''); const [up, setUp] = useState('');
   const g = groups[gi];
   const stud = !!g && g.id in STUDENT_ROLE;
+  const mf = useMemo(() => normFields(cfg.memberFields, cfg.studentShow as Record<string, boolean>), [cfg.memberFields, cfg.studentShow]);
   const setMember = (i: number, patch: Partial<M>) => setGroups((gs) => gs.map((x, j) => (j === gi ? { ...x, members: x.members.map((m, k) => (k === i ? { ...m, ...patch } : m)) } : x)));
   const move = (i: number, d: number) => setGroups((gs) => gs.map((x, j) => { if (j !== gi) return x; const ms = [...x.members]; const t = i + d; if (t < 0 || t >= ms.length) return x; [ms[i], ms[t]] = [ms[t], ms[i]]; return { ...x, members: ms }; }));
   const photo = async (i: number, f?: File) => {
@@ -981,12 +984,13 @@ function TeamTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Cal
   return (
     <div>
       <div className="flex flex-wrap gap-2">
-        {([['team', 'Organising committee (with photos)'], ['judges', `Judges (${judges.length})`], ['r1mentors', 'Round 1 mentor limits'], ['faculty', `Faculty list (${fac.length})`], ['contacts', 'Query contacts']] as const).map(([k, l]) => (
+        {([['team', 'Organising committee (with photos)'], ['fields', 'Fields (add / remove)'], ['judges', `Judges (${judges.length})`], ['r1mentors', 'Round 1 mentor limits'], ['faculty', `Faculty list (${fac.length})`], ['contacts', 'Query contacts']] as const).map(([k, l]) => (
           <button key={k} onClick={() => { setPart(k); setMsg(''); }} className={`rounded-full px-4 py-2 text-sm ${part === k ? 'bg-ink text-snow' : 'border border-white/15 text-slate-300'}`}>{l}</button>
         ))}
       </div>
       {msg && <p className="mt-3 text-sm text-brand-cyan">{msg}</p>}
 
+      {part === 'fields' && <FieldsPanel cfg={cfg} saveKey={saveKey} groups={groups} setGroups={setGroups} />}
       {part === 'team' && g && (
         <div className="mt-5">
           <div className="flex flex-wrap gap-2">{groups.map((x, j) => <button key={x.id} onClick={() => setGi(j)} className={`rounded-xl px-3 py-2 text-xs ${gi === j ? 'bg-brand-yellow text-ink' : 'border border-white/15 text-slate-300'}`}>{x.short} · {x.members.length}</button>)}</div>
@@ -1003,23 +1007,15 @@ function TeamTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Cal
                 </div>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <input className={inp} placeholder="Name" value={m.name} onChange={(e) => setMember(i, { name: e.target.value })} />
-                  {stud ? <>
-                    <input className={inp + ' !bg-white/[0.06]'} value={STUDENT_ROLE[g.id]} readOnly title="Role is fixed for this group" aria-label="Role" />
-                    <input className={inp} placeholder="Roll number" value={m.roll ?? ''} onChange={(e) => setMember(i, { roll: e.target.value.toUpperCase() })} />
-                    <select className={inp} value={m.dept ?? ''} onChange={(e) => setMember(i, { dept: e.target.value })}><option value="">Department…</option>{DEPTS.map((d) => <option key={d}>{d}</option>)}</select>
-                    <input className={inp} list="func-list" placeholder="Functionality (e.g. Registration and Help Desk)" value={m.func ?? ''} onChange={(e) => setMember(i, { func: e.target.value })} />
-                    <input className={inp} inputMode="tel" placeholder="Contact number" value={m.phone ?? ''} onChange={(e) => setMember(i, { phone: e.target.value })} />
-                    <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={!!m.showPhone} onChange={(e) => setMember(i, { showPhone: e.target.checked })} /> Show number on website (only with the student’s consent)</label>
-                    <input className={inp} placeholder="LinkedIn URL (optional)" value={m.linkedin ?? ''} onChange={(e) => setMember(i, { linkedin: e.target.value })} />
-                    <input className={inp} placeholder="Website URL (optional)" value={m.website ?? ''} onChange={(e) => setMember(i, { website: e.target.value })} />
-                    <textarea className={inp + ' sm:col-span-2'} rows={2} placeholder="Short description (optional)" value={m.bio ?? ''} onChange={(e) => setMember(i, { bio: e.target.value })} />
-                  </> : <>
-                    <input className={inp} placeholder="Role" value={m.role} onChange={(e) => setMember(i, { role: e.target.value })} />
-                    <input className={inp} placeholder="Department / designation" value={m.dept ?? ''} onChange={(e) => setMember(i, { dept: e.target.value })} />
-                    <input className={inp} placeholder="LinkedIn URL (optional)" value={m.linkedin ?? ''} onChange={(e) => setMember(i, { linkedin: e.target.value })} />
-                    <input className={inp} placeholder="Website / profile URL (optional)" value={m.website ?? ''} onChange={(e) => setMember(i, { website: e.target.value })} />
-                    <textarea className={inp + ' sm:col-span-2'} rows={2} placeholder="Short bio shown with typing effect (optional)" value={m.bio ?? ''} onChange={(e) => setMember(i, { bio: e.target.value })} />
-                  </>}
+                  {stud
+                    ? <input className={inp + ' !bg-white/[0.06]'} value={STUDENT_ROLE[g.id]} readOnly title="Role is fixed for this group" aria-label="Role" />
+                    : <input className={inp} placeholder="Role" value={m.role} onChange={(e) => setMember(i, { role: e.target.value })} />}
+                  {BUILTIN[stud ? 'students' : 'faculty'].filter((f) => mf[stud ? 'students' : 'faculty'][f.key]?.use !== false).map((f) => (
+                    <FieldInput key={f.key} f={f} m={m} stud={stud} set={(p) => setMember(i, p)} />
+                  ))}
+                  {mf.custom.filter((f) => f.tier === 'all' || f.tier === (stud ? 'students' : 'faculty')).map((f) => (
+                    <FieldInput key={f.key} f={f} m={m} stud={stud} set={(p) => setMember(i, p)} />
+                  ))}
                   <input className={inp + ' sm:col-span-2'} placeholder="…or paste a photo link (e.g. /team/name.jpg)" value={m.photo ?? ''} onChange={(e) => setMember(i, { photo: e.target.value })} />
                 </div>
                 <div className="flex gap-2 md:flex-col">

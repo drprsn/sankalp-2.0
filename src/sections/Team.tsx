@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { Globe, GraduationCap, Linkedin, Phone, Search, UserPlus, X } from 'lucide-react';
+import { Globe, GraduationCap, Linkedin, Mail, Phone, Search, UserPlus, X } from 'lucide-react';
+import { FIELDS } from '../data/fields';
 import { useEffect, useMemo, useState } from 'react';
 import { FACULTY, FACULTY_DEPTS } from '../data/faculty';
 import { FUNCTIONS, STUDENT_ROLE, TEAM, type Member, type TeamGroup, type Tier } from '../data/team';
@@ -56,8 +57,19 @@ function Profile({ m, onClose }: { m: Member; onClose: () => void }) {
             {lines.map((l, i) => <p key={i}><span className="text-brand-cyan">&gt; </span><Typed text={l} delay={m.name.length * 30 + i * 450} /></p>)}
           </div>
           {m.bio && <p className="mt-5 text-sm leading-relaxed text-slate-300"><Typed text={m.bio} delay={m.name.length * 30 + lines.length * 450 + 200} speed={14} /></p>}
+          {FIELDS.custom.some((f) => m[f.key as `x_${string}`]) && (
+            <dl className="mt-4 space-y-1 text-sm">
+              {FIELDS.custom.filter((f) => m[f.key as `x_${string}`]).map((f) => { const v = m[f.key as `x_${string}`]!; return (
+                <div key={f.key} className="flex flex-wrap gap-x-2"><dt className="font-semibold">{f.label}:</dt><dd className="text-slate-300">
+                  {f.type === 'link' ? <a href={v} target="_blank" rel="noopener noreferrer" className="underline">{v.replace(/^https?:\/\/(www\.)?/, '').slice(0, 40)}</a>
+                    : f.type === 'email' ? <a href={`mailto:${v}`} className="underline">{v}</a>
+                    : f.type === 'phone' ? <a href={`tel:${v.replace(/[^\d+]/g, '')}`} className="underline">{v}</a> : v}
+                </dd></div>); })}
+            </dl>
+          )}
           <div className="mt-auto flex flex-wrap gap-2 pt-6">
             {m.phone && m.showPhone && <a href={`tel:${m.phone.replace(/[^\d+]/g, '')}`} className="btn-ghost !px-4 !py-2 text-xs"><Phone size={14} /> {m.phone}</a>}
+            {m.email && <a href={`mailto:${m.email}`} className="btn-ghost !px-4 !py-2 text-xs"><Mail size={14} /> {m.email}</a>}
             {m.website && <a href={m.website} target="_blank" rel="noopener noreferrer" className="btn-ghost !px-4 !py-2 text-xs"><Globe size={14} /> {m.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '').slice(0, 34)}</a>}
             {m.linkedin && <a href={m.linkedin} target="_blank" rel="noopener noreferrer" className="btn !bg-[#0A66C2] !px-4 !py-2 text-xs text-white"><Linkedin size={14} /> LinkedIn</a>}
           </div>

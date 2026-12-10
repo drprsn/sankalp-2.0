@@ -7,6 +7,7 @@ import { FACULTY } from '../data/faculty';
 import { CONTACTS, FUNCTIONS, JUDGES, MENTORS, PARTNERS, TEAM, type TeamGroup } from '../data/team';
 import { UPDATES } from '../data/updates';
 import { MENTOR_STATE } from './mentors';
+import { FIELDS, normFields } from '../data/fields';
 import { CHECKLIST, EDITIONS, MARQUEE, MISSION_BADGES, PARTNER_PERKS, ROUND_STEPS } from '../data/content';
 
 export const apiReady = () => !!API_URL;
@@ -47,6 +48,7 @@ export const HELPDESK: { title: string; note: string; people: HelpPerson[] } = {
 
 export type RemoteConfig = {
   helpdesk?: { title?: string; note?: string; people?: HelpPerson[] };
+  memberFields?: unknown; studentShow?: Record<string, boolean>;
   settings?: Record<string, unknown>;
   shortlist?: typeof SHORTLISTED; waitlist?: typeof WAITLISTED;
   submissions?: { team: string; ps: string; depts: string; at: string }[];
@@ -85,6 +87,7 @@ export function applyRemote(c: RemoteConfig) {
   PUBLIC.submissions = Array.isArray(c.submissions) ? c.submissions : null;
   PUBLIC.leaderboard = Array.isArray(c.leaderboard) ? c.leaderboard : null;
   for (const k of LINK_KEYS) if (typeof s[k] === 'string' && s[k] !== 'sankalpmvgrce@gmail.com') ln[k] = s[k];
+  Object.assign(FIELDS, normFields(c.memberFields, c.studentShow));
   HELPDESK.title = c.helpdesk?.title ?? ''; HELPDESK.note = c.helpdesk?.note ?? '';
   replace(HELPDESK.people, Array.isArray(c.helpdesk?.people) ? c.helpdesk!.people : []);
   const hi = NAV.findIndex((n) => n.href === '#helpdesk');

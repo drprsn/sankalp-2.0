@@ -261,16 +261,22 @@ function publicConfig_() {
   Object.keys(cfg).forEach((k) => { if (hidden.indexOf(k) < 0) res.config[k] = cfg[k]; });
   if (cfg.dayProblems && now_() >= ms_(s.dayRevealAt, Infinity)) res.config.dayProblems = cfg.dayProblems;
   // student contact numbers are public only when the student agreed (showPhone)
-  // Student team: admin decides in bulk which details appear (config studentShow); a phone also needs the person's "show" tick.
-  const show = Object.assign({ roll: true, dept: true, func: true, phone: true, linkedin: true, website: true, bio: true }, cfg.studentShow || {});
+  // Team fields: the admin decides which details appear (config memberFields; older studentShow still honoured).
+  const mf = cfg.memberFields || {}; const ss = cfg.studentShow || {};
   const STUD = ['student-organisers', 'student-coordinators', 'volunteers'];
-  if (Array.isArray(res.config.team)) res.config.team = res.config.team.map((g) => Object.assign({}, g, { members: (g.members || []).map((m) => {
-    const c = Object.assign({}, m);
-    if (!c.showPhone || (STUD.indexOf(g.id) >= 0 && !show.phone)) delete c.phone;
-    if (STUD.indexOf(g.id) >= 0) ['roll', 'dept', 'func', 'linkedin', 'website', 'bio'].forEach((k) => { if (!show[k]) delete c[k]; });
-    return c;
-  }) }));
-  res.config.studentShow = show;
+  const hideOf = (tier) => { const h = {}; Object.keys(mf[tier] || {}).forEach((k) => { if (mf[tier][k] && (mf[tier][k].show === false || mf[tier][k].use === false)) h[k] = 1; });
+    if (tier === 'students' && !mf.students) Object.keys(ss).forEach((k) => { if (ss[k] === false) h[k] = 1; }); return h; };
+  const hideF = hideOf('faculty'), hideS = hideOf('students');
+  const custom = Array.isArray(mf.custom) ? mf.custom : [];
+  if (Array.isArray(res.config.team)) res.config.team = res.config.team.map((g) => { const st = STUD.indexOf(g.id) >= 0; const hide = st ? hideS : hideF;
+    return Object.assign({}, g, { members: (g.members || []).map((m) => {
+      const c = Object.assign({}, m);
+      Object.keys(hide).forEach((k) => { delete c[k]; });
+      if (st) { delete c.website; if (!c.showPhone) delete c.phone; } else { delete c.phone; delete c.email; }
+      custom.forEach((f) => { if (f.show === false || (f.tier !== 'all' && f.tier !== (st ? 'students' : 'faculty'))) delete c[f.key]; });
+      return c;
+    }) }); });
+  res.config.studentShow = Object.assign({}, ss);
   // Help desk: only the people and the details the admin chose
   const hd = cfg.helpdesk;
   if (hd && hd.enabled !== false && Array.isArray(hd.people) && hd.people.length) {

@@ -11,16 +11,14 @@ const box = 'rounded-2xl border border-white/10 bg-white/[0.03] p-5';
 
 type HD = { enabled: boolean; title: string; note: string; fields: Record<string, boolean>; people: HelpPerson[] };
 const HD_FIELDS: [string, string][] = [['role', 'Role'], ['func', 'Functionality'], ['dept', 'Department'], ['roll', 'Roll number'], ['phone', 'Contact number'], ['email', 'Email']];
-const ST_FIELDS: [string, string][] = [['roll', 'Roll number'], ['dept', 'Department'], ['func', 'Functionality'], ['phone', 'Contact number*'], ['linkedin', 'LinkedIn'], ['website', 'Website'], ['bio', 'Description']];
 const PICK_FROM = ['student-organisers', 'student-coordinators', 'volunteers'];
 
-/** 1. Help desk on the website  2. Student details shown on the website (bulk)  3. View-only logins for /desk */
+/** 1. Help desk on the website  2. View-only logins for /desk. (Student details shown on the website: Team & faculty → Fields.) */
 export function HelpDeskTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Call }) {
   const team: TeamGroup[] = mergeTeam(DEFAULTS.team, cfg.team);
   return (
     <div className="space-y-8">
       <HelpPanel cfg={cfg} saveKey={saveKey} team={team} />
-      <ShowPanel cfg={cfg} saveKey={saveKey} team={team} />
       <Viewers call={call} />
     </div>
   );
@@ -35,7 +33,7 @@ function HelpPanel({ cfg, saveKey, team }: { cfg: Cfg; saveKey: SaveKey; team: T
   const move = (i: number, d: number) => { const l = [...h.people]; const j = i + d; if (j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; set({ people: l }); };
   const group = team.find((g) => g.id === pickG);
   const inList = (m: Member) => h.people.some((p) => p.name.trim().toLowerCase() === m.name.trim().toLowerCase() && (!p.roll || !m.roll || p.roll === m.roll));
-  const add = (m: Member) => set({ people: [...h.people, { name: m.name, phone: m.phone ?? '', role: STUDENT_ROLE[pickG], func: m.func ?? '', dept: m.dept ?? '', roll: m.roll ?? '', email: '' }] });
+  const add = (m: Member) => set({ people: [...h.people, { name: m.name, phone: m.phone ?? '', role: STUDENT_ROLE[pickG], func: m.func ?? '', dept: m.dept ?? '', roll: m.roll ?? '', email: m.email ?? '' }] });
   const save = async () => {
     const people = h.people.filter((p) => p.name.trim());
     if (await saveKey('helpdesk', { ...h, people })) setMsg(`Saved. ${h.enabled && people.length ? `${people.length} people shown on the website.` : 'The help desk section is hidden on the website.'}`);
@@ -92,36 +90,6 @@ function HelpPanel({ cfg, saveKey, team }: { cfg: Cfg; saveKey: SaveKey; team: T
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <button onClick={() => set({ people: [...h.people, { name: '', phone: '', role: 'Help desk' }] })} className="btn-ghost !py-2"><Plus size={14} /> Add a person by hand</button>
         <button onClick={save} className="btn-primary !py-2"><Save size={14} /> Save help desk</button>
-        {msg && <span className="text-xs text-brand-lime">{msg}</span>}
-      </div>
-    </div>
-  );
-}
-
-function ShowPanel({ cfg, saveKey, team }: { cfg: Cfg; saveKey: SaveKey; team: TeamGroup[] }) {
-  const [show, setShow] = useState<Record<string, boolean>>({ roll: true, dept: true, func: true, phone: true, linkedin: true, website: true, bio: true, ...((cfg.studentShow as Record<string, boolean>) ?? {}) });
-  const [msg, setMsg] = useState('');
-  const stud = team.filter((g) => g.id in STUDENT_ROLE);
-  const phones = stud.reduce((a, g) => a + g.members.filter((m) => m.showPhone).length, 0);
-  const total = stud.reduce((a, g) => a + g.members.length, 0);
-  const saveShow = async () => { if (await saveKey('studentShow', show)) setMsg('Saved. The website shows only the ticked details for the student team.'); };
-  const bulkPhone = async (on: boolean) => {
-    if (!confirm(on ? `Show the contact number of all ${total} students on the website? Do this only if every student agreed.` : 'Hide the contact number of all students on the website?')) return;
-    const next = team.map((g) => (g.id in STUDENT_ROLE ? { ...g, members: g.members.map((m) => ({ ...m, showPhone: on })) } : g));
-    if (await saveKey('team', next)) setMsg(on ? 'Contact numbers switched on for every student.' : 'Contact numbers switched off for every student.');
-  };
-  return (
-    <div className={box}>
-      <p className="font-display text-lg font-semibold">Student team details on the website (all at once)</p>
-      <p className="mt-1 text-xs text-slate-400">Applies to Student Organisers, Student Coordinators and Volunteers. Name, photo and role are always shown. Unticked details are not sent to the website at all.</p>
-      <div className="mt-3 flex flex-wrap gap-4 text-sm">
-        {ST_FIELDS.map(([k, l]) => <label key={k} className="flex items-center gap-2"><input type="checkbox" checked={!!show[k]} onChange={(e) => setShow({ ...show, [k]: e.target.checked })} /> {l}</label>)}
-      </div>
-      <p className="mt-2 text-xs text-slate-400">* A contact number appears only when this box is ticked <b>and</b> the person’s “Show number on website” is ticked ({phones} of {total} now).</p>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button onClick={saveShow} className="btn-primary !py-2"><Save size={14} /> Save</button>
-        <button onClick={() => bulkPhone(true)} className="btn-ghost !py-2">Tick “show number” for all students</button>
-        <button onClick={() => bulkPhone(false)} className="btn-ghost !py-2">Untick for all</button>
         {msg && <span className="text-xs text-brand-lime">{msg}</span>}
       </div>
     </div>

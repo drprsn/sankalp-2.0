@@ -26,6 +26,8 @@ export type Member = {
   phone?: string; // student team: contact number (shown only when showPhone is true)
   showPhone?: boolean; // student opted in to show the number on the website
   func?: string; // student team: functionality handled, e.g. 'Registration and Help Desk'
+  email?: string; // student team
+  [custom: `x_${string}`]: string | undefined; // extra fields added by the admin
   location?: string; // industry experts
   rounds?: string; // judges: e.g. 'Round 1 screening · Final jury'; mentors: availability
 };
