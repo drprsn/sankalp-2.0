@@ -7,7 +7,7 @@ import { HelpDeskTab } from './HelpDeskTab';
 import { CriteriaForm, ListForm } from './FormEditor';
 import { FieldsPanel } from './FieldsPanel';
 import { BUILTIN, normFields, type FieldDef as MField } from '../data/fields';
-import { FUNCTIONALITIES, STUDENT_ROLE, type TeamGroup } from '../data/team';
+import { STUDENT_ROLE, type TeamGroup } from '../data/team';
 
 type Row = Record<string, string | number | boolean> & { 'Team ID': string };
 type Cfg = Record<string, unknown> & { settings?: Record<string, unknown> };
@@ -441,7 +441,7 @@ const CONTENT: { k: string; l: string; hint: string }[] = [
   { k: 'bring', l: 'What to bring', hint: 'Lines in the “What to bring” list.' },
   { k: 'criteria', l: 'Judging criteria', hint: '' },
   { k: 'pptStructure', l: 'PPT slide list', hint: 'Slide titles shown on the website.' },
-  { k: 'functions', l: 'Function teams', hint: 'Names of the function teams shown under the Team section.' },
+  { k: 'functionalities', l: 'Functionalities', hint: 'One list for the student “Functionality” dropdown and the tags under the Team section. Add, rename, reorder or delete here.' },
 ];
 type SlotT = { time: string; start: string; end: string; title: string; type: string };
 type DayT = { day: string; date: string; slots: SlotT[] };
@@ -1028,7 +1028,7 @@ function TeamTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Cal
           </div>
           <div className="sticky bottom-4 mt-4 flex w-max flex-wrap gap-2 rounded-full border border-white/10 bg-paper/90 p-2 backdrop-blur">
             <button onClick={() => setGroups((gs) => gs.map((x, j) => (j === gi ? { ...x, members: [...x.members, { name: '', role: STUDENT_ROLE[x.id] ?? '' }] } : x)))} className="btn-ghost !py-2"><Plus size={14} /> Add person</button>
-            <datalist id="func-list">{FUNCTIONALITIES.map((f) => <option key={f} value={f} />)}</datalist>
+            <datalist id="func-list">{((cfg.functionalities as string[]) ?? (DEF.functionalities as string[])).map((f) => <option key={f} value={f} />)}</datalist>
             <button onClick={async () => { if (await saveKey('team', groups)) setMsg('Team saved. It shows on the website on the next page load.'); }} className="btn-primary !py-2"><Save size={14} /> Save team</button>
           </div>
         </div>

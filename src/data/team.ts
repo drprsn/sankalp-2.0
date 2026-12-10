@@ -34,7 +34,6 @@ export type Member = {
 
 /** Student team: the three fixed roles (one per group) and suggested functionalities (admin can type any other). */
 export const STUDENT_ROLE: Record<string, string> = { 'student-organisers': 'Student Organiser', 'student-coordinators': 'Student Coordinator', volunteers: 'Student Volunteer' };
-export const FUNCTIONALITIES = ['Event Operation Management', 'Registration and Help Desk', 'Technical & Infrastructure', 'Hospitality & Food', 'Venue & Logistics', 'Jury & Mentor Coordination', 'Social Media & Publicity', 'Design & Media', 'Documentation & Reports', 'Finance & Sponsorship', 'Discipline & Security', 'Stage & Anchoring', 'Certificates & Prizes', 'Medical & First Aid'];
 
 export type Tier = 'leadership' | 'faculty' | 'students';
 export type TeamGroup = { id: string; title: string; short: string; subtitle?: string; tier?: Tier; members: Member[] };
@@ -76,16 +75,19 @@ export const TEAM: TeamGroup[] = [
 ];
 
 /** Function teams shown under the organising team. */
+/** Functionalities (function teams). One list, edited in Admin → Content → Functionalities: it fills the
+ *  student "Functionality" dropdown and the tags under the Team section. */
 export const FUNCTIONS = [
-  'Registration, Screening Portal & Help Desk',
-  'Problem Statements, Screening, Reviews & Judging',
-  'Publicity & Social Media',
-  'Technical, Venue & Power',
-  'Discipline, Safety & Night Supervision',
-  'Survivathon (side challenge)',
-  'Food & Hospitality',
-  'Finance Records & Documentation',
-  'Logistics, Purchases & Support Staff',
+  'Event Operation Management',
+  'Registration and Help Desk',
+  'Survivathon',
+  'Screening & Judging',
+  'Hospitality & Safety',
+  'Technical & Infrastructure',
+  'Documentation & Communication',
+  'Finance & Accounts',
+  'Publicity & Outreach',
+  'Logistics & Operations',
 ];
 
 /** JUDGES evaluate: Round 1 screening (online) and the final jury. Set `rounds` for each person. Edit in Admin → Team & faculty → Judges. */

@@ -55,7 +55,7 @@ export const SCHEMAS: Record<string, Schema> = {
   marquee: { kind: 'strings', itemLabel: 'word' },
   bring: { kind: 'strings', itemLabel: 'item' },
   pptStructure: { kind: 'strings', itemLabel: 'slide title' },
-  functions: { kind: 'strings', itemLabel: 'function team' },
+  functionalities: { kind: 'strings', itemLabel: 'functionality' },
 };
 
 /** Upload button that returns a Drive link for an image. */
@@ -130,7 +130,7 @@ export function ListForm({ k, label, hint, value, def, onSave, call }: { k: stri
   const add = () => { setList((l) => [...l, isObj ? blank(sc) : '']); setOpen(list.length); setQ(''); setTimeout(() => document.getElementById(`item-${list.length}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60); };
   const save = async () => {
     const out = isObj ? (list as Rec[]).map(clean).filter((x) => Object.keys(x).length) : (list as string[]).map((x) => String(x).trim()).filter(Boolean);
-    if (await onSave(out)) { setList(out); setMsg(`Saved ${out.length} ${sc.itemLabel}${out.length === 1 ? '' : 's'}. The website shows them on the next page load.`); }
+    if (await onSave(out)) { setList(out); setMsg(`Saved ${out.length} ${out.length === 1 ? sc.itemLabel : sc.itemLabel.replace(/y$/, 'ie') + 's'}. The website shows them on the next page load.`); }
   };
   const fields = isObj ? sc.fields : [];
   const extra = (x: Rec) => Object.keys(x).filter((kk) => !fields.some((f) => f.k === kk));
@@ -147,7 +147,7 @@ export function ListForm({ k, label, hint, value, def, onSave, call }: { k: stri
         {err && <p className="mt-2 text-sm text-red-500">{err}</p>}
         <button onClick={() => { try { const v = JSON.parse(text); if (!Array.isArray(v)) throw new Error('Must be a list [ … ]'); setList(v); setCode(false); setErr(''); } catch (e) { setErr('Not valid: ' + (e instanceof Error ? e.message : '')); } }} className="btn-primary mt-3 !py-2">Apply to form</button>
       </> : <>
-        {list.length > 8 && <label className="relative mt-3 block"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" /><input className={inp + ' pl-9'} placeholder={`Search ${sc.itemLabel}s…`} value={q} onChange={(e) => setQ(e.target.value)} /></label>}
+        {list.length > 8 && <label className="relative mt-3 block"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" /><input className={inp + ' pl-9'} placeholder={`Search ${sc.itemLabel.replace(/y$/, 'ie')}s…`} value={q} onChange={(e) => setQ(e.target.value)} /></label>}
         <ul className="mt-3 space-y-2">
           {!list.length && <li className="rounded-xl border border-dashed border-white/20 p-6 text-center text-sm text-slate-400">Nothing here yet. Press “Add {sc.itemLabel}”.</li>}
           {shown.map(({ x, i }) => {

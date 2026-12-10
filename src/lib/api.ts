@@ -38,7 +38,7 @@ export const LISTS = {
   updates: UPDATES, keyDates: KEY_DATES, schedule: SCHEDULE, problems: SCREENING_PROBLEMS, dayProblems: DAY_PROBLEMS,
   team: TEAM, judges: JUDGES, mentors: MENTORS, partners: PARTNERS, gallery: GALLERY, faq: FAQ, winners: WINNERS,
   faculty: FACULTY, contacts: CONTACTS,
-  posters: POSTERS, missionBadges: MISSION_BADGES, roundSteps: ROUND_STEPS, checklist: CHECKLIST, marquee: MARQUEE, editions: EDITIONS, partnerPerks: PARTNER_PERKS, rules: RULE_GROUPS, facilities: FACILITIES, bring: BRING_LIST, pptStructure: PPT_STRUCTURE, functions: FUNCTIONS,
+  posters: POSTERS, missionBadges: MISSION_BADGES, roundSteps: ROUND_STEPS, checklist: CHECKLIST, marquee: MARQUEE, editions: EDITIONS, partnerPerks: PARTNER_PERKS, rules: RULE_GROUPS, facilities: FACILITIES, bring: BRING_LIST, pptStructure: PPT_STRUCTURE, functionalities: FUNCTIONS,
 } as const;
 export const DEFAULTS = JSON.parse(JSON.stringify({ ...LISTS, criteria: CRITERIA, settings: { ...EVENT, ...LINKS } }));
 

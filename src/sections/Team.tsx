@@ -268,7 +268,7 @@ export function Team() {
         </div>
 
         <Reveal className="mt-16">
-          <p className="text-center font-mono text-xs uppercase tracking-[0.25em] text-slate-500">Nine function teams behind the scenes</p>
+          <p className="text-center font-mono text-xs uppercase tracking-[0.25em] text-slate-500">Functional teams behind the scenes · {FUNCTIONS.length}</p>
           <div className="mt-5 flex flex-wrap justify-center gap-2">
             {FUNCTIONS.map((f, i) => <span key={f} className="chip"><span className="font-mono text-brand-cyan">F{i + 1}</span>{f}</span>)}
           </div>
