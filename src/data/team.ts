@@ -22,11 +22,17 @@ export type Member = {
   linkedin?: string;
   website?: string;
   bio?: string; // shown with a typing effect when the photo is opened
-  roll?: string; // volunteers: shown on hover
-  phone?: string; // volunteers: shown on hover
+  roll?: string; // student team: roll number
+  phone?: string; // student team: contact number (shown only when showPhone is true)
+  showPhone?: boolean; // student opted in to show the number on the website
+  func?: string; // student team: functionality handled, e.g. 'Registration and Help Desk'
   location?: string; // industry experts
   rounds?: string; // judges: e.g. 'Round 1 screening · Final jury'; mentors: availability
 };
+
+/** Student team: the three fixed roles (one per group) and suggested functionalities (admin can type any other). */
+export const STUDENT_ROLE: Record<string, string> = { 'student-organisers': 'Student Organiser', 'student-coordinators': 'Student Coordinator', volunteers: 'Student Volunteer' };
+export const FUNCTIONALITIES = ['Event Operation Management', 'Registration and Help Desk', 'Technical & Infrastructure', 'Hospitality & Food', 'Venue & Logistics', 'Jury & Mentor Coordination', 'Social Media & Publicity', 'Design & Media', 'Documentation & Reports', 'Finance & Sponsorship', 'Discipline & Security', 'Stage & Anchoring', 'Certificates & Prizes', 'Medical & First Aid'];
 
 export type Tier = 'leadership' | 'faculty' | 'students';
 export type TeamGroup = { id: string; title: string; short: string; subtitle?: string; tier?: Tier; members: Member[] };

@@ -1,6 +1,40 @@
 # SANKALP 2.0 — Google backend setup
 
-## ⚡ Updating to the new version (you already did the first setup)
+## ⚡ Update 14 (judge assignment · leader dashboard · GitHub check · move to sankalp@mvgrce.edu.in)
+
+The full step-by-step guide is in **SANKALP-2.0-Update-14-Guide.pdf**. Short version:
+
+**A. Move to the new account (do this once, before anything else).**
+1. Old account (sankalpmvgrce@gmail.com): Admin → Registrations → tick **Pause registration form** → Save.
+2. Old account, Drive: share the **Registrations sheet**, the **Teams folder** and the **Website images folder** with
+   sankalp@mvgrce.edu.in (Viewer is enough). Old script → Project Settings → Script properties: copy
+   SHEET_ID, FOLDER_ID, ASSET_FOLDER_ID.
+3. New account: Drive → New → More → **Google Apps Script** → name it *SANKALP 2.0 backend* → paste `Code.gs` → Save.
+4. New script → Project Settings → Script properties → add:
+   `OLD_SHEET_ID` (= old SHEET_ID), `OLD_TEAMS_FOLDER_ID` (= old FOLDER_ID), `OLD_ASSETS_FOLDER_ID` (= old ASSET_FOLDER_ID),
+   `ADMIN_USER` = drprsn, `ADMIN_PASS` = your current admin password. Optional: `GITHUB_TOKEN` (a GitHub token with no scopes).
+5. Choose **MIGRATE** → Run → allow access. If the log says *run MIGRATE again*, run it again until it says **MIGRATION COMPLETE**.
+   Everything is copied into the Drive folder **SANKALP-2027** and all links are updated.
+6. Choose **setup** → Run.
+7. **Deploy → New deployment → Web app**, Execute as **Me**, Who has access **Anyone** → Deploy → copy the Web app URL.
+8. Website repo: `src/config/event.ts` line 14 → put the new URL in `API_URL` → `git add . / commit / push`.
+9. After Vercel finishes: /admin (log in again) → check teams and files → untick **Pause registration form** → Save.
+   Keep the old sheet and script as a backup; do not delete them.
+
+**B. New features**
+- **Jury → Assign teams to judges:** pick a round, tick teams per judge, or *Auto-distribute evenly* → Save assignments.
+  Judges see and score only their teams.
+- **Team dashboard:** only the team leader, with the leader's email + a 6-digit code. The code is in the Shortlisted
+  email. Progress → *Resend code* gives a new code (old one stops working). *Send codes to leaders without one* for
+  teams shortlisted before this update.
+- **GitHub check:** the final submission must be a public repository with code pushed after Hour 0. Judges cannot give
+  final marks until it is verified. Progress → *re-check* / *Re-check all* / *override* (only for genuine problems).
+  A push after code freeze is flagged in red.
+- **Student team:** roll number, department, fixed role, functionality, contact number (shown on the website only if
+  *Show number on website* is ticked), LinkedIn, website, description. Volunteers now show as cards like the others.
+
+
+## Earlier updates (10–13)
 
 All of this runs in the **sankalpmvgrce@gmail.com** account (the one that owns the sheet and the script). Emails are sent from it.
 

@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { API_URL, EVENT } from '../config/event';
 import { DEFAULTS, api, fileToBase64, isoToLocal, localToIso, mergeFaculty, mergeTeam } from '../lib/api';
-import type { TeamGroup } from '../data/team';
+import { FUNCTIONALITIES, STUDENT_ROLE, type TeamGroup } from '../data/team';
 
 type Row = Record<string, string | number | boolean> & { 'Team ID': string };
 type Cfg = Record<string, unknown> & { settings?: Record<string, unknown> };
@@ -622,7 +622,58 @@ const ROUNDS = [
 ] as const;
 type Judge = { username: string; name: string; designation: string; rounds: string[]; active: boolean };
 type Sum = { teamId: string; team: string; problemId: string; status: string; count: number; average: number | null; parts?: (number | null)[]; judges: { judge: string; total: number; comment: string }[] };
-function JuryTab({ call }: { call: Call }) {
+/* Admin decides which teams each judge evaluates, round by round. Judges see and score only their teams. */
+type Assign = Record<string, Record<string, string[]>>;
+function AssignPanel({ judges, round, teams, cfg, saveKey }: { judges: Judge[]; round: string; teams: { teamId: string; team: string }[]; cfg: Cfg; saveKey: SaveKey }) {
+  const [a, setA] = useState<Assign>(() => (cfg.judgeAssign as Assign) ?? {});
+  const [per, setPer] = useState(2); const [msg, setMsg] = useState('');
+  const js = judges.filter((j) => j.rounds.includes(round));
+  const has = (u: string, t: string) => (a[u]?.[round] ?? []).includes(t);
+  const flip = (u: string, t: string) => setA((x) => { const cur = x[u]?.[round] ?? []; return { ...x, [u]: { ...(x[u] ?? {}), [round]: cur.includes(t) ? cur.filter((y) => y !== t) : [...cur, t] } }; });
+  const auto = () => {
+    if (!js.length) return;
+    const n = Math.min(Math.max(1, per), js.length); const next: Assign = { ...a };
+    js.forEach((j) => { next[j.username] = { ...(next[j.username] ?? {}), [round]: [] }; });
+    teams.forEach((t, i) => { for (let k = 0; k < n; k++) next[js[(i + k) % js.length].username][round].push(t.teamId); });
+    setA(next); setMsg(`Spread ${teams.length} teams over ${js.length} judges (${n} per team). Click Save to apply.`);
+  };
+  const clear = () => setA((x) => { const n: Assign = {}; Object.keys(x).forEach((u) => { n[u] = { ...x[u], [round]: [] }; }); return n; });
+  const save = async () => { if (await saveKey('judgeAssign', a)) setMsg('Assignments saved. Judges see their teams on next refresh.'); };
+  const count = (t: string) => js.filter((j) => has(j.username, t)).length;
+  const none = teams.filter((t) => !count(t.teamId)).length;
+  return (
+    <div className="mt-8 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+      <p className="font-display text-lg font-semibold">Assign teams to judges · {ROUNDS.find((r) => r.k === round)?.l ?? round}</p>
+      <p className="mt-1 text-xs text-slate-400">Tick the teams each judge evaluates in this round. Judges see and score only the teams ticked for them. Only judges with access to this round are shown.</p>
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+        <label className="flex items-center gap-2">Judges per team <input type="number" min={1} max={Math.max(1, js.length)} value={per} onChange={(e) => setPer(+e.target.value)} className={inp + ' !w-16'} /></label>
+        <button onClick={auto} disabled={!js.length || !teams.length} className="btn-ghost !py-2 disabled:opacity-50">Auto-distribute evenly</button>
+        <button onClick={clear} className="btn-ghost !py-2">Clear this round</button>
+        <button onClick={save} className="btn-primary !py-2"><Save size={14} /> Save assignments</button>
+        {none > 0 && <span className="text-xs font-semibold text-red-600">{none} team(s) have no judge</span>}
+        {msg && <span className="text-xs text-brand-lime">{msg}</span>}
+      </div>
+      {!js.length ? <p className="mt-4 text-sm text-slate-400">No judge has access to this round yet. Add a judge above and tick this round.</p> : !teams.length ? <p className="mt-4 text-sm text-slate-400">No teams in this round yet.</p> : (
+        <div className="mt-4 max-h-[60vh] overflow-auto rounded-xl border border-white/10">
+          <table className="w-full text-left text-sm">
+            <thead className="sticky top-0 bg-paper text-xs text-slate-400"><tr><th className="px-3 py-2">Team</th>{js.map((j) => <th key={j.username} className="px-2 py-2 text-center">{j.name}<div className="font-normal">{(a[j.username]?.[round] ?? []).filter((t) => teams.some((x) => x.teamId === t)).length} teams</div></th>)}<th className="px-2 py-2 text-center">Judges</th></tr></thead>
+            <tbody className="divide-y divide-white/5">
+              {teams.map((t) => (
+                <tr key={t.teamId}>
+                  <td className="px-3 py-1.5"><b>{t.team}</b> <span className="font-mono text-xs text-slate-400">{t.teamId}</span></td>
+                  {js.map((j) => <td key={j.username} className="text-center"><input type="checkbox" aria-label={`${t.teamId} to ${j.name}`} checked={has(j.username, t.teamId)} onChange={() => flip(j.username, t.teamId)} /></td>)}
+                  <td className={`text-center font-mono text-xs ${count(t.teamId) ? '' : 'font-bold text-red-600'}`}>{count(t.teamId)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function JuryTab({ call, cfg, saveKey }: { call: Call; cfg: Cfg; saveKey: SaveKey }) {
   const blank = { username: '', name: '', designation: '', password: '', rounds: ['round1', 'day1', 'day2', 'final'] as string[] };
   const [judges, setJudges] = useState<Judge[]>([]); const [msg, setMsg] = useState(''); const [f, setF] = useState(blank);
   const [round, setRound] = useState<string>('round1'); const [sum, setSum] = useState<Sum[]>([]); const [max, setMax] = useState(100); const [busy, setBusy] = useState(false);
@@ -698,6 +749,7 @@ function JuryTab({ call }: { call: Call }) {
           </table>
         </div>
         <p className="mt-3 text-xs text-slate-500">Event total = average of judges in R1 (20) + R2 (20) + R3 (60). Screening ranks all teams; event rounds list only shortlisted teams.</p>
+        {round !== 'overall' && <AssignPanel key={round} judges={judges} round={round} teams={sum.map((x) => ({ teamId: x.teamId, team: x.team }))} cfg={cfg} saveKey={saveKey} />}
       </div>
     </div>
   );
@@ -706,15 +758,40 @@ function JuryTab({ call }: { call: Call }) {
 /* --------------------------------------------------------------- Progress */
 type CP = { id: string; title: string; opensAt: string; dueAt: string; final?: boolean };
 type PRow = { teamId: string; checkpoint: string; data: Record<string, string | number>; updated: string };
-function ProgressTab({ call, saveKey }: { call: Call; saveKey: SaveKey }) {
-  const [cps, setCps] = useState<CP[]>([]); const [teams, setTeams] = useState<{ teamId: string; team: string; problemId: string }[]>([]);
+type GH = { status?: string; message?: string; pushedAt?: string; afterFreeze?: boolean; checkedAt?: string };
+type PTeam = { teamId: string; team: string; problemId: string; leader: string; hasCode: boolean; github: GH; override: boolean };
+const ghTone = (s?: string) => (s === 'verified' ? 'bg-green-100 text-green-800' : s === 'pending' ? 'bg-amber-100 text-amber-800' : s ? 'bg-red-100 text-red-700' : 'text-slate-400');
+function ProgressTab({ call, saveKey, cfg }: { call: Call; saveKey: SaveKey; cfg: Cfg }) {
+  const [cps, setCps] = useState<CP[]>([]); const [teams, setTeams] = useState<PTeam[]>([]); const [note, setNote] = useState('');
   const [rows, setRows] = useState<PRow[]>([]); const [open, setOpen] = useState(''); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
   const load = useCallback(async () => { setBusy(true); const r = await call<{ checkpoints: CP[]; teams: typeof teams; rows: PRow[] }>({ action: 'listProgress' }); if (r) { setCps(r.checkpoints); setTeams(r.teams); setRows(r.rows); } setBusy(false); }, [call]);
   useEffect(() => { load(); }, [load]);
   const get = (t: string, c: string) => rows.find((x) => x.teamId === t && x.checkpoint === c);
   const setCp = (i: number, p: Partial<CP>) => setCps((l) => l.map((c, k) => (k === i ? { ...c, ...p } : c)));
+  const sendCodes = async (ids?: string[]) => {
+    if (!confirm(ids ? `Email a NEW access code to the leader of ${ids[0]}? The old code stops working.` : 'Email an access code to every shortlisted team leader who does not have one yet?')) return;
+    const r = await call<{ sent: number; failed: number; quotaLeft: number }>({ action: 'sendDashCodes', teamIds: ids });
+    if (r) { setNote(`Codes emailed: ${r.sent}${r.failed ? ` · failed: ${r.failed}` : ''} · emails left today: ${r.quotaLeft}`); load(); }
+  };
+  const recheck = async (teamId?: string) => { setNote('Checking GitHub…'); const r = await call<{ results: Record<string, GH> }>({ action: 'reverifyRepos', teamId }); if (r) { setNote(`Checked ${Object.keys(r.results).length} repositories.`); load(); } };
+  const override = async (t: PTeam) => {
+    const cur = (cfg.finalOverride as string[]) ?? [];
+    if (!t.override && !confirm(`Open final marks for ${t.teamId} without a verified repository? Use only for a genuine problem (e.g. GitHub down).`)) return;
+    if (await saveKey('finalOverride', t.override ? cur.filter((x) => x !== t.teamId) : [...cur, t.teamId])) load();
+  };
+  const verified = teams.filter((t) => t.github?.status === 'verified' || t.override).length;
   return (
     <div className="space-y-6">
+      <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+        <p className="font-display text-lg font-semibold">Dashboard access and GitHub check</p>
+        <p className="mt-1 text-xs text-slate-400">Only the team leader logs in, with the leader’s email and a 6-digit code. Codes go out automatically with the “Shortlisted” result email. If a leader loses the code, use “Resend code” (a new code replaces the old one). The final round opens for a team only when its GitHub repository is verified: public, and with code pushed after the hackathon started.</p>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button onClick={() => sendCodes()} className="btn-primary !py-2">Send codes to leaders without one</button>
+          <button onClick={() => recheck()} className="btn-ghost !py-2"><RefreshCw size={14} /> Re-check all GitHub links</button>
+          <span className="text-sm">Final round ready: <b>{verified}/{teams.length}</b> teams</span>
+          {note && <span className="text-xs text-brand-lime">{note}</span>}
+        </div>
+      </div>
       <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
         <div className="flex items-center gap-3"><p className="font-display text-lg font-semibold">Checkpoints and deadlines</p><button onClick={load} className="btn-ghost !py-1 text-xs"><RefreshCw size={12} className={busy ? 'animate-spin' : ''} /> Refresh</button></div>
         <p className="mt-1 text-xs text-slate-400">Teams can post an update only between “opens” and “due”. The last one (final) collects the GitHub link.</p>
@@ -736,22 +813,28 @@ function ProgressTab({ call, saveKey }: { call: Call; saveKey: SaveKey }) {
       </div>
       <div className="overflow-x-auto rounded-2xl border border-white/10">
         <table className="w-full min-w-[800px] text-left text-sm">
-          <thead className="bg-white/5 text-xs uppercase tracking-wider text-slate-400"><tr><th className="px-3 py-3">Team</th>{cps.map((c) => <th key={c.id} className="px-3 py-3">{c.final ? 'GitHub' : c.title.split(' (')[0]}</th>)}</tr></thead>
+          <thead className="bg-white/5 text-xs uppercase tracking-wider text-slate-400"><tr><th className="px-3 py-3">Team</th><th className="px-3 py-3">Access</th>{cps.map((c) => <th key={c.id} className="px-3 py-3">{c.final ? 'GitHub' : c.title.split(' (')[0]}</th>)}<th className="px-3 py-3">Check</th></tr></thead>
           <tbody className="divide-y divide-white/5">
             {teams.map((t) => (
               <>
                 <tr key={t.teamId} className="cursor-pointer hover:bg-white/[0.03]" onClick={() => setOpen(open === t.teamId ? '' : t.teamId)}>
                   <td className="px-3 py-2"><b>{t.team}</b><div className="font-mono text-xs text-slate-400">{t.teamId}</div></td>
+                  <td className="px-3 py-2 text-xs" onClick={(e) => e.stopPropagation()}><div className="max-w-[180px] truncate" title={t.leader}>{t.leader}</div><button onClick={() => sendCodes([t.teamId])} className="text-brand-cyan underline">{t.hasCode ? 'Resend code' : 'Send code'}</button></td>
                   {cps.map((c) => { const g = get(t.teamId, c.id); return <td key={c.id} className="px-3 py-2 text-xs">{!g ? <span className="text-slate-600">—</span> : c.final ? <a href={String(g.data.github)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="text-brand-cyan underline">repo</a> : <span className="text-brand-lime">✓ {g.data.percent}%</span>}</td>; })}
+                  <td className="px-3 py-2 text-xs" onClick={(e) => e.stopPropagation()}>
+                    <span className={`rounded px-1.5 py-0.5 font-semibold ${ghTone(t.override ? 'verified' : t.github?.status)}`} title={t.github?.message}>{t.override ? 'override' : t.github?.status ?? 'none'}</span>
+                    {t.github?.afterFreeze && <span className="ml-1 rounded bg-red-100 px-1.5 py-0.5 font-semibold text-red-700" title={t.github.pushedAt}>push after freeze</span>}
+                    <div className="mt-1 flex gap-2"><button onClick={() => recheck(t.teamId)} className="text-brand-cyan underline">re-check</button><button onClick={() => override(t)} className="text-slate-500 underline">{t.override ? 'remove override' : 'override'}</button></div>
+                  </td>
                 </tr>
                 {open === t.teamId && (
-                  <tr key={t.teamId + '-d'}><td colSpan={cps.length + 1} className="bg-white/[0.02] px-4 py-3 text-xs text-slate-300">
+                  <tr key={t.teamId + '-d'}><td colSpan={cps.length + 3} className="bg-white/[0.02] px-4 py-3 text-xs text-slate-300">
                     {cps.map((c) => { const g = get(t.teamId, c.id); return g ? <p key={c.id} className="mb-2"><b className="text-white">{c.title}:</b> {Object.entries(g.data).filter(([, v]) => v !== '').map(([k, v]) => `${k}: ${v}`).join(' · ')}</p> : null; })}
                   </td></tr>
                 )}
               </>
             ))}
-            {!teams.length && <tr><td colSpan={cps.length + 1} className="px-3 py-10 text-center text-slate-400">No shortlisted teams yet.</td></tr>}
+            {!teams.length && <tr><td colSpan={cps.length + 3} className="px-3 py-10 text-center text-slate-400">No shortlisted teams yet.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -761,7 +844,7 @@ function ProgressTab({ call, saveKey }: { call: Call; saveKey: SaveKey }) {
 }
 
 /* ------------------------------------------------------ Team & faculty */
-type M = { name: string; role: string; dept?: string; photo?: string; linkedin?: string; website?: string; bio?: string; roll?: string; phone?: string; location?: string; rounds?: string };
+type M = { name: string; role: string; dept?: string; photo?: string; linkedin?: string; website?: string; bio?: string; roll?: string; phone?: string; showPhone?: boolean; func?: string; location?: string; rounds?: string };
 type G = { id: string; title: string; short: string; subtitle?: string; members: M[] };
 type F = { name: string; designation: string; dept: string };
 const DEPTS = ['CSE', 'DE', 'IECT', 'ECE', 'ME', 'EEE', 'CHEM', 'CIVIL', 'MBA'];
@@ -877,7 +960,7 @@ function TeamTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Cal
   const [contacts, setContacts] = useState<{ name: string; role: string; phone: string }[]>(() => (cfg.contacts as never) ?? (DEF.contacts as never));
   const [fd, setFd] = useState('All'); const [paste, setPaste] = useState(''); const [msg, setMsg] = useState(''); const [up, setUp] = useState('');
   const g = groups[gi];
-  const vol = g?.id === 'volunteers';
+  const stud = !!g && g.id in STUDENT_ROLE;
   const setMember = (i: number, patch: Partial<M>) => setGroups((gs) => gs.map((x, j) => (j === gi ? { ...x, members: x.members.map((m, k) => (k === i ? { ...m, ...patch } : m)) } : x)));
   const move = (i: number, d: number) => setGroups((gs) => gs.map((x, j) => { if (j !== gi) return x; const ms = [...x.members]; const t = i + d; if (t < 0 || t >= ms.length) return x; [ms[i], ms[t]] = [ms[t], ms[i]]; return { ...x, members: ms }; }));
   const photo = async (i: number, f?: File) => {
@@ -919,12 +1002,19 @@ function TeamTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Cal
                 </div>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <input className={inp} placeholder="Name" value={m.name} onChange={(e) => setMember(i, { name: e.target.value })} />
-                  <input className={inp} placeholder="Role (e.g. Student Coordinator · F7)" value={m.role} onChange={(e) => setMember(i, { role: e.target.value })} />
-                  <input className={inp} placeholder="Department / designation" value={m.dept ?? ''} onChange={(e) => setMember(i, { dept: e.target.value })} />
-                  {vol ? <>
-                    <input className={inp} placeholder="Roll number" value={m.roll ?? ''} onChange={(e) => setMember(i, { roll: e.target.value })} />
-                    <input className={inp} placeholder="Contact number" value={m.phone ?? ''} onChange={(e) => setMember(i, { phone: e.target.value })} />
+                  {stud ? <>
+                    <input className={inp + ' !bg-white/[0.06]'} value={STUDENT_ROLE[g.id]} readOnly title="Role is fixed for this group" aria-label="Role" />
+                    <input className={inp} placeholder="Roll number" value={m.roll ?? ''} onChange={(e) => setMember(i, { roll: e.target.value.toUpperCase() })} />
+                    <select className={inp} value={m.dept ?? ''} onChange={(e) => setMember(i, { dept: e.target.value })}><option value="">Department…</option>{DEPTS.map((d) => <option key={d}>{d}</option>)}</select>
+                    <input className={inp} list="func-list" placeholder="Functionality (e.g. Registration and Help Desk)" value={m.func ?? ''} onChange={(e) => setMember(i, { func: e.target.value })} />
+                    <input className={inp} inputMode="tel" placeholder="Contact number" value={m.phone ?? ''} onChange={(e) => setMember(i, { phone: e.target.value })} />
+                    <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={!!m.showPhone} onChange={(e) => setMember(i, { showPhone: e.target.checked })} /> Show number on website (only with the student’s consent)</label>
+                    <input className={inp} placeholder="LinkedIn URL (optional)" value={m.linkedin ?? ''} onChange={(e) => setMember(i, { linkedin: e.target.value })} />
+                    <input className={inp} placeholder="Website URL (optional)" value={m.website ?? ''} onChange={(e) => setMember(i, { website: e.target.value })} />
+                    <textarea className={inp + ' sm:col-span-2'} rows={2} placeholder="Short description (optional)" value={m.bio ?? ''} onChange={(e) => setMember(i, { bio: e.target.value })} />
                   </> : <>
+                    <input className={inp} placeholder="Role" value={m.role} onChange={(e) => setMember(i, { role: e.target.value })} />
+                    <input className={inp} placeholder="Department / designation" value={m.dept ?? ''} onChange={(e) => setMember(i, { dept: e.target.value })} />
                     <input className={inp} placeholder="LinkedIn URL (optional)" value={m.linkedin ?? ''} onChange={(e) => setMember(i, { linkedin: e.target.value })} />
                     <input className={inp} placeholder="Website / profile URL (optional)" value={m.website ?? ''} onChange={(e) => setMember(i, { website: e.target.value })} />
                     <textarea className={inp + ' sm:col-span-2'} rows={2} placeholder="Short bio shown with typing effect (optional)" value={m.bio ?? ''} onChange={(e) => setMember(i, { bio: e.target.value })} />
@@ -940,7 +1030,8 @@ function TeamTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Cal
             ))}
           </div>
           <div className="sticky bottom-4 mt-4 flex w-max flex-wrap gap-2 rounded-full border border-white/10 bg-paper/90 p-2 backdrop-blur">
-            <button onClick={() => setGroups((gs) => gs.map((x, j) => (j === gi ? { ...x, members: [...x.members, { name: '', role: '' }] } : x)))} className="btn-ghost !py-2"><Plus size={14} /> Add person</button>
+            <button onClick={() => setGroups((gs) => gs.map((x, j) => (j === gi ? { ...x, members: [...x.members, { name: '', role: STUDENT_ROLE[x.id] ?? '' }] } : x)))} className="btn-ghost !py-2"><Plus size={14} /> Add person</button>
+            <datalist id="func-list">{FUNCTIONALITIES.map((f) => <option key={f} value={f} />)}</datalist>
             <button onClick={async () => { if (await saveKey('team', groups)) setMsg('Team saved. It shows on the website on the next page load.'); }} className="btn-primary !py-2"><Save size={14} /> Save team</button>
           </div>
         </div>
@@ -1063,8 +1154,8 @@ export default function Admin() {
           <motion.div key={tab} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.25 }}>
             {tab === 'regs' && <Registrations call={call} cfg={cfg} saveSettings={saveSettings} />}
             {tab === 'requests' && <RequestsTab call={call} />}
-            {tab === 'jury' && <JuryTab call={call} />}
-            {tab === 'progress' && <ProgressTab call={call} saveKey={saveKey} />}
+            {tab === 'jury' && <JuryTab call={call} cfg={cfg} saveKey={saveKey} />}
+            {tab === 'progress' && <ProgressTab call={call} saveKey={saveKey} cfg={cfg} />}
             {tab === 'team' && <TeamTab cfg={cfg} saveKey={saveKey} call={call} />}
             {tab === 'settings' && <SettingsTab cfg={cfg} saveSettings={saveSettings} call={call} />}
             {tab === 'updates' && <UpdatesTab cfg={cfg} saveKey={saveKey} />}

@@ -17,6 +17,9 @@
  */
 
 const COLLEGE = 'Maharaj Vijayaram Gajapathi Raj College of Engineering (Autonomous) — MVGRCE(A)';
+const SITE_URL = 'https://sankalp2027.vercel.app';
+const EVENT_START = '2027-01-08T14:00:00+05:30'; // hour 0
+const EVENT_END = '2027-01-09T14:00:00+05:30'; // code freeze
 const SH = { REG: 'Registrations', CFG: 'Config', JURY: 'Jury', SCORES: 'Scores', REQ: 'Requests', PROG: 'Progress' };
 const MAX_PPT_MB = 10, MAX_ID_MB = 3, MIN_MEMBERS = 2, MAX_MEMBERS = 4, ID_START = 201;
 const STATUSES = ['Submitted', 'Shortlisted', 'Waitlisted', 'Not shortlisted'];
@@ -25,7 +28,7 @@ const MKEYS = ['name', 'roll', 'branch', 'batch', 'year', 'section', 'phone', 'e
 
 const REG_HEADERS = ['Team ID', 'Submitted at', 'Team name', 'Problem ID', 'Problem title', 'Team size']
   .concat([1, 2, 3, 4].flatMap((i) => MF.map((f) => 'M' + i + ' ' + f)))
-  .concat(['All roll numbers', 'Team folder', 'PPT link', 'Status', 'Fee paid', 'Modification', 'Emailed', 'Notes', 'Mentor', 'Mentor dept']);
+  .concat(['All roll numbers', 'Team folder', 'PPT link', 'Status', 'Fee paid', 'Modification', 'Emailed', 'Notes', 'Mentor', 'Mentor dept', 'Dashboard code', 'GitHub check']);
 const JURY_HEADERS = ['Username', 'Name', 'Designation', 'Rounds', 'Salt', 'Hash', 'Active', 'Created'];
 const SCORE_HEADERS = ['Key', 'Round', 'Team ID', 'Judge', 'Scores (JSON)', 'Total', 'Comment', 'Updated'];
 const PROG_HEADERS = ['Key', 'Team ID', 'Checkpoint', 'Data (JSON)', 'Updated', 'Late'];
@@ -254,8 +257,11 @@ function publicConfig_() {
   const s = cfg.settings || {};
   const pub = {}; Object.keys(s).forEach((k) => { if (PRIVATE_SETTINGS.indexOf(k) < 0) pub[k] = s[k]; });
   const res = { ok: true, config: { settings: pub } };
-  Object.keys(cfg).forEach((k) => { if (k !== 'settings' && k !== 'dayProblems') res.config[k] = cfg[k]; });
+  const hidden = ['settings', 'dayProblems', 'judgeAssign', 'finalOverride']; // judge assignments stay private
+  Object.keys(cfg).forEach((k) => { if (hidden.indexOf(k) < 0) res.config[k] = cfg[k]; });
   if (cfg.dayProblems && now_() >= ms_(s.dayRevealAt, Infinity)) res.config.dayProblems = cfg.dayProblems;
+  // student contact numbers are public only when the student agreed (showPhone)
+  if (Array.isArray(res.config.team)) res.config.team = res.config.team.map((g) => Object.assign({}, g, { members: (g.members || []).map((m) => { const c = Object.assign({}, m); if (!c.showPhone) delete c.phone; return c; }) }));
   if (truthy_(s.showSubmissions)) {
     res.config.submissions = regs_().map((r) => ({ team: r['Team name'], ps: r['Problem ID'], depts: Array.from(new Set(members_(r).map((m) => m.branch))).join(', '), at: r['Submitted at'] }));
   }
@@ -331,6 +337,8 @@ function doPost(e) {
     if (a === 'removeJudge') { lock.waitLock(20000); return out_(removeJudge_(b)); }
     if (a === 'scoreSummary') return out_(scoreSummary_(b.round));
     if (a === 'listProgress') return out_(listProgress_());
+    if (a === 'sendDashCodes') { lock.waitLock(25000); return out_(sendDashCodes_(b)); }
+    if (a === 'reverifyRepos') { lock.waitLock(25000); return out_(reverifyRepos_(b)); }
     if (a === 'changePassword') return out_(changePassword_(b));
     return out_({ ok: false, error: 'Unknown action' });
   } catch (err) {
@@ -535,7 +543,8 @@ function notify_(status) {
       body = '<p>Congratulations! Your team is <b>shortlisted</b> for the 24-hour SANKALP 2.0 hackathon on <b>8–9 January 2027</b>.</p>' +
         '<ol><li><b>Pay the fee</b> (₹600 per member, one payment by the team leader) by <b>25 December 2026, 11:59 PM</b>' + (s.paymentLink ? ': <a href="' + s.paymentLink + '">payment link</a>' : '.') + '</li>' +
         '<li><b>Join the official WhatsApp group</b>' + (s.whatsappShortlisted ? ': <a href="' + s.whatsappShortlisted + '">' + s.whatsappShortlisted + '</a>' : ' (link will follow).') + '</li></ol>' +
-        '<p>Your place is confirmed only after payment. The event-day problem statements are different from the screening problem and are revealed on 8 January.</p>';
+        '<p>Your place is confirmed only after payment. The event-day problem statements are different from the screening problem and are revealed on 8 January.</p>' +
+        dashCodeHtml_(r, newDashCode_(r));
     } else if (status === 'Waitlisted') {
       body = '<p>Your team is on the <b>waitlist</b>. Unpaid places are offered to waitlisted teams from 26 to 28 December 2026.</p>' +
         (s.whatsappWaitlisted ? '<p>Waitlist group: <a href="' + s.whatsappWaitlisted + '">' + s.whatsappWaitlisted + '</a></p>' : '');
@@ -649,17 +658,23 @@ function judge_(token) {
   return { username: u, name: j['Name'], rounds: String(j['Rounds']).split(',') };
 }
 
+/** Admin decides which teams each judge evaluates, per round: config judgeAssign = { username: { round: [teamIds] } }. */
+const assigned_ = (username, round) => { const a = getConfig_().judgeAssign || {}; return ((a[username] || {})[round] || []).map(String); };
+/** Final-round marks need a verified GitHub repository (or an admin override). */
+const finalOpen_ = (r) => { const g = ghOf_(r); return g.status === 'verified' || (getConfig_().finalOverride || []).indexOf(r['Team ID']) >= 0; };
+
 function judgeData_(b) {
   const j = judge_(b.token);
   const round = roundOk_(b.round) ? b.round : 'round1';
   if (j.rounds.indexOf(round) < 0) return { ok: false, error: 'You do not have access to this round.' };
-  const teams = regs_().filter((r) => (round === 'round1' ? true : r['Status'] === 'Shortlisted'));
+  const mineIds = assigned_(j.username, round);
+  const teams = regs_().filter((r) => (round === 'round1' ? true : r['Status'] === 'Shortlisted') && mineIds.indexOf(r['Team ID']) >= 0);
   const fin = {}; table_(SH.PROG, PROG_HEADERS).forEach((x) => { if (x['Checkpoint'] === 'final') { try { fin[x['Team ID']] = JSON.parse(x['Data (JSON)']); } catch (e) { /* skip */ } } });
   const mine = {}; table_(SH.SCORES, SCORE_HEADERS).forEach((s) => { if (s['Round'] === round && s['Judge'] === j.username) mine[s['Team ID']] = { scores: JSON.parse(s['Scores (JSON)'] || '{}'), total: s['Total'], comment: s['Comment'] }; });
   return {
-    ok: true, judge: j, round, criteria: criteria_()[round],
+    ok: true, judge: j, round, criteria: criteria_()[round], assignedCount: mineIds.length,
     teams: teams.map((r) => ({ teamId: r['Team ID'], team: r['Team name'], problemId: r['Problem ID'], problemTitle: r['Problem title'], size: r['Team size'],
-      branches: members_(r).map((m) => m.branch), github: (fin[r['Team ID']] || {}).github || '', demo: (fin[r['Team ID']] || {}).demo || '', ppt: fileId_(r['PPT link']) ? 'https://drive.google.com/file/d/' + fileId_(r['PPT link']) + '/preview' : '', mine: mine[r['Team ID']] || null })),
+      branches: members_(r).map((m) => m.branch), github: (fin[r['Team ID']] || {}).github || '', demo: (fin[r['Team ID']] || {}).demo || '', githubStatus: ghOf_(r).status || 'none', locked: round === 'final' && !finalOpen_(r), ppt: fileId_(r['PPT link']) ? 'https://drive.google.com/file/d/' + fileId_(r['PPT link']) + '/preview' : '', mine: mine[r['Team ID']] || null })),
   };
 }
 
@@ -668,7 +683,10 @@ function judgeScore_(b) {
   const j = judge_(b.token);
   const round = roundOk_(b.round) ? b.round : 'round1';
   if (j.rounds.indexOf(round) < 0) return { ok: false, error: 'You do not have access to this round.' };
-  if (!regs_().some((r) => r['Team ID'] === b.teamId)) return { ok: false, error: 'Team not found.' };
+  const tr = regs_().find((r) => r['Team ID'] === b.teamId);
+  if (!tr) return { ok: false, error: 'Team not found.' };
+  if (assigned_(j.username, round).indexOf(tr['Team ID']) < 0) return { ok: false, error: 'This team is not assigned to you for this round.' };
+  if (round === 'final' && !finalOpen_(tr)) return { ok: false, error: 'Final marks open after the team’s GitHub repository is verified.' };
   const items = criteria_()[round].items;
   const scores = {}; let total = 0;
   for (const [label, max] of items) {
@@ -710,11 +728,36 @@ function scoreSummary_(round) {
 
 /* ======================================================= TEAM DASHBOARD */
 
+/* Dashboard access: only the team leader, with the leader's email and a 6-digit code emailed to them. Admin can resend. */
+const ghOf_ = (r) => { try { return JSON.parse(r['GitHub check'] || '{}'); } catch (e) { return {}; } };
+function newDashCode_(r) {
+  const code = String(Math.floor(100000 + Math.random() * 900000)); const salt = Utilities.getUuid().slice(0, 8);
+  setCell_(SH.REG, REG_HEADERS, r._row, 'Dashboard code', salt + ':' + hash_(salt, code));
+  return code;
+}
+function dashCodeHtml_(r, code) {
+  return '<p><b>Team dashboard (team leader only)</b><br>Link: <a href="' + SITE_URL + '/team">' + SITE_URL + '/team</a><br>Login email: <b>' + esc_(leaderEmail_(r)[0] || '') + '</b><br>Access code: <b style="font-size:18px;letter-spacing:3px">' + code + '</b></p>' +
+    '<p>Use the dashboard during the 24 hours to post progress at each checkpoint and to submit your public GitHub repository at the end. Keep the code private; if you lose it, ask the organisers to resend it.</p>';
+}
+/** Admin: email a (new) dashboard code to the leader of each given shortlisted team, or to every shortlisted team without a code. */
+function sendDashCodes_(b) {
+  const ids = Array.isArray(b.teamIds) ? b.teamIds.map(String) : null;
+  let sent = 0, failed = 0;
+  regs_().filter((r) => r['Status'] === 'Shortlisted' && (ids ? ids.indexOf(r['Team ID']) >= 0 : !r['Dashboard code'])).forEach((r) => {
+    const code = newDashCode_(r);
+    if (mail_(leaderEmail_(r), 'SANKALP 2.0 — Team dashboard access code · ' + r['Team ID'], 'Team dashboard access', '<p>Dear team leader,</p>' + teamHead_(r) + dashCodeHtml_(r, code))) sent++; else failed++;
+  });
+  return { ok: true, sent, failed, quotaLeft: MailApp.getRemainingDailyQuota() };
+}
 function teamLogin_(b) {
-  const r = findTeam_(b.teamId, b.email);
-  if (!r) return { ok: false, error: 'No team found with this Team ID and email.' };
-  if (r['Status'] !== 'Shortlisted') return { ok: false, error: 'The team dashboard is for shortlisted teams of the 24-hour hackathon.' };
-  const token = Utilities.getUuid(); CacheService.getScriptCache().put('ttok_' + token, r['Team ID'], 12 * 3600);
+  const c = CacheService.getScriptCache(); const fails = Number(c.get('tfails') || 0);
+  if (fails >= 30) return { ok: false, error: 'Too many attempts. Try again in 10 minutes.' };
+  const email = clean_(b.email, 120).toLowerCase(); const code = String(b.code || '').replace(/\D/g, '');
+  const r = regs_().find((x) => x['Status'] === 'Shortlisted' && (leaderEmail_(x)[0] || '') === email);
+  const stored = r ? String(r['Dashboard code'] || '') : '';
+  const [salt, h] = stored.split(':');
+  if (!r || !salt || hash_(salt, code) !== h) { c.put('tfails', String(fails + 1), 600); Utilities.sleep(700); return { ok: false, error: 'Wrong email or access code. Only the team leader of a shortlisted team can log in. Lost the code? Ask the organisers to resend it.' }; }
+  const token = Utilities.getUuid(); c.put('ttok_' + token, r['Team ID'], 12 * 3600);
   return { ok: true, token };
 }
 function team_(token) {
@@ -727,7 +770,7 @@ function team_(token) {
 function teamData_(b) {
   const r = team_(b.token);
   const mine = {}; table_(SH.PROG, PROG_HEADERS).forEach((x) => { if (x['Team ID'] === r['Team ID']) { try { mine[x['Checkpoint']] = { data: JSON.parse(x['Data (JSON)']), updated: x['Updated'], late: x['Late'] === true }; } catch (e) { /* skip */ } } });
-  return { ok: true, now: new Date().toISOString(), team: { teamId: r['Team ID'], name: r['Team name'], problemId: r['Problem ID'], members: members_(r).map((m) => m.name) }, checkpoints: checkpoints_(), updates: mine };
+  return { ok: true, now: new Date().toISOString(), team: { teamId: r['Team ID'], name: r['Team name'], problemId: r['Problem ID'], members: members_(r).map((m) => m.name) }, checkpoints: checkpoints_(), updates: mine, github: ghOf_(r), finalOpen: finalOpen_(r) };
 }
 function teamUpdate_(b) {
   const r = team_(b.token);
@@ -741,7 +784,10 @@ function teamUpdate_(b) {
   if (cp.final) {
     const gh = clean_(d.github, 300);
     if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+/.test(gh)) return { ok: false, error: 'Enter your public GitHub repository link (https://github.com/owner/repo).' };
+    const check = verifyRepo_(gh);
+    if (check.status === 'not-found') return { ok: false, error: check.message };
     data = { github: gh, demo: clean_(d.demo, 300), ai: clean_(d.ai, 1500), notes: clean_(d.notes, 800) };
+    setCell_(SH.REG, REG_HEADERS, r._row, 'GitHub check', JSON.stringify(check));
   } else {
     const pct = Math.max(0, Math.min(100, Number(d.percent) || 0));
     if (!clean_(d.done, 10)) return { ok: false, error: 'Write what you have done so far.' };
@@ -751,11 +797,46 @@ function teamUpdate_(b) {
   const row = [key, r['Team ID'], cp.id, JSON.stringify(data), new Date(), false];
   const ex = table_(SH.PROG, PROG_HEADERS).find((x) => x['Key'] === key);
   if (ex) sheet_(SH.PROG).getRange(ex._row, 1, 1, row.length).setValues([row]); else addRow_(SH.PROG, row);
-  return { ok: true };
+  return { ok: true, github: cp.final ? ghOf_(regs_().find((x) => x['Team ID'] === r['Team ID'])) : undefined };
 }
+/**
+ * Checks a GitHub link with the public GitHub API: the repository must exist, be public, and have commits pushed after
+ * the hackathon started. Records the last push time so admin can see pushes after code freeze. If GitHub cannot be
+ * reached (rate limit), the link is kept as "pending" and admin can re-check. Optional script property GITHUB_TOKEN raises the limit.
+ */
+function verifyRepo_(url) {
+  const m = String(url).match(/^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/);
+  const at = new Date().toISOString();
+  if (!m) return { status: 'not-found', message: 'Use the repository link in the form https://github.com/owner/repo', checkedAt: at };
+  const headers = { 'User-Agent': 'SANKALP-2.0', Accept: 'application/vnd.github+json' };
+  const tok = P().getProperty('GITHUB_TOKEN'); if (tok) headers.Authorization = 'Bearer ' + tok;
+  let res;
+  try { res = UrlFetchApp.fetch('https://api.github.com/repos/' + m[1] + '/' + m[2], { muteHttpExceptions: true, headers }); } catch (e) { return { status: 'pending', message: 'GitHub could not be reached; organisers will re-check.', url, checkedAt: at }; }
+  const code = res.getResponseCode();
+  if (code === 404) return { status: 'not-found', message: 'Repository not found. Make it public and check the link.', checkedAt: at };
+  if (code !== 200) return { status: 'pending', message: 'GitHub is busy (' + code + '); organisers will re-check.', url, checkedAt: at };
+  const j = JSON.parse(res.getContentText());
+  if (j.private) return { status: 'not-found', message: 'The repository is private. Make it public.', checkedAt: at };
+  const start = ms_(settings_().start || EVENT_START, 0); const freeze = ms_(settings_().end || EVENT_END, 0);
+  const pushed = Date.parse(j.pushed_at || '');
+  const st = { url: j.html_url, repo: j.full_name, pushedAt: j.pushed_at, createdAt: j.created_at, size: j.size, checkedAt: at };
+  if (!j.size || isNaN(pushed) || pushed < start) return Object.assign(st, { status: 'empty', message: 'No code pushed during the hackathon yet. Push your code, then submit again.' });
+  return Object.assign(st, { status: 'verified', afterFreeze: pushed > freeze, message: pushed > freeze ? 'Verified — note: last push was after code freeze.' : 'Verified.' });
+}
+/** Admin: re-check GitHub links (one team or all shortlisted teams that have a link). */
+function reverifyRepos_(b) {
+  const fin = {}; table_(SH.PROG, PROG_HEADERS).forEach((x) => { if (x['Checkpoint'] === 'final') { try { fin[x['Team ID']] = JSON.parse(x['Data (JSON)']).github; } catch (e) { /* skip */ } } });
+  const out = {};
+  regs_().filter((r) => fin[r['Team ID']] && (!b.teamId || r['Team ID'] === b.teamId)).forEach((r) => {
+    const c = verifyRepo_(fin[r['Team ID']]); setCell_(SH.REG, REG_HEADERS, r._row, 'GitHub check', JSON.stringify(c)); out[r['Team ID']] = c;
+  });
+  return { ok: true, results: out };
+}
+
 function listProgress_() {
   const rows = table_(SH.PROG, PROG_HEADERS).map((x) => { let d = {}; try { d = JSON.parse(x['Data (JSON)']); } catch (e) { /* skip */ } return { teamId: x['Team ID'], checkpoint: x['Checkpoint'], data: d, updated: x['Updated'] }; });
-  const teams = regs_().filter((r) => r['Status'] === 'Shortlisted').map((r) => ({ teamId: r['Team ID'], team: r['Team name'], problemId: r['Problem ID'] }));
+  const over = getConfig_().finalOverride || [];
+  const teams = regs_().filter((r) => r['Status'] === 'Shortlisted').map((r) => ({ teamId: r['Team ID'], team: r['Team name'], problemId: r['Problem ID'], leader: leaderEmail_(r)[0] || '', hasCode: !!r['Dashboard code'], github: ghOf_(r), override: over.indexOf(r['Team ID']) >= 0 }));
   return { ok: true, checkpoints: checkpoints_(), teams, rows };
 }
 
@@ -768,4 +849,76 @@ function changePassword_(b) {
   if (np.length < 8 || !/[A-Za-z]/.test(np) || !/\d/.test(np)) return { ok: false, error: 'New password: at least 8 characters with letters and numbers.' };
   P().setProperty('ADMIN_PASS', np);
   return { ok: true };
+}
+
+/* ======================================================================== MOVE TO A NEW GOOGLE ACCOUNT
+ * Run in the NEW account's Apps Script (e.g. sankalp@mvgrce.edu.in), after the OLD account has shared its Sheet and
+ * its two Drive folders with the new account. Copies everything into a Drive folder "SANKALP-2027":
+ *   the Registrations sheet (all tabs: teams, settings, judges, marks, requests, progress), every team folder with its
+ *   PPT and ID cards, and the website images — then rewrites every link in the sheet to the new copies.
+ * Script properties needed: OLD_SHEET_ID, OLD_TEAMS_FOLDER_ID, OLD_ASSETS_FOLDER_ID (copy them from the old script's
+ * SHEET_ID, FOLDER_ID, ASSET_FOLDER_ID). If it stops with "run MIGRATE again", just run it again — it continues.
+ */
+function MIGRATE() {
+  const p = P(); const t0 = Date.now(); const BUDGET = 4.5 * 60 * 1000;
+  const oldSheet = p.getProperty('OLD_SHEET_ID'); const oldTeams = p.getProperty('OLD_TEAMS_FOLDER_ID'); const oldAssets = p.getProperty('OLD_ASSETS_FOLDER_ID');
+  if (!oldSheet || !oldTeams) throw new Error('First add OLD_SHEET_ID and OLD_TEAMS_FOLDER_ID (and OLD_ASSETS_FOLDER_ID) in Project Settings → Script properties.');
+  const rootIt = DriveApp.getFoldersByName('SANKALP-2027');
+  const root = rootIt.hasNext() ? rootIt.next() : DriveApp.createFolder('SANKALP-2027');
+  // progress is kept in a small file inside SANKALP-2027 so a second run continues where the first stopped
+  const stIt = root.getFilesByName('migration-progress.json');
+  const stFile = stIt.hasNext() ? stIt.next() : root.createFile('migration-progress.json', '{}', 'application/json');
+  const st = JSON.parse(stFile.getBlob().getDataAsString() || '{}'); st.map = st.map || {}; st.done = st.done || [];
+  const save = () => stFile.setContent(JSON.stringify(st));
+  const share = (src, copy) => { try { if (src.getSharingAccess() === DriveApp.Access.ANYONE_WITH_LINK) copy.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) { /* keep private */ } };
+  const timeUp = () => Date.now() - t0 > BUDGET;
+
+  if (!st.teams) { st.teams = root.createFolder('SANKALP 2.0 — Teams (PPT + ID cards)').getId(); st.map[oldTeams] = st.teams; save(); }
+  if (!st.assets) { const a = root.createFolder('SANKALP 2.0 — Website images'); a.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); st.assets = a.getId(); if (oldAssets) st.map[oldAssets] = st.assets; save(); }
+
+  // 1. team folders (PPT + ID cards)
+  const teamsNew = DriveApp.getFolderById(st.teams);
+  const fit = DriveApp.getFolderById(oldTeams).getFolders();
+  while (fit.hasNext()) {
+    const f = fit.next(); const fid = f.getId();
+    if (st.done.indexOf(fid) >= 0) continue;
+    if (timeUp()) { save(); Logger.log('Paused after ' + st.done.length + ' team folders. Run MIGRATE again to continue.'); return 'run MIGRATE again'; }
+    const nf = teamsNew.createFolder(f.getName()); st.map[fid] = nf.getId();
+    const files = f.getFiles();
+    while (files.hasNext()) { const x = files.next(); const c = x.makeCopy(x.getName(), nf); share(x, c); st.map[x.getId()] = c.getId(); }
+    st.done.push(fid); save();
+  }
+  // 2. website images (team photos, posters, judges)
+  if (oldAssets && !st.assetsDone) {
+    const assetsNew = DriveApp.getFolderById(st.assets); const ait = DriveApp.getFolderById(oldAssets).getFiles();
+    while (ait.hasNext()) {
+      const x = ait.next(); if (st.map[x.getId()]) continue;
+      if (timeUp()) { save(); Logger.log('Paused while copying images. Run MIGRATE again to continue.'); return 'run MIGRATE again'; }
+      const c = x.makeCopy(x.getName(), assetsNew); c.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); st.map[x.getId()] = c.getId();
+    }
+    st.assetsDone = true; save();
+  }
+  // 3. the sheet, then rewrite every old file/folder ID to the new one in every tab
+  if (!st.sheet) { st.sheet = DriveApp.getFileById(oldSheet).makeCopy('SANKALP 2.0 — Registrations', root).getId(); st.map[oldSheet] = st.sheet; save(); }
+  if (!st.rewritten) {
+    const pairs = Object.keys(st.map).map((k) => [k, st.map[k]]);
+    let changed = 0;
+    SpreadsheetApp.openById(st.sheet).getSheets().forEach((sh) => {
+      if (sh.getLastRow() < 1) return;
+      const rng = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()); const vals = rng.getValues(); let any = false;
+      for (let i = 0; i < vals.length; i++) for (let j = 0; j < vals[i].length; j++) {
+        const v = vals[i][j]; if (typeof v !== 'string' || v.length < 20) continue;
+        let n = v; for (let k = 0; k < pairs.length; k++) if (n.indexOf(pairs[k][0]) >= 0) n = n.split(pairs[k][0]).join(pairs[k][1]);
+        if (n !== v) { vals[i][j] = n; any = true; changed++; }
+      }
+      if (any) rng.setValues(vals);
+    });
+    st.rewritten = true; st.linksChanged = changed; save();
+  }
+  p.setProperty('SHEET_ID', st.sheet); p.setProperty('FOLDER_ID', st.teams); p.setProperty('ASSET_FOLDER_ID', st.assets);
+  bust_();
+  const msg = 'MIGRATION COMPLETE. Teams: ' + st.done.length + ' folders, files and images copied: ' + Object.keys(st.map).length + ', links updated: ' + st.linksChanged +
+    '. New sheet: ' + SpreadsheetApp.openById(st.sheet).getUrl() + ' — now run setup, then Deploy → New deployment.';
+  Logger.log(msg);
+  return msg;
 }

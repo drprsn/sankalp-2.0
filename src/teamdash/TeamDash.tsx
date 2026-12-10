@@ -5,16 +5,17 @@ import { api } from '../lib/api';
 
 type CP = { id: string; title: string; opensAt: string; dueAt: string; final?: boolean };
 type Upd = { data: Record<string, string | number>; updated: string };
-type Data = { now: string; team: { teamId: string; name: string; problemId: string; members: string[] }; checkpoints: CP[]; updates: Record<string, Upd> };
+type GH = { status?: string; message?: string; pushedAt?: string; afterFreeze?: boolean; repo?: string };
+type Data = { now: string; team: { teamId: string; name: string; problemId: string; members: string[] }; checkpoints: CP[]; updates: Record<string, Upd>; github?: GH; finalOpen?: boolean };
 const inp = 'w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-brand-cyan/70 focus:outline-none';
 const KEY = 'sankalp2-team';
 const fmt = (iso: string) => new Date(iso).toLocaleString('en-IN', { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 
 function Login({ onIn }: { onIn: (t: string) => void }) {
-  const [id, setId] = useState(''); const [email, setEmail] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const [code, setCode] = useState(''); const [email, setEmail] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const go = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setErr('');
-    try { const r = await api<{ token: string }>({ action: 'teamLogin', teamId: id.trim(), email: email.trim() }); if (!r.ok) throw new Error(r.error); sessionStorage.setItem(KEY, r.token); onIn(r.token); }
+    try { const r = await api<{ token: string }>({ action: 'teamLogin', email: email.trim(), code: code.trim() }); if (!r.ok) throw new Error(r.error); sessionStorage.setItem(KEY, r.token); onIn(r.token); }
     catch (x) { setErr(x instanceof Error ? x.message : 'Login failed'); } finally { setBusy(false); }
   };
   return (
@@ -22,26 +23,38 @@ function Login({ onIn }: { onIn: (t: string) => void }) {
       <form onSubmit={go} className="w-full max-w-sm rounded-3xl border border-white/10 bg-navy-900/80 p-8 backdrop-blur">
         <span className="mx-auto block w-max rounded-xl bg-snow p-2"><img src={EVENT.logoSmall} alt="SANKALP 2.0" className="h-14 w-auto" /></span>
         <h1 className="mt-6 text-center font-pixel text-sm leading-relaxed text-brand-cyan">TEAM DASHBOARD</h1>
-        <p className="mt-2 text-center text-xs text-slate-400">For shortlisted teams of the 24-hour hackathon. Use your Team ID and any member’s email.</p>
-        <input className={inp + ' mt-6 uppercase'} placeholder="Team ID (e.g. SANKALP214)" value={id} onChange={(e) => setId(e.target.value)} />
-        <input className={inp + ' mt-3'} type="email" placeholder="Your email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <p className="mt-2 text-center text-xs text-slate-400">Team leader only. Use the team leader’s email and the 6-digit access code emailed with your shortlist result. Lost the code? Ask the organisers to resend it.</p>
+        <input className={inp + ' mt-6'} type="email" autoComplete="email" placeholder="Team leader’s email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <input className={inp + ' mt-3 text-center font-mono text-lg tracking-[0.4em]'} inputMode="numeric" maxLength={6} placeholder="••••••" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} aria-label="Access code" />
         {err && <p className="mt-4 text-sm text-red-300">{err}</p>}
-        <button disabled={busy || !id || !email} className="btn-primary mt-6 w-full disabled:opacity-50">{busy && <Loader2 size={16} className="animate-spin" />} Enter</button>
+        <button disabled={busy || code.length !== 6 || !email} className="btn-primary mt-6 w-full disabled:opacity-50">{busy && <Loader2 size={16} className="animate-spin" />} Enter</button>
         <a href="/" className="mt-4 block text-center text-xs text-slate-500 hover:text-white">← Back to website</a>
       </form>
     </div>
   );
 }
 
-function CheckpointCard({ cp, upd, now, token, onSaved }: { cp: CP; upd?: Upd; now: number; token: string; onSaved: () => void }) {
+function GitHubStatus({ g }: { g?: GH }) {
+  if (!g || !g.status) return null;
+  const tone = g.status === 'verified' ? 'border-brand-lime/50 bg-brand-lime/10 text-brand-lime' : g.status === 'pending' ? 'border-amber-300/50 bg-amber-300/10 text-amber-300' : 'border-red-300/50 bg-red-300/10 text-red-300';
+  const label = g.status === 'verified' ? 'GitHub verified — final round open' : g.status === 'pending' ? 'GitHub check pending — organisers will re-check' : 'No code pushed yet — push your code, then submit again';
+  return (
+    <div className={`rounded-xl border-2 px-4 py-3 text-sm ${tone}`}>
+      <p className="flex items-center gap-2 font-semibold"><Github size={15} /> {label}</p>
+      {g.repo && <p className="mt-1 text-xs opacity-80">{g.repo}{g.pushedAt ? ` · last push ${fmt(g.pushedAt)}` : ''}{g.afterFreeze ? ' · after code freeze' : ''}</p>}
+    </div>
+  );
+}
+
+function CheckpointCard({ cp, upd, now, token, onSaved, github }: { cp: CP; upd?: Upd; now: number; token: string; onSaved: () => void; github?: GH }) {
   const [d, setD] = useState<Record<string, string | number>>(upd?.data ?? (cp.final ? {} : { percent: 0 }));
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
   const open = now >= Date.parse(cp.opensAt) && now <= Date.parse(cp.dueAt);
   const state = now < Date.parse(cp.opensAt) ? 'soon' : now > Date.parse(cp.dueAt) ? 'closed' : 'open';
   const save = async () => {
     setBusy(true); setErr(''); setMsg('');
-    const r = await api({ action: 'teamUpdate', token, checkpoint: cp.id, data: d });
-    if (!r.ok) setErr(r.error ?? 'Could not save'); else { setMsg('Saved ✓'); onSaved(); }
+    const r = await api<{ github?: GH }>({ action: 'teamUpdate', token, checkpoint: cp.id, data: d });
+    if (!r.ok) setErr(r.error ?? 'Could not save'); else { setMsg(cp.final ? (r.github?.message ?? 'Submitted ✓') : 'Saved ✓'); onSaved(); }
     setBusy(false);
   };
   const set = (k: string, v: string | number) => setD((x) => ({ ...x, [k]: v }));
@@ -72,6 +85,7 @@ function CheckpointCard({ cp, upd, now, token, onSaved }: { cp: CP; upd?: Upd; n
               <input className={inp} placeholder="Link (screenshot, repo, demo) — optional" value={String(d.link ?? '')} onChange={(e) => set('link', e.target.value)} />
             </>
           )}
+          {cp.final && <GitHubStatus g={github} />}
           {open && <button onClick={save} disabled={busy} className="btn-primary !py-2">{busy ? <Loader2 size={14} className="animate-spin" /> : cp.final ? <Rocket size={14} /> : <Save size={14} />} {cp.final ? 'Push final submission' : 'Save update'}</button>}
           {msg && <span className="ml-3 text-sm text-brand-lime">{msg}</span>}
           {err && <p className="text-sm text-red-300">{err}</p>}
@@ -111,9 +125,9 @@ export default function TeamDash() {
         {!data ? <p className="flex items-center gap-2 text-slate-400"><Loader2 className="animate-spin" size={16} /> Loading…</p> : (
           <>
             <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-sm text-slate-300">
-              Post an update at each checkpoint before its deadline. Mentors and judges see your progress. The final submission is your <b className="text-white">public GitHub link</b>, due right after code freeze. Members: {data.team.members.join(' · ')}
+              Post an update at each checkpoint before its deadline. Mentors and judges see your progress. The final submission is your <b className="text-white">public GitHub link</b>, due right after code freeze. The final round opens for your team only after the repository is verified (public, with code pushed during the hackathon). Members: {data.team.members.join(' · ')}
             </div>
-            {data.checkpoints.map((c) => <CheckpointCard key={c.id} cp={c} upd={data.updates[c.id]} now={now} token={token} onSaved={load} />)}
+            {data.checkpoints.map((c) => <CheckpointCard key={c.id} cp={c} upd={data.updates[c.id]} now={now} token={token} onSaved={load} github={data.github} />)}
             <p className="flex items-center gap-2 pt-2 text-xs text-slate-500"><Github size={12} /> Keep the repository public so judges can open it.</p>
           </>
         )}

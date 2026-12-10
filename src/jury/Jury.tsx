@@ -3,8 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { API_URL, EVENT } from '../config/event';
 import { api } from '../lib/api';
 
-type Team = { teamId: string; team: string; problemId: string; problemTitle: string; size: number; branches: string[]; ppt: string; github?: string; demo?: string; mine: { scores: Record<string, number>; total: number; comment: string } | null };
-type Data = { judge: { name: string; rounds: string[] }; round: string; criteria: { label: string; items: [string, number][] }; teams: Team[] };
+type Team = { teamId: string; team: string; problemId: string; problemTitle: string; size: number; branches: string[]; ppt: string; github?: string; demo?: string; githubStatus?: string; locked?: boolean; mine: { scores: Record<string, number>; total: number; comment: string } | null };
+type Data = { judge: { name: string; rounds: string[] }; round: string; criteria: { label: string; items: [string, number][] }; teams: Team[]; assignedCount?: number };
 const inp = 'w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-brand-cyan/70 focus:outline-none';
 const KEY = 'sankalp2-jury';
 const LABEL: Record<string, string> = { round1: 'Screening (PPT)', day1: 'Event R1 · Problem', day2: 'Event R2 · Midnight', final: 'Event R3 · Final jury' };
@@ -115,7 +115,7 @@ export default function Jury() {
                   {t.mine && <span className="font-mono text-xs text-brand-cyan">{t.mine.total}</span>}<ChevronRight size={14} className="text-slate-600" />
                 </button></li>
               ))}
-              {!list.length && <li className="p-4 text-sm text-slate-400">No teams in this round yet.</li>}
+              {!list.length && <li className="p-4 text-sm text-slate-400">{data.assignedCount ? 'No teams match.' : 'No teams are assigned to you for this round yet. The organisers assign teams to each judge.'}</li>}
             </ul>
           </aside>
           {team ? (
@@ -139,7 +139,8 @@ export default function Jury() {
               </section>
               <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
                 <p className="text-xs uppercase tracking-wider text-slate-400">{data.criteria.label}</p>
-                <div className="mt-4"><ScoreForm team={team} data={data} onSave={save} /></div>
+                {team.locked ? <p className="mt-4 rounded-xl border-2 border-amber-400/60 bg-amber-300/10 px-4 py-3 text-sm text-ink">Final marks open after this team’s GitHub repository is verified (public, with code pushed during the hackathon). Current check: <b>{team.githubStatus === 'none' ? 'no repository submitted yet' : team.githubStatus}</b>.</p>
+                  : <div className="mt-4"><ScoreForm team={team} data={data} onSave={save} /></div>}
               </section>
             </>
           ) : <p className="p-6 text-slate-400">Choose a team.</p>}

@@ -1,8 +1,8 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { Globe, GraduationCap, Linkedin, Search, UserPlus, X } from 'lucide-react';
+import { Globe, GraduationCap, Linkedin, Phone, Search, UserPlus, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { FACULTY, FACULTY_DEPTS } from '../data/faculty';
-import { FUNCTIONS, TEAM, type Member, type TeamGroup, type Tier } from '../data/team';
+import { FUNCTIONS, STUDENT_ROLE, TEAM, type Member, type TeamGroup, type Tier } from '../data/team';
 import { Reveal, SectionHead } from '../components/ui';
 
 const initials = (name: string) => {
@@ -38,7 +38,7 @@ function Profile({ m, onClose }: { m: Member; onClose: () => void }) {
     window.addEventListener('keydown', k);
     return () => { document.body.style.overflow = ''; window.removeEventListener('keydown', k); };
   }, [onClose]);
-  const lines = [m.role, m.dept].filter(Boolean) as string[];
+  const lines = [m.role, m.func, deptLine(m)].filter(Boolean) as string[];
   return (
     <motion.div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
       <motion.div role="dialog" aria-modal="true" aria-label={m.name} onClick={(e) => e.stopPropagation()}
@@ -57,6 +57,7 @@ function Profile({ m, onClose }: { m: Member; onClose: () => void }) {
           </div>
           {m.bio && <p className="mt-5 text-sm leading-relaxed text-slate-300"><Typed text={m.bio} delay={m.name.length * 30 + lines.length * 450 + 200} speed={14} /></p>}
           <div className="mt-auto flex flex-wrap gap-2 pt-6">
+            {m.phone && m.showPhone && <a href={`tel:${m.phone.replace(/[^\d+]/g, '')}`} className="btn-ghost !px-4 !py-2 text-xs"><Phone size={14} /> {m.phone}</a>}
             {m.website && <a href={m.website} target="_blank" rel="noopener noreferrer" className="btn-ghost !px-4 !py-2 text-xs"><Globe size={14} /> {m.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '').slice(0, 34)}</a>}
             {m.linkedin && <a href={m.linkedin} target="_blank" rel="noopener noreferrer" className="btn !bg-[#0A66C2] !px-4 !py-2 text-xs text-white"><Linkedin size={14} /> LinkedIn</a>}
           </div>
@@ -76,43 +77,10 @@ function Card({ m, i, onOpen }: { m: Member; i: number; onOpen: () => void }) {
       </span>
       <span className="mt-4 font-display text-base font-semibold leading-tight sm:text-lg">{m.name}</span>
       <span className="mt-1 text-xs text-brand-cyan sm:text-sm">{m.role}</span>
-      {m.dept && <span className="mt-1 text-[11px] leading-snug text-slate-400 sm:text-xs">{m.dept}</span>}
+      {m.func && <span className="mt-1 text-[11px] font-semibold leading-snug sm:text-xs">{m.func}</span>}
+      {deptLine(m) && <span className="mt-1 font-mono text-[11px] leading-snug text-slate-400 sm:text-xs">{deptLine(m)}</span>}
       <span className="mt-3 text-[11px] text-slate-500 opacity-0 transition group-hover:opacity-100">Tap to view</span>
     </motion.button>
-  );
-}
-
-/** Volunteers: two scrolling rows of photos; hover or tap shows name, department, roll number and contact. */
-function Volunteers({ members }: { members: Member[] }) {
-  const [hover, setHover] = useState<string | null>(null);
-  const rows = [members, [...members].reverse()];
-  return (
-    <div className="-my-6">
-      {rows.map((row, r) => (
-        <div key={r} className={`group/row relative overflow-hidden ${r ? 'pb-4 pt-32' : 'pb-32 pt-4'} [mask-image:linear-gradient(90deg,transparent,black_8%,black_92%,transparent)]`}>
-          <div className={`flex w-max gap-6 group-hover/row:[animation-play-state:paused] ${r ? 'animate-[marquee_45s_linear_infinite_reverse]' : 'animate-[marquee_40s_linear_infinite]'}`}>
-            {[...row, ...row, ...(row.length < 6 ? [...row, ...row] : [])].map((m, i) => {
-              const key = `${r}-${i}`;
-              return (
-                <button key={key} onMouseEnter={() => setHover(key)} onMouseLeave={() => setHover(null)} onClick={() => setHover(hover === key ? null : key)} className="relative shrink-0" aria-label={m.name}>
-                  <span className={`block h-24 w-24 overflow-hidden rounded-2xl border-2 transition-colors sm:h-28 sm:w-28 ${hover === key ? 'border-brand-cyan' : 'border-white/15'}`}><Photo m={m} className="h-full w-full text-2xl" /></span>
-                  <AnimatePresence>
-                    {hover === key && (
-                      <motion.span initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-                        className={`absolute left-1/2 z-20 w-56 -translate-x-1/2 rounded-xl border border-white/15 bg-navy-900/95 p-3 text-left text-xs shadow-xl backdrop-blur ${r ? 'bottom-full mb-3' : 'top-full mt-3'}`}>
-                        <span className="block font-display text-sm font-semibold text-white">{m.name}</span>
-                        {m.dept && <span className="block text-slate-300">{m.dept}</span>}
-                        {m.roll && <span className="block font-mono text-slate-400">{m.roll}</span>}
-                      </motion.span>
-                    )}
-                  </AnimatePresence>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      ))}
-    </div>
   );
 }
 
@@ -174,7 +142,9 @@ const tierOf = (g: TeamGroup): Tier => g.tier ?? (/student|volunteer/.test(g.id)
 /** "Faculty Associates" are all faculty of MVGRCE(A): the level shows the faculty directory. */
 const isFacultyLevel = (g: TeamGroup) => g.id === 'associates';
 const FACULTY_AS_MEMBERS: Member[] = FACULTY.map((f) => ({ name: f.name, role: f.designation || 'Faculty', dept: f.dept }));
-const peopleOf = (g: TeamGroup) => (isFacultyLevel(g) ? FACULTY_AS_MEMBERS : g.members);
+/** Student groups always show their fixed role (Student Organiser / Coordinator / Volunteer). */
+const peopleOf = (g: TeamGroup) => (isFacultyLevel(g) ? FACULTY_AS_MEMBERS : STUDENT_ROLE[g.id] ? g.members.map((m) => ({ ...m, role: STUDENT_ROLE[g.id] })) : g.members);
+const deptLine = (m: Member) => [m.dept, m.roll].filter(Boolean).join(' · ');
 
 /** Overlapping photo circles; each shows the name on hover. They spread out when the row is hovered. */
 function AvatarStack({ list, max = 5 }: { list: Member[]; max?: number }) {
@@ -254,7 +224,6 @@ function GroupPanel({ g, onClose, onPerson }: { g: TeamGroup; onClose: () => voi
         </div>
         <div className="overflow-y-auto p-5 sm:p-6">
           {isFacultyLevel(g) ? <FacultyDirectory />
-            : g.id === 'volunteers' ? <Volunteers members={people} />
             : <div className={`mx-auto grid gap-3 sm:gap-5 ${gridFor(people.length)}`}>{people.map((m, i) => <Card key={m.name + i} m={m} i={i} onOpen={() => onPerson(m)} />)}</div>}
         </div>
       </motion.div>
