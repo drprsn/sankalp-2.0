@@ -1,4 +1,4 @@
-import { API_URL, BRING_LIST, CRITERIA, EVENT, FACILITIES, FAQ, KEY_DATES, LINKS, PPT_STRUCTURE, RULE_GROUPS, SCHEDULE } from '../config/event';
+import { API_URL, NAV, BRING_LIST, CRITERIA, EVENT, FACILITIES, FAQ, KEY_DATES, LINKS, PPT_STRUCTURE, RULE_GROUPS, SCHEDULE } from '../config/event';
 import { POSTERS } from '../data/posters';
 import { GALLERY } from '../data/gallery';
 import { DAY_PROBLEMS, SCREENING_PROBLEMS } from '../data/problems';
@@ -41,7 +41,12 @@ export const LISTS = {
 } as const;
 export const DEFAULTS = JSON.parse(JSON.stringify({ ...LISTS, criteria: CRITERIA, settings: { ...EVENT, ...LINKS } }));
 
+/** Help desk shown on the website: people and details chosen by the admin (sent by the server already filtered). */
+export type HelpPerson = { name: string; phone?: string; role?: string; func?: string; dept?: string; roll?: string; email?: string };
+export const HELPDESK: { title: string; note: string; people: HelpPerson[] } = { title: '', note: '', people: [] };
+
 export type RemoteConfig = {
+  helpdesk?: { title?: string; note?: string; people?: HelpPerson[] };
   settings?: Record<string, unknown>;
   shortlist?: typeof SHORTLISTED; waitlist?: typeof WAITLISTED;
   submissions?: { team: string; ps: string; depts: string; at: string }[];
@@ -55,7 +60,8 @@ const replace = (target: unknown[], src: unknown) => { if (Array.isArray(src)) t
 export function mergeTeam(defaults: TeamGroup[], saved: unknown): TeamGroup[] {
   if (!Array.isArray(saved)) return JSON.parse(JSON.stringify(defaults));
   const byId = new Map((saved as TeamGroup[]).filter((g) => g && g.id).map((g) => [g.id, g]));
-  return defaults.map((d) => { const g = byId.get(d.id); return g ? { ...d, title: g.title || d.title, subtitle: g.subtitle ?? d.subtitle, members: Array.isArray(g.members) ? g.members : d.members } : JSON.parse(JSON.stringify(d)); });
+  const OLD_TITLES = ['Departmental Liaisons']; // renamed levels: an old saved title gives way to the new name
+  return defaults.map((d) => { const g = byId.get(d.id); return g ? { ...d, title: g.title && !OLD_TITLES.includes(g.title) ? g.title : d.title, subtitle: g.subtitle ?? d.subtitle, members: Array.isArray(g.members) ? g.members : d.members } : JSON.parse(JSON.stringify(d)); });
 }
 
 /** A saved faculty list wins, but departments it does not have yet (e.g. MBA added later) come from the built-in list. */
@@ -78,7 +84,12 @@ export function applyRemote(c: RemoteConfig) {
   if (c.mentorCaps && typeof c.mentorCaps === 'object') MENTOR_STATE.caps = c.mentorCaps;
   PUBLIC.submissions = Array.isArray(c.submissions) ? c.submissions : null;
   PUBLIC.leaderboard = Array.isArray(c.leaderboard) ? c.leaderboard : null;
-  for (const k of LINK_KEYS) if (typeof s[k] === 'string') ln[k] = s[k];
+  for (const k of LINK_KEYS) if (typeof s[k] === 'string' && s[k] !== 'sankalpmvgrce@gmail.com') ln[k] = s[k];
+  HELPDESK.title = c.helpdesk?.title ?? ''; HELPDESK.note = c.helpdesk?.note ?? '';
+  replace(HELPDESK.people, Array.isArray(c.helpdesk?.people) ? c.helpdesk!.people : []);
+  const hi = NAV.findIndex((n) => n.href === '#helpdesk');
+  if (HELPDESK.people.length && hi < 0) NAV.splice(Math.max(0, NAV.findIndex((n) => n.href === '#faq')), 0, { label: 'Help desk', href: '#helpdesk' });
+  if (!HELPDESK.people.length && hi >= 0) NAV.splice(hi, 1);
   (Object.keys(LISTS) as (keyof typeof LISTS)[]).forEach((k) => replace(LISTS[k] as unknown[],
     k === 'team' && c.team ? mergeTeam(DEFAULTS.team, c.team) : k === 'faculty' && Array.isArray(c.faculty) ? mergeFaculty(DEFAULTS.faculty, c.faculty as { dept: string }[]) : c[k]));
   const cr = (c as { criteria?: typeof CRITERIA }).criteria;

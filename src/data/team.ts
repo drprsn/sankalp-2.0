@@ -66,11 +66,7 @@ export const TEAM: TeamGroup[] = [
     { name: 'Dr. D. Venkata Padma', role: 'Convenor', dept: 'HoD, CHEM', website: MVGR_LEADERSHIP },
     { name: 'Mr. R. P. Singh', role: 'Convenor', dept: 'HoD, CIVIL', website: MVGR_LEADERSHIP },
   ] },
-  { id: 'co-convenors', tier: 'faculty', title: 'Co-Convenors', short: 'Co-Convenors', subtitle: 'Core faculty team', members: [
-    { name: 'Dr. P. Rama Santosh Naidu', role: 'Faculty Coordinator', dept: 'Distinguished Assistant Professor, CSE', photo: '/team/santoshsir_.jpg', website: 'https://drprsnaidu.in', bio: 'Designs and coordinates SANKALP 2.0 — from the proposal and problem statements to this website.' },
-  ] },
-  { id: 'organising-secretaries', tier: 'faculty', title: 'Organising Secretaries', short: 'Organising Secretaries', subtitle: 'Faculty members', members: [] },
-  { id: 'liaisons', tier: 'faculty', title: 'Departmental Liaisons', short: 'Departmental Liaisons', subtitle: 'Department-wise faculty representatives', members: [] },
+  { id: 'liaisons', tier: 'faculty', title: 'Department Coordinators', short: 'Department Coordinators', subtitle: 'Faculty coordinators from each department', members: [] },
   { id: 'associates', tier: 'faculty', title: 'Faculty Associates', short: 'Faculty Associates', subtitle: 'Faculty of MVGRCE(A)', members: [] },
   { id: 'student-organisers', tier: 'students', title: 'Student Organisers', short: 'Student Organisers', subtitle: 'Final-year students', members: [] },
   { id: 'student-coordinators', tier: 'students', title: 'Student Coordinators', short: 'Student Coordinators', subtitle: 'Third-year students', members: [] },

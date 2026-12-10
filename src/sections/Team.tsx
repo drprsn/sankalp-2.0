@@ -135,7 +135,7 @@ function FacultyDirectory() {
 
 const COLS: { id: Tier; title: string; hint: string }[] = [
   { id: 'leadership', title: 'Leadership', hint: 'Patrons and Convenors' },
-  { id: 'faculty', title: 'Faculty team', hint: 'Co-convenors to faculty associates' },
+  { id: 'faculty', title: 'Faculty team', hint: 'Department coordinators and faculty associates' },
   { id: 'students', title: 'Student team', hint: 'Organisers, coordinators and volunteers' },
 ];
 const tierOf = (g: TeamGroup): Tier => g.tier ?? (/student|volunteer/.test(g.id) ? 'students' : /patron|convenor|leadership/.test(g.id) && g.id !== 'co-convenors' ? 'leadership' : 'faculty');

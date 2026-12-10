@@ -17,6 +17,8 @@ async function start() {
     Page = (await import('./admin/Admin')).default;
   } else if (path === '/team') {
     Page = (await import('./teamdash/TeamDash')).default;
+  } else if (path === '/desk') {
+    Page = (await import('./desk/Desk')).default;
   } else if (path === '/jury') {
     Page = (await import('./jury/Jury')).default;
   } else {

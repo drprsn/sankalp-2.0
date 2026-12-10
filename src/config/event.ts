@@ -24,7 +24,7 @@ export const LINKS = {
   consentLetter: '',
   /** Rulebook PDF (optional). */
   rulebook: '',
-  email: 'sankalpmvgrce@gmail.com',
+  email: 'sankalp@mvgrce.edu.in',
   instagram: 'https://www.instagram.com/mvgr_sankalp/',
   /** Last edition's website. */
   previousEdition: 'https://sankalp2025.vercel.app/',

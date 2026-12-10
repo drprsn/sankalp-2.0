@@ -197,7 +197,7 @@ function mail_(to, subject, title, inner) {
     htmlBody: '<div style="font-family:Arial,sans-serif;max-width:620px;margin:auto;border:1px solid #dde3ee;border-radius:12px;overflow:hidden">' +
       '<div style="background:#0B1530;color:#fff;padding:18px 24px"><div style="font-size:20px;font-weight:bold">SANKALP 2.0 · Hackathon 2027</div><div style="opacity:.8">' + title + '</div></div>' +
       '<div style="padding:20px 24px;color:#0B1530;line-height:1.55">' + inner + '</div>' +
-      '<div style="background:#f3f6fb;padding:12px 24px;font-size:12px;color:#64748b">' + COLLEGE + ', Vizianagaram · sankalpmvgrce@gmail.com</div></div>',
+      '<div style="background:#f3f6fb;padding:12px 24px;font-size:12px;color:#64748b">' + COLLEGE + ', Vizianagaram · sankalp@mvgrce.edu.in</div></div>',
   });
   return true;
 }
@@ -257,11 +257,26 @@ function publicConfig_() {
   const s = cfg.settings || {};
   const pub = {}; Object.keys(s).forEach((k) => { if (PRIVATE_SETTINGS.indexOf(k) < 0) pub[k] = s[k]; });
   const res = { ok: true, config: { settings: pub } };
-  const hidden = ['settings', 'dayProblems', 'judgeAssign', 'finalOverride']; // judge assignments stay private
+  const hidden = ['settings', 'dayProblems', 'judgeAssign', 'finalOverride', 'viewers', 'helpdesk', 'studentShow']; // judge assignments stay private
   Object.keys(cfg).forEach((k) => { if (hidden.indexOf(k) < 0) res.config[k] = cfg[k]; });
   if (cfg.dayProblems && now_() >= ms_(s.dayRevealAt, Infinity)) res.config.dayProblems = cfg.dayProblems;
   // student contact numbers are public only when the student agreed (showPhone)
-  if (Array.isArray(res.config.team)) res.config.team = res.config.team.map((g) => Object.assign({}, g, { members: (g.members || []).map((m) => { const c = Object.assign({}, m); if (!c.showPhone) delete c.phone; return c; }) }));
+  // Student team: admin decides in bulk which details appear (config studentShow); a phone also needs the person's "show" tick.
+  const show = Object.assign({ roll: true, dept: true, func: true, phone: true, linkedin: true, website: true, bio: true }, cfg.studentShow || {});
+  const STUD = ['student-organisers', 'student-coordinators', 'volunteers'];
+  if (Array.isArray(res.config.team)) res.config.team = res.config.team.map((g) => Object.assign({}, g, { members: (g.members || []).map((m) => {
+    const c = Object.assign({}, m);
+    if (!c.showPhone || (STUD.indexOf(g.id) >= 0 && !show.phone)) delete c.phone;
+    if (STUD.indexOf(g.id) >= 0) ['roll', 'dept', 'func', 'linkedin', 'website', 'bio'].forEach((k) => { if (!show[k]) delete c[k]; });
+    return c;
+  }) }));
+  res.config.studentShow = show;
+  // Help desk: only the people and the details the admin chose
+  const hd = cfg.helpdesk;
+  if (hd && hd.enabled !== false && Array.isArray(hd.people) && hd.people.length) {
+    const f = Object.assign({ role: true, func: true, dept: false, roll: false, phone: true, email: false }, hd.fields || {});
+    res.config.helpdesk = { title: hd.title || '', note: hd.note || '', fields: f, people: hd.people.map((x) => { const o = { name: x.name }; Object.keys(f).forEach((k) => { if (f[k] && x[k]) o[k] = x[k]; }); return o; }) };
+  }
   if (truthy_(s.showSubmissions)) {
     res.config.submissions = regs_().map((r) => ({ team: r['Team name'], ps: r['Problem ID'], depts: Array.from(new Set(members_(r).map((m) => m.branch))).join(', '), at: r['Submitted at'] }));
   }
@@ -311,6 +326,8 @@ function doPost(e) {
     if (a === 'login') return out_(adminLogin_(b));
     if (a === 'judgeLogin') return out_(judgeLogin_(b));
     if (a === 'teamLogin') return out_(teamLogin_(b));
+    if (a === 'viewerLogin') return out_(viewerLogin_(b));
+    if (a === 'viewerData') return out_(viewerData_(b));
     if (a === 'teamData') return out_(teamData_(b));
     if (a === 'teamUpdate') { lock.waitLock(20000); return out_(teamUpdate_(b)); }
     // jury
@@ -334,6 +351,9 @@ function doPost(e) {
     if (a === 'decideRequest') { lock.waitLock(20000); return out_(decideRequest_(b)); }
     if (a === 'listJudges') return out_({ ok: true, rows: table_(SH.JURY, JURY_HEADERS).map((j) => ({ username: j['Username'], name: j['Name'], designation: j['Designation'], rounds: String(j['Rounds']).split(',').filter(Boolean), active: j['Active'] === true })) });
     if (a === 'saveJudge') { lock.waitLock(20000); return out_(saveJudge_(b)); }
+    if (a === 'listViewers') return out_(listViewers_());
+    if (a === 'saveViewer') { lock.waitLock(20000); return out_(saveViewer_(b)); }
+    if (a === 'deleteViewer') { lock.waitLock(20000); return out_(deleteViewer_(b)); }
     if (a === 'removeJudge') { lock.waitLock(20000); return out_(removeJudge_(b)); }
     if (a === 'scoreSummary') return out_(scoreSummary_(b.round));
     if (a === 'listProgress') return out_(listProgress_());
@@ -921,4 +941,45 @@ function MIGRATE() {
     '. New sheet: ' + SpreadsheetApp.openById(st.sheet).getUrl() + ' — now run setup, then Deploy → New deployment.';
   Logger.log(msg);
   return msg;
+}
+
+
+/* ======================================================================== HELP DESK VIEW-ONLY ACCESS
+ * Admin creates view-only logins (config "viewers", private). A viewer can see every registered team with full
+ * details on /desk, but cannot change anything. Passwords are stored only as salted hashes.
+ */
+const viewers_ = () => (getConfig_().viewers || []);
+function listViewers_() { return { ok: true, viewers: viewers_().map((v) => ({ username: v.username, name: v.name, active: v.active !== false, created: v.created })) }; }
+function saveViewer_(b) {
+  const u = clean_(b.username, 40).toLowerCase().replace(/[^a-z0-9._-]/g, '');
+  if (u.length < 3) return { ok: false, error: 'Username: at least 3 letters or numbers.' };
+  const list = viewers_(); const ex = list.find((v) => v.username === u);
+  if (!ex && String(b.password || '').length < 6) return { ok: false, error: 'Password: at least 6 characters.' };
+  const v = ex || { username: u, created: new Date().toISOString() };
+  v.name = clean_(b.name, 80) || v.name || u; v.active = b.active !== false;
+  if (b.password) { if (String(b.password).length < 6) return { ok: false, error: 'Password: at least 6 characters.' }; v.salt = Utilities.getUuid().slice(0, 8); v.hash = hash_(v.salt, String(b.password)); }
+  if (!ex) list.push(v);
+  setConfigKey_('viewers', list);
+  return { ok: true };
+}
+function deleteViewer_(b) { setConfigKey_('viewers', viewers_().filter((v) => v.username !== String(b.username))); return { ok: true }; }
+function viewerLogin_(b) {
+  const c = CacheService.getScriptCache(); const fails = Number(c.get('vfails') || 0);
+  if (fails >= 30) return { ok: false, error: 'Too many attempts. Try again in 10 minutes.' };
+  const v = viewers_().find((x) => x.username === String(b.username || '').trim().toLowerCase() && x.active !== false);
+  if (!v || hash_(v.salt, String(b.password || '')) !== v.hash) { c.put('vfails', String(fails + 1), 600); Utilities.sleep(700); return { ok: false, error: 'Wrong username or password.' }; }
+  const token = Utilities.getUuid(); c.put('vtok_' + token, v.username, 10 * 3600);
+  return { ok: true, token, name: v.name };
+}
+function viewerData_(b) {
+  const u = CacheService.getScriptCache().get('vtok_' + String(b.token || ''));
+  if (!u || !viewers_().some((v) => v.username === u && v.active !== false)) return { ok: false, error: 'Session expired. Please log in again.', expired: true };
+  const teams = regs_().map((r) => ({
+    teamId: r['Team ID'], team: r['Team name'], submittedAt: r['Submitted at'] instanceof Date ? r['Submitted at'].toISOString() : String(r['Submitted at'] || ''),
+    problemId: r['Problem ID'], problemTitle: r['Problem title'], size: r['Team size'], status: r['Status'] || 'Submitted',
+    feePaid: r['Fee paid'] === true || String(r['Fee paid']).toUpperCase() === 'TRUE', mentor: r['Mentor'] || '', mentorDept: r['Mentor dept'] || '',
+    ppt: r['PPT link'] || '', folder: r['Team folder'] || '',
+    members: members_(r).map((m) => ({ name: m.name, roll: m.roll, branch: m.branch, batch: m.batch, year: m.year, section: m.section, phone: m.phone.replace(/^'/, ''), email: m.email, idCard: m.idCard })),
+  }));
+  return { ok: true, name: (viewers_().find((v) => v.username === u) || {}).name || u, teams, at: new Date().toISOString() };
 }

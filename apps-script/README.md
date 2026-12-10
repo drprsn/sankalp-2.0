@@ -1,6 +1,14 @@
 # SANKALP 2.0 — Google backend setup
 
-## ⚡ Update 14 (judge assignment · leader dashboard · GitHub check · move to sankalp@mvgrce.edu.in)
+## ⚡ Update 15 (help desk · view-only logins · faculty team changes)
+
+Runs in **sankalp@mvgrce.edu.in** (script *MVGR SANKALP* in Drive folder SANKALP-2027).
+1. Script → `Code.gs` → select all → paste the new file → Ctrl + S. (No need to run setup.)
+2. **Deploy → Manage deployments → ✏ Edit → Version: New version → Deploy.** The URL stays the same.
+3. Website: copy the zip over the local folder → `git add .` → `git commit -m "Update 15"` → `git push`.
+4. /admin → **Help desk** tab: pick help desk students, choose the details to show, create view-only logins for /desk.
+
+## Update 14 (judge assignment · leader dashboard · GitHub check · move to sankalp@mvgrce.edu.in)
 
 The full step-by-step guide is in **SANKALP-2.0-Update-14-Guide.pdf**. Short version:
 
@@ -36,7 +44,7 @@ The full step-by-step guide is in **SANKALP-2.0-Update-14-Guide.pdf**. Short ver
 
 ## Earlier updates (10–13)
 
-All of this runs in the **sankalpmvgrce@gmail.com** account (the one that owns the sheet and the script). Emails are sent from it.
+(Before 10 Dec 2026 this ran in the old sankalpmvgrce@gmail.com account. It now runs in **sankalp@mvgrce.edu.in**.) All of this runs in the backend account (the one that owns the sheet and the script). Emails are sent from it.
 
 1. Open **SANKALP 2.0 backend** → `Code.gs` → select all → paste the new `apps-script/Code.gs` → **Ctrl + S**.
 2. Choose **`setup`** → **Run**. This adds two new columns to the Registrations sheet: **Mentor** and **Mentor dept**. (Safe to run again — it never deletes data.)
@@ -80,7 +88,7 @@ This connects the website to **your** Google account:
 - PPTs go to a **Google Drive folder** ("SANKALP 2.0 — Round 1 PPTs")
 - The **admin panel** (`https://sankalp2027.vercel.app/admin`) can change dates, logos, text, announcements, problem statements, team, gallery and FAQ, set Shortlisted / Waitlisted, and email WhatsApp group links.
 
-Use the Google account that should own the data (for example sankalpmvgrce@gmail.com).
+Use the Google account that should own the data (now sankalp@mvgrce.edu.in).
 
 ---
 

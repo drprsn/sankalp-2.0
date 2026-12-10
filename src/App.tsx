@@ -1,3 +1,4 @@
+import { HelpDesk } from './sections/HelpDesk';
 import { MotionConfig } from 'framer-motion';
 import { useEffect } from 'react';
 import { Intro } from './components/Intro';
@@ -57,6 +58,7 @@ export default function App() {
         <Team />
         <Checklist />
         <PixelDivider id="d4" />
+        <HelpDesk />
         <Faq />
         <Cta now={now} />
       </main>
