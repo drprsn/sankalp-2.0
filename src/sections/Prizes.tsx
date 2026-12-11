@@ -21,7 +21,7 @@ function Criteria() {
           {(Object.keys(CRITERIA) as (keyof typeof CRITERIA)[]).map((key) => (
             <button key={key} onClick={() => setK(key)} className={`relative rounded-full px-4 py-2 font-semibold ${k === key ? 'text-ink' : 'text-slate-300'}`}>
               {k === key && <motion.span layoutId="crit-pill" className="absolute inset-0 rounded-full bg-brand-yellow" />}
-              <span className="relative">{({ round1: 'Screening', day1: 'Event R1', day2: 'Event R2', final: 'Event R3' } as Record<string, string>)[key] ?? key}</span>
+              <span className="relative">{({ round1: 'Round 1', day1: 'Round 2A', day2: 'Round 2B', final: 'Round 2C' } as Record<string, string>)[key] ?? key}</span>
             </button>
           ))}
         </div>
@@ -131,7 +131,7 @@ export function Prizes() {
 
         <div className="mx-auto mt-10 max-w-4xl">
           <Criteria />
-          <p className="mt-4 text-center text-sm text-slate-400">Screening (Round 1 PPT) is marked out of 50. Event day: Round 1 (20) + Round 2 (20) + Round 3 final jury (60) = 100 marks. Presentation and explanation carry the most weight, so non-coders using AI tools get an equal chance.</p>
+          <p className="mt-4 text-center text-sm text-slate-400">Round 1 (online screening, PPT) is marked out of 50. Round 2 (24 hours): 2A Concept Review (20) + 2B Build Review (20) + 2C Grand Finale (60) = 100 marks. Presentation and explanation carry the most weight, so non-coders using AI tools get an equal chance.</p>
         </div>
       </div>
     </section>

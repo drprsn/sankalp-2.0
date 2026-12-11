@@ -4,10 +4,10 @@ import { API_URL, EVENT } from '../config/event';
 import { api } from '../lib/api';
 
 type Team = { teamId: string; team: string; problemId: string; problemTitle: string; size: number; branches: string[]; ppt: string; github?: string; demo?: string; githubStatus?: string; locked?: boolean; mine: { scores: Record<string, number>; total: number; comment: string } | null };
-type Data = { judge: { name: string; rounds: string[] }; round: string; criteria: { label: string; items: [string, number][] }; teams: Team[]; assignedCount?: number };
+type Data = { judge: { name: string; rounds: string[]; type?: string; locations?: Record<string, string> }; round: string; criteria: { label: string; items: [string, number][] }; teams: Team[]; assignedCount?: number };
 const inp = 'w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-brand-cyan/70 focus:outline-none';
 const KEY = 'sankalp2-jury';
-const LABEL: Record<string, string> = { round1: 'Screening (PPT)', day1: 'Event R1 · Problem', day2: 'Event R2 · Midnight', final: 'Event R3 · Final jury' };
+const LABEL: Record<string, string> = { round1: 'Round 1 · Screening', day1: 'Round 2A · Concept Review', day2: 'Round 2B · Build Review', final: 'Round 2C · Grand Finale' };
 
 function Login({ onIn }: { onIn: (t: string, rounds: string[]) => void }) {
   const [u, setU] = useState(''); const [p, setP] = useState(''); const [show, setShow] = useState(false); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
@@ -94,10 +94,11 @@ export default function Jury() {
       <header className="sticky top-0 z-40 border-b border-white/10 bg-paper/90 backdrop-blur">
         <div className="mx-auto flex max-w-[1500px] items-center gap-3 px-4 py-3">
           <span className="rounded-lg bg-snow px-1.5 py-1"><img src={EVENT.logoSmall} alt="" className="h-8 w-auto" /></span>
-          <p className="font-display font-semibold">Jury · {data?.judge.name}</p>
+          <p className="font-display font-semibold">{data?.judge.type === 'mentor' ? 'Mentor' : 'Jury'} · {data?.judge.name}</p>
           <div className="ml-2 flex flex-1 gap-1">
             {rounds.map((r) => <button key={r} onClick={() => { setRound(r); setSel(''); setData(null); }} className={`rounded-full px-4 py-1.5 text-sm ${round === r ? 'bg-ink text-snow' : 'text-slate-300'}`}>{LABEL[r] ?? r}</button>)}
           </div>
+          {data && <span className="hidden rounded-full border-2 border-ink bg-brand-yellow px-3 py-1 text-xs font-bold text-ink md:block">📍 {round === 'round1' ? 'Online' : data.judge.locations?.[round] ?? 'Location to be shared'}</span>}
           <span className="hidden text-sm text-slate-400 sm:block">{done} / {data?.teams.length ?? 0} scored</span>
           <button onClick={logout} className="grid h-9 w-9 place-items-center rounded-full border border-white/15" aria-label="Log out"><LogOut size={16} /></button>
         </div>

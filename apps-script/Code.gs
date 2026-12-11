@@ -29,16 +29,20 @@ const MKEYS = ['name', 'roll', 'branch', 'batch', 'year', 'section', 'phone', 'e
 const REG_HEADERS = ['Team ID', 'Submitted at', 'Team name', 'Problem ID', 'Problem title', 'Team size']
   .concat([1, 2, 3, 4].flatMap((i) => MF.map((f) => 'M' + i + ' ' + f)))
   .concat(['All roll numbers', 'Team folder', 'PPT link', 'Status', 'Fee paid', 'Modification', 'Emailed', 'Notes', 'Mentor', 'Mentor dept', 'Dashboard code', 'GitHub check']);
-const JURY_HEADERS = ['Username', 'Name', 'Designation', 'Rounds', 'Salt', 'Hash', 'Active', 'Created'];
+const JURY_HEADERS = ['Username', 'Name', 'Designation', 'Rounds', 'Salt', 'Hash', 'Active', 'Created', 'Type', 'Locations (JSON)'];
+/** Evaluation venues for Round 2 (admin-editable in Content → Lab locations). Round 1 is online. */
+const DEFAULT_LABS = ['Babbage Lab', 'Codd Lab', 'Panini Lab', 'Turing Lab', 'Lee Lab'];
+const jType_ = (j) => (String(j['Type'] || '') === 'mentor' ? 'mentor' : 'judge');
+const jLoc_ = (j) => { try { return JSON.parse(j['Locations (JSON)'] || '{}'); } catch (e) { return {}; } };
 const SCORE_HEADERS = ['Key', 'Round', 'Team ID', 'Judge', 'Scores (JSON)', 'Total', 'Comment', 'Updated'];
 const PROG_HEADERS = ['Key', 'Team ID', 'Checkpoint', 'Data (JSON)', 'Updated', 'Late'];
 const REQ_HEADERS = ['Request ID', 'Team ID', 'Team name', 'Type', 'Details (JSON)', 'Reason', 'Status', 'Requested at', 'Decided at', 'Admin note'];
 
 const DEFAULT_CRITERIA = {
-  round1: { label: 'Screening (Round 1 PPT) · 50', items: [['Problem understanding', 12], ['Feasibility of the solution', 12], ['Use of technology in the solution', 10], ['Innovation and originality', 10], ['Presentation quality', 6]] },
-  day1: { label: 'Event Round 1 · Problem understanding · 20', items: [['Problem understanding and domain insight', 8], ['Scope: the one feature (MVC) to build', 6], ['Team roles and plan, incl. AI tools', 6]] },
-  day2: { label: 'Event Round 2 · Midnight checkpoint · 20', items: [['Core flow working (even roughly)', 8], ['Progress against the plan', 6], ['Every member can explain the work', 6]] },
-  final: { label: 'Event Round 3 · Final jury · 60', items: [['Presentation and pitch clarity', 15], ['Explanation and Q&A by every member (incl. AI use)', 15], ['Problem–solution fit and impact', 10], ['Innovation and usefulness', 8], ['Working prototype and demo', 12]] },
+  round1: { label: 'Round 1 · Online screening · 50', items: [['Problem understanding', 12], ['Feasibility of the solution', 12], ['Use of technology in the solution', 10], ['Innovation and originality', 10], ['Presentation quality', 6]] },
+  day1: { label: 'Round 2A · Concept Review · 20', items: [['Problem understanding and domain insight', 8], ['Scope: the one feature (MVC) to build', 6], ['Team roles and plan, incl. AI tools', 6]] },
+  day2: { label: 'Round 2B · Build Review · 20', items: [['Core flow working (even roughly)', 8], ['Progress against the plan', 6], ['Every member can explain the work', 6]] },
+  final: { label: 'Round 2C · Grand Finale · 60', items: [['Presentation and pitch clarity', 15], ['Explanation and Q&A by every member (incl. AI use)', 15], ['Problem–solution fit and impact', 10], ['Innovation and usefulness', 8], ['Working prototype and demo', 12]] },
 };
 const EVENT_ROUNDS = ['day1', 'day2', 'final'];
 const DEFAULT_CHECKPOINTS = [
@@ -467,7 +471,7 @@ function doPost(e) {
     if (a === 'nextTeamId') return out_({ ok: true, next: 'SANKALP' + nextTeamNo_(regs_()), count: regs_().length });
     if (a === 'listRequests') return out_({ ok: true, rows: table_(SH.REQ, REQ_HEADERS) });
     if (a === 'decideRequest') { lock.waitLock(20000); return out_(decideRequest_(b)); }
-    if (a === 'listJudges') return out_({ ok: true, rows: table_(SH.JURY, JURY_HEADERS).map((j) => ({ username: j['Username'], name: j['Name'], designation: j['Designation'], rounds: String(j['Rounds']).split(',').filter(Boolean), active: j['Active'] === true })) });
+    if (a === 'listJudges') return out_({ ok: true, rows: table_(SH.JURY, JURY_HEADERS).map((j) => ({ username: j['Username'], name: j['Name'], designation: j['Designation'], rounds: String(j['Rounds']).split(',').filter(Boolean), active: j['Active'] === true, type: jType_(j), locations: jLoc_(j) })) });
     if (a === 'saveJudge') { lock.waitLock(20000); return out_(saveJudge_(b)); }
     if (a === 'listViewers') return out_(listViewers_());
     if (a === 'saveViewer') { lock.waitLock(20000); return out_(saveViewer_(b)); }
@@ -760,15 +764,19 @@ function saveJudge_(b) {
   const j = table_(SH.JURY, JURY_HEADERS).find((x) => x['Username'] === u);
   const pw = String(b.password || '');
   if (!j && pw.length < 6) return { ok: false, error: 'Password must have at least 6 characters.' };
+  const type = b.type === 'mentor' ? 'mentor' : 'judge';
+  const loc = {}; ['day1', 'day2', 'final'].forEach((r) => { if (rounds.indexOf(r) >= 0 && b.locations && b.locations[r]) loc[r] = clean_(b.locations[r], 60); });
   if (j) {
     setCell_(SH.JURY, JURY_HEADERS, j._row, 'Name', clean_(b.name, 80));
     setCell_(SH.JURY, JURY_HEADERS, j._row, 'Designation', clean_(b.designation, 120));
     setCell_(SH.JURY, JURY_HEADERS, j._row, 'Rounds', rounds.join(','));
     setCell_(SH.JURY, JURY_HEADERS, j._row, 'Active', b.active !== false);
+    setCell_(SH.JURY, JURY_HEADERS, j._row, 'Type', type);
+    setCell_(SH.JURY, JURY_HEADERS, j._row, 'Locations (JSON)', JSON.stringify(loc));
     if (pw) { if (pw.length < 6) return { ok: false, error: 'Password must have at least 6 characters.' }; const salt = Utilities.getUuid(); setCell_(SH.JURY, JURY_HEADERS, j._row, 'Salt', salt); setCell_(SH.JURY, JURY_HEADERS, j._row, 'Hash', hash_(salt, pw)); }
   } else {
     const salt = Utilities.getUuid();
-    addRow_(SH.JURY, [u, clean_(b.name, 80), clean_(b.designation, 120), rounds.join(','), salt, hash_(salt, pw), true, new Date()]);
+    addRow_(SH.JURY, [u, clean_(b.name, 80), clean_(b.designation, 120), rounds.join(','), salt, hash_(salt, pw), true, new Date(), type, JSON.stringify(loc)]);
   }
   return { ok: true };
 }
@@ -794,7 +802,7 @@ function judge_(token) {
   if (!u) throw new Error('Session expired. Please log in again.');
   const j = table_(SH.JURY, JURY_HEADERS).find((x) => x['Username'] === u && x['Active'] === true);
   if (!j) throw new Error('Your access has been removed. Please log in again.');
-  return { username: u, name: j['Name'], rounds: String(j['Rounds']).split(',') };
+  return { username: u, name: j['Name'], rounds: String(j['Rounds']).split(','), type: jType_(j), locations: jLoc_(j) };
 }
 
 /** Admin decides which teams each judge evaluates, per round: config judgeAssign = { username: { round: [teamIds] } }. */

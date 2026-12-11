@@ -1,6 +1,11 @@
 # SANKALP 2.0 — Google backend setup
 
-## ⚡ Update 19 (faculty associates in the sheet · mobile menu fix)
+## ⚡ Update 20 (evaluators: judges + faculty mentors, lab locations, Round 2A/2B/2C names)
+
+1. Script → paste `Code.gs` → Ctrl + S → run **setup** (adds Type and Locations columns to the Jury tab) → Deploy → Manage deployments → Edit → New version → Deploy.
+2. Website: copy the zip → `git add .` → `git commit -m "Update 20"` → `git push`.
+
+## Update 19 (faculty associates in the sheet · mobile menu fix)
 
 1. Script → paste `Code.gs` → Ctrl + S → run **setup** (adds the **Faculty associates** tab) → Deploy → Manage deployments → Edit → New version → Deploy.
 2. Website: copy the zip → `git add .` → `git commit -m "Update 19"` → `git push`.

@@ -81,8 +81,8 @@ export const KEY_DATES: DateItem[] = [
   { title: 'Unpaid places offered to waitlisted teams', start: '2026-12-26T00:00:00+05:30', end: '2026-12-28T23:59:59+05:30' },
   { title: 'Event confirmed (go / no-go)', start: '2026-12-29T00:00:00+05:30', end: '2026-12-29T23:59:59+05:30' },
   { title: 'Final team list, reporting instructions and consent forms sent', start: '2026-12-30T00:00:00+05:30', end: '2026-12-30T23:59:59+05:30' },
-  { title: 'SANKALP 2.0 — the 24-hour hackathon', detail: 'Fri 8 Jan, 2:00 PM → Sat 9 Jan, 2:00 PM · three evaluation rounds', start: '2027-01-08T14:00:00+05:30', end: '2027-01-09T14:00:00+05:30', highlight: true },
-  { title: 'Round 3 final jury, results and valedictory', start: '2027-01-09T14:00:00+05:30', end: '2027-01-09T17:30:00+05:30' },
+  { title: 'SANKALP 2.0 — the 24-hour hackathon', detail: 'Fri 8 Jan, 2:00 PM → Sat 9 Jan, 2:00 PM · Round 2A, 2B and the Grand Finale', start: '2027-01-08T14:00:00+05:30', end: '2027-01-09T14:00:00+05:30', highlight: true },
+  { title: 'Round 2C Grand Finale, results and valedictory', start: '2027-01-09T14:00:00+05:30', end: '2027-01-09T17:30:00+05:30' },
   { title: 'E-certificates and social media release', start: '2027-01-16T00:00:00+05:30', end: '2027-01-16T23:59:59+05:30' },
 ];
 
@@ -102,9 +102,9 @@ export const SCHEDULE: { day: string; date: string; slots: Slot[] }[] = [
       { time: '1:40 PM', start: '2027-01-08T13:40:00+05:30', end: '2027-01-08T14:00:00+05:30', title: 'Briefing on rules · problem statements released · each team picks one', type: 'logistics' },
       { time: '2:00 PM', start: '2027-01-08T14:00:00+05:30', end: '2027-01-08T14:30:00+05:30', title: 'Hour 0 — the 24-hour hackathon begins', type: 'milestone' },
       { time: '4:30 PM', start: '2027-01-08T16:30:00+05:30', end: '2027-01-08T17:00:00+05:30', title: 'Evening tea and snacks', type: 'food' },
-      { time: '5:00 PM', start: '2027-01-08T17:00:00+05:30', end: '2027-01-08T19:00:00+05:30', title: 'Round 1 · Problem understanding (evaluation, 5:00–7:00 PM)', type: 'review' },
+      { time: '5:00 PM', start: '2027-01-08T17:00:00+05:30', end: '2027-01-08T19:00:00+05:30', title: 'Round 2A · Concept Review (evaluation by mentors, 5:00–7:00 PM)', type: 'review' },
       { time: '8:30 PM', start: '2027-01-08T20:30:00+05:30', end: '2027-01-08T21:30:00+05:30', title: 'Dinner (in batches)', type: 'food' },
-      { time: '11:30 PM', start: '2027-01-08T23:30:00+05:30', end: '2027-01-09T01:30:00+05:30', title: 'Round 2 · Midnight checkpoint (evaluation + mentoring, till 1:30 AM)', type: 'review' },
+      { time: '11:30 PM', start: '2027-01-08T23:30:00+05:30', end: '2027-01-09T01:30:00+05:30', title: 'Round 2B · Build Review (evaluation by mentors, till 1:30 AM)', type: 'review' },
     ],
   },
   {
@@ -118,7 +118,7 @@ export const SCHEDULE: { day: string; date: string; slots: Slot[] }[] = [
       { time: '10:30 AM', start: '2027-01-09T10:30:00+05:30', end: '2027-01-09T11:30:00+05:30', title: 'Mentor walk-around (no marks)', type: 'logistics' },
       { time: '12:30 PM', start: '2027-01-09T12:30:00+05:30', end: '2027-01-09T13:30:00+05:30', title: 'Lunch (in batches, building continues)', type: 'food' },
       { time: '2:00 PM', start: '2027-01-09T14:00:00+05:30', end: '2027-01-09T14:15:00+05:30', title: 'Hour 24 — code freeze · final GitHub link on the team dashboard', type: 'milestone' },
-      { time: '2:15 PM', start: '2027-01-09T14:15:00+05:30', end: '2027-01-09T16:30:00+05:30', title: 'Round 3 · Final jury — pitch, live demo and Q&A', type: 'review' },
+      { time: '2:15 PM', start: '2027-01-09T14:15:00+05:30', end: '2027-01-09T16:30:00+05:30', title: 'Round 2C · Grand Finale — pitch, live demo and Q&A before the jury', type: 'review' },
       { time: '4:30 PM', start: '2027-01-09T16:30:00+05:30', end: '2027-01-09T17:30:00+05:30', title: 'Valedictory and prize distribution', type: 'ceremony' },
     ],
   },
@@ -126,7 +126,7 @@ export const SCHEDULE: { day: string; date: string; slots: Slot[] }[] = [
 
 export const CRITERIA = {
   round1: {
-    label: 'Screening (Round 1 PPT) · 50',
+    label: 'Round 1 · Online screening · 50',
     items: [
       ['Problem understanding', 12],
       ['Feasibility of the solution', 12],
@@ -136,7 +136,7 @@ export const CRITERIA = {
     ] as [string, number][],
   },
   day1: {
-    label: 'Event Round 1 · Problem understanding · 20',
+    label: 'Round 2A · Concept Review · 20',
     items: [
       ['Problem understanding and domain insight', 8],
       ['Scope: the one feature (MVC) to build', 6],
@@ -144,7 +144,7 @@ export const CRITERIA = {
     ] as [string, number][],
   },
   day2: {
-    label: 'Event Round 2 · Midnight checkpoint · 20',
+    label: 'Round 2B · Build Review · 20',
     items: [
       ['Core flow working (even roughly)', 8],
       ['Progress against the plan', 6],
@@ -152,7 +152,7 @@ export const CRITERIA = {
     ] as [string, number][],
   },
   final: {
-    label: 'Event Round 3 · Final jury · 60',
+    label: 'Round 2C · Grand Finale · 60',
     items: [
       ['Presentation and pitch clarity', 15],
       ['Explanation and Q&A by every member (incl. AI use)', 15],
@@ -277,7 +277,7 @@ export const FAQ: { q: string; a: string; tag: string }[] = [
   { tag: 'Round 1', q: 'Who evaluates the PPTs?', a: 'Industry experts screen the presentations from 16 to 18 December 2026.' },
   { tag: 'Round 1', q: 'When are results announced?', a: 'Shortlisted teams are announced on 21 December 2026 on this website and by email to the team leader, with the WhatsApp group link.' },
   { tag: 'Event day', q: 'Is vibe coding allowed?', a: 'Yes. AI tools are allowed and welcome, so students who are not strong coders get an equal chance. Every member must understand the solution — judges may ask you to explain or change the working code. Most marks in the final round go to presentation, explanation and impact.' },
-  { tag: 'Event day', q: 'How are teams evaluated on the event day?', a: 'Three rounds, 100 marks: Round 1 problem understanding (20, evening), Round 2 midnight checkpoint (20), Round 3 final jury (60). Teams also post progress updates and the final GitHub link on the team dashboard.' },
+  { tag: 'Event day', q: 'How are teams evaluated on the event day?', a: 'Round 2 has three parts, 100 marks: 2A Concept Review (20, evening, by faculty mentors), 2B Build Review (20, midnight, by faculty mentors) and 2C Grand Finale (60, before the expert jury). Teams also post progress updates and the final GitHub link on the team dashboard.' },
   { tag: 'Payment', q: 'How do we pay?', a: 'The team leader pays one combined amount (₹600 × members) through the official payment link between 21 and 25 December.' },
   { tag: 'Payment', q: 'What if we miss the payment deadline?', a: 'Unpaid places are offered to waitlisted teams between 26 and 28 December.' },
   { tag: 'Payment', q: 'Is the fee refundable?', a: 'Only if the event is cancelled. Once the event is confirmed on 28 December, fees are not refundable.' },

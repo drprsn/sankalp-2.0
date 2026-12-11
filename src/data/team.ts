@@ -99,10 +99,10 @@ export const FUNCTIONS = [
 
 /** JUDGES evaluate: Round 1 screening (online) and the final jury. Set `rounds` for each person. Edit in Admin → Team & faculty → Judges. */
 export const JUDGES: Member[] = [
-  { name: 'Santosh Raju', role: 'Director of Engineering', dept: 'Fluxon', location: 'Hyderabad', rounds: 'Round 1 screening · Final jury', photo: '/gallery/raju.jpg', linkedin: 'https://www.linkedin.com/in/santosh-raju-6680063b/' },
-  { name: 'Samyuktha Dantuluri', role: 'Specialist – Application Architecture', dept: 'LTIMindtree', location: 'Hyderabad', rounds: 'Round 1 screening · Final jury', photo: '/gallery/samyuktha.jpeg', linkedin: 'https://www.linkedin.com/in/samyuktha-dantuluri-0b2298162/' },
-  { name: 'Koundinya Bhogaraju', role: 'Principal Software Engineer', dept: 'Citizens', location: 'New Jersey, United States', rounds: 'Round 1 screening · Final jury', photo: '/gallery/koundinya.jpeg', linkedin: 'https://www.linkedin.com/in/koundinya-bhogaraju-js/' },
-  { name: 'Mythreyee Pingala', role: 'Assistant Vice President', dept: 'Barclays Investment Bank', location: 'Manhattan, New York, United States', rounds: 'Round 1 screening · Final jury', photo: '/gallery/mythreye.jpg', linkedin: 'https://www.linkedin.com/in/mythreyee-pingala-js/' },
+  { name: 'Santosh Raju', role: 'Director of Engineering', dept: 'Fluxon', location: 'Hyderabad', rounds: 'Round 1 screening · Grand Finale', photo: '/gallery/raju.jpg', linkedin: 'https://www.linkedin.com/in/santosh-raju-6680063b/' },
+  { name: 'Samyuktha Dantuluri', role: 'Specialist – Application Architecture', dept: 'LTIMindtree', location: 'Hyderabad', rounds: 'Round 1 screening · Grand Finale', photo: '/gallery/samyuktha.jpeg', linkedin: 'https://www.linkedin.com/in/samyuktha-dantuluri-0b2298162/' },
+  { name: 'Koundinya Bhogaraju', role: 'Principal Software Engineer', dept: 'Citizens', location: 'New Jersey, United States', rounds: 'Round 1 screening · Grand Finale', photo: '/gallery/koundinya.jpeg', linkedin: 'https://www.linkedin.com/in/koundinya-bhogaraju-js/' },
+  { name: 'Mythreyee Pingala', role: 'Assistant Vice President', dept: 'Barclays Investment Bank', location: 'Manhattan, New York, United States', rounds: 'Round 1 screening · Grand Finale', photo: '/gallery/mythreye.jpg', linkedin: 'https://www.linkedin.com/in/mythreyee-pingala-js/' },
 ];
 
 /** MENTORS guide teams during the 24 hours (they do not award marks). Edit in Admin → Team & faculty → Mentors. */

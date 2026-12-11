@@ -20,7 +20,7 @@ export const ROUND_STEPS: Step[] = [
   { icon: 'form', title: 'Register', when: '10 – 19 Dec', text: 'Team leader fills the form, picks one screening problem statement, can choose an optional faculty mentor, and uploads the PPT made in the official template.' },
   { icon: 'presentation', title: 'Screening', when: '20 Dec', text: 'Judges evaluate every PPT. Shortlisted teams are announced on 21 Dec; the team leader gets the email.' },
   { icon: 'wallet', title: 'Confirm your place', when: '21 – 25 Dec', text: 'Shortlisted teams pay {fee} per member in one payment and join the official WhatsApp group.' },
-  { icon: 'laptop', title: 'Hack for 24 hours', when: '8 – 9 Jan', text: 'Original problem statements revealed on the day — same count for every department. Build from scratch, with three evaluation rounds.' },
+  { icon: 'laptop', title: 'Hack for 24 hours', when: '8 – 9 Jan', text: 'Original problem statements revealed on the day — same count for every department. Build from scratch, with Concept Review, Build Review and the Grand Finale.' },
   { icon: 'trophy', title: 'Demo & win', when: '9 Jan', text: 'Code freeze at 2:00 PM, submit the GitHub link, present to the final jury, celebrate at the valedictory.' },
 ];
 

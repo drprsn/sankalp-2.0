@@ -81,7 +81,7 @@ function Leaderboard() {
   return (
     <Reveal className="card mt-6">
       <div className="flex items-center gap-3"><BarChart3 className="text-brand-cyan" /><p className="font-display text-xl font-semibold">Event-day scoreboard</p><span className="chip">out of 100</span></div>
-      <p className="mt-1 text-xs text-slate-500">R1 (evening, 20) · R2 (midnight, 20) · R3 (final jury, 60). Updated as judges submit marks.</p>
+      <p className="mt-1 text-xs text-slate-500">2A Concept Review (evening, 20) · 2B Build Review (midnight, 20) · 2C Grand Finale (60). Updated as judges submit marks.</p>
       <ol className="mt-5 space-y-2">
         {rows.map((r, i) => (
           <motion.li key={r.team} initial={{ opacity: 0, x: -16 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true }} transition={{ delay: Math.min(i, 15) * 0.04 }}

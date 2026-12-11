@@ -56,6 +56,7 @@ export const SCHEMAS: Record<string, Schema> = {
   bring: { kind: 'strings', itemLabel: 'item' },
   pptStructure: { kind: 'strings', itemLabel: 'slide title' },
   functionalities: { kind: 'strings', itemLabel: 'functionality' },
+  labs: { kind: 'strings', itemLabel: 'location' },
 };
 
 /** Upload button that returns a Drive link for an image. */
@@ -188,7 +189,7 @@ export function ListForm({ k, label, hint, value, def, onSave, call }: { k: stri
 
 /* ---------------- Judging criteria: rounds → criteria with marks */
 type Round = { label: string; items: [string, number][] };
-const ROUND_NAMES: Record<string, string> = { round1: 'Screening (Round 1 PPT)', day1: 'Event Round 1', day2: 'Event Round 2', final: 'Event Round 3 · Final' };
+const ROUND_NAMES: Record<string, string> = { round1: 'Round 1 · Online screening', day1: 'Round 2A · Concept Review', day2: 'Round 2B · Build Review', final: 'Round 2C · Grand Finale' };
 export function CriteriaForm({ value, def, onSave }: { value: unknown; def: unknown; onSave: (v: unknown) => Promise<boolean> }) {
   const [c, setC] = useState<Record<string, Round>>(() => JSON.parse(JSON.stringify(value ?? def)));
   const [msg, setMsg] = useState('');

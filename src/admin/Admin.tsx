@@ -291,7 +291,7 @@ const GROUPS: { title: string; fields: FieldDef[] }[] = [
     { k: 'registrationPaused', l: 'Pause registration form', type: 'bool' },
     { k: 'teamIdStart', l: 'Team IDs start from (number)', type: 'number', hint: 'Default 201 → SANKALP201. After deleting test teams the next ID is the highest remaining + 1, never below this number.' }, { k: 'resultsPublished', l: 'Show shortlisted / waitlisted teams on website', type: 'bool' },
     { k: 'showSubmissions', l: 'Show list of Round 1 submissions on website (team, problem, departments — no marks)', type: 'bool' },
-    { k: 'showEventScores', l: 'Show event-day marks (R1–R3) of shortlisted teams on website — Round 1 screening marks are never shown', type: 'bool' },
+    { k: 'showEventScores', l: 'Show Round 2 marks (2A, 2B, 2C) of shortlisted teams on website — Round 1 screening marks are never shown', type: 'bool' },
     { k: 'whatsappShortlisted', l: 'WhatsApp group link — shortlisted (private)', type: 'url', hint: 'Shown only to shortlisted teams (status check + email).' },
     { k: 'whatsappWaitlisted', l: 'WhatsApp group link — waitlisted (private)', type: 'url' },
     { k: 'paymentLink', l: 'Fee payment link (private)', type: 'url' },
@@ -457,6 +457,7 @@ const CONTENT: { k: string; l: string; hint: string }[] = [
   { k: 'bring', l: 'What to bring', hint: 'Lines in the “What to bring” list.' },
   { k: 'criteria', l: 'Judging criteria', hint: '' },
   { k: 'pptStructure', l: 'PPT slide list', hint: 'Slide titles shown on the website.' },
+  { k: 'labs', l: 'Lab locations', hint: 'Venues for Round 2 evaluations. Picked for each judge or mentor in the Jury tab. Round 1 is online.' },
   { k: 'functionalities', l: 'Functionalities', hint: 'One list for the student “Functionality” dropdown and the tags under the Team section. Add, rename, reorder or delete here.' },
 ];
 type SlotT = { time: string; start: string; end: string; title: string; type: string };
@@ -622,9 +623,10 @@ function RequestsTab({ call }: { call: Call }) {
 
 /* ------------------------------------------------------------------ Jury */
 const ROUNDS = [
-  { k: 'round1', l: 'Screening (PPT)' }, { k: 'day1', l: 'Event R1 · Problem (20)' }, { k: 'day2', l: 'Event R2 · Midnight (20)' }, { k: 'final', l: 'Event R3 · Final jury (60)' },
+  { k: 'round1', l: 'Round 1 · Online screening (50)' }, { k: 'day1', l: 'Round 2A · Concept Review (20)' }, { k: 'day2', l: 'Round 2B · Build Review (20)' }, { k: 'final', l: 'Round 2C · Grand Finale (60)' },
 ] as const;
-type Judge = { username: string; name: string; designation: string; rounds: string[]; active: boolean };
+type Judge = { username: string; name: string; designation: string; rounds: string[]; active: boolean; type?: 'judge' | 'mentor'; locations?: Record<string, string> };
+const slugUser = (n: string) => n.toLowerCase().replace(/^(dr|mr|mrs|ms|prof|sri|smt)\.?\s+/g, '').replace(/[^a-z0-9]+/g, '.').replace(/^\.|\.$/g, '').split('.').filter((x) => x.length > 1).slice(-2).join('.');
 type Sum = { teamId: string; team: string; problemId: string; status: string; count: number; average: number | null; parts?: (number | null)[]; judges: { judge: string; total: number; comment: string }[] };
 /* Admin decides which teams each judge evaluates, round by round. Judges see and score only their teams. */
 type Assign = Record<string, Record<string, string[]>>;
@@ -647,7 +649,7 @@ function AssignPanel({ judges, round, teams, cfg, saveKey }: { judges: Judge[]; 
   const none = teams.filter((t) => !count(t.teamId)).length;
   return (
     <div className="mt-8 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
-      <p className="font-display text-lg font-semibold">Assign teams to judges · {ROUNDS.find((r) => r.k === round)?.l ?? round}</p>
+      <p className="font-display text-lg font-semibold">Assign teams to evaluators · {ROUNDS.find((r) => r.k === round)?.l ?? round}</p>
       <p className="mt-1 text-xs text-slate-400">Tick the teams each judge evaluates in this round. Judges see and score only the teams ticked for them. Only judges with access to this round are shown.</p>
       <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
         <label className="flex items-center gap-2">Judges per team <input type="number" min={1} max={Math.max(1, js.length)} value={per} onChange={(e) => setPer(+e.target.value)} className={inp + ' !w-16'} /></label>
@@ -660,7 +662,7 @@ function AssignPanel({ judges, round, teams, cfg, saveKey }: { judges: Judge[]; 
       {!js.length ? <p className="mt-4 text-sm text-slate-400">No judge has access to this round yet. Add a judge above and tick this round.</p> : !teams.length ? <p className="mt-4 text-sm text-slate-400">No teams in this round yet.</p> : (
         <div className="mt-4 max-h-[60vh] overflow-auto rounded-xl border border-white/10">
           <table className="w-full text-left text-sm">
-            <thead className="sticky top-0 bg-paper text-xs text-slate-400"><tr><th className="px-3 py-2">Team</th>{js.map((j) => <th key={j.username} className="px-2 py-2 text-center">{j.name}<div className="font-normal">{(a[j.username]?.[round] ?? []).filter((t) => teams.some((x) => x.teamId === t)).length} teams</div></th>)}<th className="px-2 py-2 text-center">Judges</th></tr></thead>
+            <thead className="sticky top-0 bg-paper text-xs text-slate-400"><tr><th className="px-3 py-2">Team</th>{js.map((j) => <th key={j.username} className="px-2 py-2 text-center">{j.name}<div className="font-normal">{round === 'round1' ? 'Online' : j.locations?.[round] ?? 'No location'} · </div><div className="font-normal">{(a[j.username]?.[round] ?? []).filter((t) => teams.some((x) => x.teamId === t)).length} teams</div></th>)}<th className="px-2 py-2 text-center">Judges</th></tr></thead>
             <tbody className="divide-y divide-white/5">
               {teams.map((t) => (
                 <tr key={t.teamId}>
@@ -678,17 +680,26 @@ function AssignPanel({ judges, round, teams, cfg, saveKey }: { judges: Judge[]; 
 }
 
 function JuryTab({ call, cfg, saveKey }: { call: Call; cfg: Cfg; saveKey: SaveKey }) {
-  const blank = { username: '', name: '', designation: '', password: '', rounds: ['round1', 'day1', 'day2', 'final'] as string[] };
+  const blank = { username: '', name: '', designation: '', password: '', type: 'judge' as 'judge' | 'mentor', rounds: ['round1', 'final'] as string[], locations: {} as Record<string, string> };
+  const labs = ((cfg.labs as string[]) ?? (DEF.labs as string[])).filter(Boolean);
+  const experts = ((cfg.judges as M[]) ?? (DEF.judges as M[])).filter((p) => p.name);
+  const coords = (mergeTeam(DEF.team as TeamGroup[], cfg.team).find((g) => g.id === 'liaisons')?.members ?? []).filter((p) => p.name) as M[];
+  const allFac = (Array.isArray(cfg.faculty) ? mergeFaculty(DEF.faculty as F[], cfg.faculty as F[]) : (DEF.faculty as F[])) as F[];
+  const people = (t: 'judge' | 'mentor') => t === 'judge'
+    ? experts.map((p) => ({ name: p.name, designation: [p.role, p.dept].filter(Boolean).join(', '), tag: 'Judge' }))
+    : [...coords.map((p) => ({ name: p.name, designation: [p.role || 'Department Coordinator', p.dept].filter(Boolean).join(', '), tag: 'Dept Coordinator' })),
+       ...allFac.filter((x) => !coords.some((c) => c.name === x.name)).map((x) => ({ name: x.name, designation: `${x.designation}, ${x.dept}`, tag: x.dept }))];
+  const pick = (name: string) => { const p = people(f.type).find((x) => x.name === name); setF((x) => ({ ...x, name, designation: p ? p.designation : x.designation, username: x.username || (p ? slugUser(p.name) : x.username) })); };
   const [judges, setJudges] = useState<Judge[]>([]); const [msg, setMsg] = useState(''); const [f, setF] = useState(blank);
   const [round, setRound] = useState<string>('round1'); const [sum, setSum] = useState<Sum[]>([]); const [max, setMax] = useState(100); const [busy, setBusy] = useState(false);
   const loadJ = useCallback(async () => { const r = await call<{ rows: Judge[] }>({ action: 'listJudges' }); if (r) setJudges(r.rows); }, [call]);
   const loadS = useCallback(async () => { setBusy(true); const r = await call<{ rows: Sum[]; max: number }>({ action: 'scoreSummary', round }); if (r) { setSum(r.rows); setMax(r.max ?? 100); } setBusy(false); }, [call, round]);
   useEffect(() => { loadJ(); }, [loadJ]);
   useEffect(() => { loadS(); }, [loadS]);
-  const save = async () => { const r = await call({ action: 'saveJudge', ...f }); if (r) { setMsg(`Saved ${f.username}. Share the username and password with the judge: ${location.origin}/jury`); setF(blank); loadJ(); } };
+  const save = async () => { const r = await call({ action: 'saveJudge', ...f }); if (r) { setMsg(`Saved ${f.username}. Share the username and password privately: ${location.origin}/jury`); setF(blank); loadJ(); } };
   const remove = async (u: string) => { if (!confirm(`Remove ${u}? They lose access immediately (their scores are kept).`)) return; if (await call({ action: 'removeJudge', username: u })) loadJ(); };
   const csv = () => {
-    const head = round === 'overall' ? ['Rank', 'Team ID', 'Team', 'Problem', 'R1 (20)', 'R2 (20)', 'R3 (60)', 'Total (100)'] : ['Rank', 'Team ID', 'Team', 'Problem', 'Status', 'Judges', `Average /${max}`];
+    const head = round === 'overall' ? ['Rank', 'Team ID', 'Team', 'Problem', '2A (20)', '2B (20)', '2C (60)', 'Total (100)'] : ['Rank', 'Team ID', 'Team', 'Problem', 'Status', 'Judges', `Average /${max}`];
     const body = sum.map((x, i) => round === 'overall' ? [i + 1, x.teamId, x.team, x.problemId, ...(x.parts ?? []).map((v) => v ?? ''), x.average ?? ''] : [i + 1, x.teamId, x.team, x.problemId, x.status, x.count, x.average ?? '']);
     const text = [head, ...body].map((l) => l.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
     Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv' })), download: `scores-${round}.csv` }).click();
@@ -698,28 +709,50 @@ function JuryTab({ call, cfg, saveKey }: { call: Call; cfg: Cfg; saveKey: SaveKe
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-[380px_1fr]">
       <div className="space-y-4">
         <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
-          <p className="font-display text-lg font-semibold">Add or update a judge</p>
+          <p className="font-display text-lg font-semibold">Add or update an evaluator</p>
+          <p className="mt-1 text-xs text-slate-400"><b>Judges</b> (industry experts) evaluate Round 1 and the Grand Finale. <b>Mentors</b> (faculty) evaluate Rounds 2A and 2B. Only admin creates logins.</p>
           <div className="mt-4 space-y-3">
-            <input className={inp} placeholder="Username (e.g. judge.ravi)" value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} />
-            <input className={inp} placeholder="Full name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
-            <input className={inp} placeholder="Designation, company" value={f.designation} onChange={(e) => setF({ ...f, designation: e.target.value })} />
+            <div className="grid grid-cols-2 gap-2">
+              {([['judge', 'Judge (expert)'], ['mentor', 'Mentor (faculty)']] as const).map(([t, l]) => (
+                <button key={t} onClick={() => setF((x) => ({ ...x, type: t, name: '', designation: '', username: x.username && x.name ? x.username : '', rounds: t === 'judge' ? ['round1', 'final'] : ['day1', 'day2'], locations: {} }))} className={`rounded-xl px-3 py-2 text-sm font-semibold ${f.type === t ? 'bg-ink text-snow' : 'border border-white/15 text-slate-300'}`}>{l}</button>
+              ))}
+            </div>
+            <label className="block text-xs text-slate-400">{f.type === 'judge' ? 'Pick from the Judges list' : 'Pick a Department Coordinator or any faculty member'}
+              <input className={inp + ' mt-1'} list={`people-${f.type}`} placeholder="Start typing a name…" value={f.name} onChange={(e) => pick(e.target.value)} />
+              <datalist id={`people-${f.type}`}>{people(f.type).map((p, i) => <option key={p.name + i} value={p.name}>{p.tag} · {p.designation}</option>)}</datalist>
+            </label>
+            {f.type === 'judge' && !experts.length && <p className="text-xs text-amber-500">No judges yet. Add them in Team &amp; faculty → Judges.</p>}
+            <input className={inp} placeholder="Designation" value={f.designation} onChange={(e) => setF({ ...f, designation: e.target.value })} />
+            <input className={inp} placeholder="Username (e.g. ravi.kumar)" value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} />
             <input className={inp} placeholder="Password (min 6; leave empty to keep)" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
-            <div className="grid grid-cols-2 gap-2 text-xs">{ROUNDS.map((r) => <label key={r.k} className="flex items-center gap-2"><input type="checkbox" checked={f.rounds.includes(r.k)} onChange={() => toggle(r.k)} /> {r.l}</label>)}</div>
-            <button onClick={save} disabled={!f.username || !f.name || !f.rounds.length} className="btn-primary w-full !py-2 disabled:opacity-50"><Plus size={14} /> Save judge</button>
+            <div className="space-y-2 text-xs">
+              {ROUNDS.map((r) => (
+                <div key={r.k} className="grid grid-cols-[1fr_130px] items-center gap-2">
+                  <label className="flex items-center gap-2"><input type="checkbox" checked={f.rounds.includes(r.k)} onChange={() => toggle(r.k)} /> {r.l}</label>
+                  {f.rounds.includes(r.k) && (r.k === 'round1'
+                    ? <span className="text-slate-400">Online</span>
+                    : <select className={inp + ' !py-1.5 text-xs'} value={f.locations[r.k] ?? ''} onChange={(e) => setF((x) => ({ ...x, locations: { ...x.locations, [r.k]: e.target.value } }))} aria-label={`Location for ${r.l}`}>
+                        <option value="">Location…</option>{labs.map((l) => <option key={l}>{l}</option>)}
+                      </select>)}
+                </div>
+              ))}
+            </div>
+            <button onClick={save} disabled={!f.username || !f.name || !f.rounds.length} className="btn-primary w-full !py-2 disabled:opacity-50"><Plus size={14} /> Save {f.type === 'judge' ? 'judge' : 'mentor'}</button>
             {msg && <p className="break-all text-xs text-brand-lime">{msg}</p>}
           </div>
         </div>
         <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
-          <p className="font-display text-lg font-semibold">Judges ({judges.length})</p>
+          <p className="font-display text-lg font-semibold">Evaluators ({judges.length})</p>
           <ul className="mt-3 divide-y divide-white/5">
             {judges.map((j) => (
               <li key={j.username} className="flex items-center gap-3 py-2 text-sm">
-                <div className="flex-1"><p className="font-semibold">{j.name}</p><p className="text-xs text-slate-400">{j.username} · {j.rounds.map((k) => ROUNDS.find((r) => r.k === k)?.l ?? k).join(', ')}</p></div>
-                <button onClick={() => setF({ username: j.username, name: j.name, designation: j.designation, password: '', rounds: j.rounds })} className="text-xs text-brand-cyan">Edit</button>
+                <div className="flex-1"><p className="font-semibold">{j.name} <span className={`ml-1 rounded px-1.5 py-0.5 text-[10px] font-bold ${j.type === 'mentor' ? 'bg-blue-100 text-blue-800' : 'bg-brand-yellow text-ink'}`}>{j.type === 'mentor' ? 'MENTOR' : 'JUDGE'}</span></p>
+                  <p className="text-xs text-slate-400">{j.username} · {j.rounds.map((k) => `${(ROUNDS.find((r) => r.k === k)?.l ?? k).split(' (')[0].split(' · ')[0]}${k === 'round1' ? ' (online)' : j.locations?.[k] ? ` (${j.locations[k]})` : ''}`).join(', ')}</p></div>
+                <button onClick={() => setF({ username: j.username, name: j.name, designation: j.designation, password: '', type: j.type ?? 'judge', rounds: j.rounds, locations: j.locations ?? {} })} className="text-xs text-brand-cyan">Edit</button>
                 <button onClick={() => remove(j.username)} className="text-slate-400 hover:text-red-300" aria-label="Remove"><Trash2 size={15} /></button>
               </li>
             ))}
-            {!judges.length && <li className="py-4 text-sm text-slate-400">No judges yet.</li>}
+            {!judges.length && <li className="py-4 text-sm text-slate-400">No evaluators yet.</li>}
           </ul>
           <p className="mt-3 text-xs text-slate-500">Jury portal: <a href="/jury" target="_blank" className="text-brand-cyan">{location.origin}/jury</a></p>
         </div>
@@ -727,13 +760,13 @@ function JuryTab({ call, cfg, saveKey }: { call: Call; cfg: Cfg; saveKey: SaveKe
       <div>
         <div className="flex flex-wrap items-center gap-2">
           <p className="mr-2 font-display text-xl font-semibold">Scores</p>
-          {[...ROUNDS, { k: 'overall', l: 'Event total (100)' }].map((r) => <button key={r.k} onClick={() => setRound(r.k)} className={`rounded-full px-3 py-1.5 text-xs font-semibold ${round === r.k ? 'bg-ink text-snow' : 'border border-white/15 text-slate-300'}`}>{r.l}</button>)}
+          {[...ROUNDS, { k: 'overall', l: 'Round 2 total (100)' }].map((r) => <button key={r.k} onClick={() => setRound(r.k)} className={`rounded-full px-3 py-1.5 text-xs font-semibold ${round === r.k ? 'bg-ink text-snow' : 'border border-white/15 text-slate-300'}`}>{r.l}</button>)}
           <button onClick={loadS} className="btn-ghost !py-1.5 text-xs"><RefreshCw size={12} className={busy ? 'animate-spin' : ''} /> Refresh</button>
           <button onClick={csv} className="btn-ghost !py-1.5 text-xs"><Download size={12} /> CSV</button>
         </div>
         <div className="mt-4 overflow-x-auto rounded-2xl border border-white/10">
           <table className="w-full min-w-[700px] text-left text-sm">
-            <thead className="bg-white/5 text-xs uppercase tracking-wider text-slate-400"><tr>{(round === 'overall' ? ['#', 'Team', 'Problem', 'R1 /20', 'R2 /20', 'R3 /60', 'Total /100'] : ['#', 'Team', 'Problem', 'Status', 'Judges', `Average /${max}`, 'Per judge']).map((h) => <th key={h} className="px-3 py-3">{h}</th>)}</tr></thead>
+            <thead className="bg-white/5 text-xs uppercase tracking-wider text-slate-400"><tr>{(round === 'overall' ? ['#', 'Team', 'Problem', '2A /20', '2B /20', '2C /60', 'Total /100'] : ['#', 'Team', 'Problem', 'Status', 'Judges', `Average /${max}`, 'Per judge']).map((h) => <th key={h} className="px-3 py-3">{h}</th>)}</tr></thead>
             <tbody className="divide-y divide-white/5">
               {sum.map((x, i) => (
                 <tr key={x.teamId}>
@@ -752,7 +785,7 @@ function JuryTab({ call, cfg, saveKey }: { call: Call; cfg: Cfg; saveKey: SaveKe
             </tbody>
           </table>
         </div>
-        <p className="mt-3 text-xs text-slate-500">Event total = average of judges in R1 (20) + R2 (20) + R3 (60). Screening ranks all teams; event rounds list only shortlisted teams.</p>
+        <p className="mt-3 text-xs text-slate-500">Round 2 total = average marks in 2A Concept Review (20) + 2B Build Review (20) + 2C Grand Finale (60). Round 1 ranks all teams; Round 2 lists only shortlisted teams.</p>
         {round !== 'overall' && <AssignPanel key={round} judges={judges} round={round} teams={sum.map((x) => ({ teamId: x.teamId, team: x.team }))} cfg={cfg} saveKey={saveKey} />}
       </div>
     </div>
@@ -918,7 +951,7 @@ function PeopleEditor({ kind, list, setList, call, onSave }: { kind: 'judge' | '
   return (
     <div className="mt-5">
       <p className="max-w-3xl text-sm text-slate-400">{kind === 'judge'
-        ? 'Judges evaluate Round 1 (online screening) and/or the final jury. Write which rounds each judge covers in “Rounds”, e.g. “Round 1 screening · Final jury”. To let a judge enter marks, also create a login in the Jury tab.'
+        ? 'Judges evaluate Round 1 (online screening) and Round 2C Grand Finale. Write which rounds each judge covers in “Rounds”, e.g. “Round 1 screening · Grand Finale”. To let a judge enter marks, pick them in the Jury tab and create a login.'
         : 'Mentors guide teams during the 24 hours and do not award marks. Use “Availability” for the time or area, e.g. “Full 24 hours” or “Night shift · Web & AI”.'}</p>
       <div className="mt-4 space-y-3">
         {list.map((m, i) => (
@@ -932,7 +965,7 @@ function PeopleEditor({ kind, list, setList, call, onSave }: { kind: 'judge' | '
               <input className={inp} placeholder="Designation (e.g. Director of Engineering)" value={m.role} onChange={(e) => set(i, { role: e.target.value })} />
               <input className={inp} placeholder="Organisation / department" value={m.dept ?? ''} onChange={(e) => set(i, { dept: e.target.value })} />
               <input className={inp} placeholder="Location (optional)" value={m.location ?? ''} onChange={(e) => set(i, { location: e.target.value })} />
-              <input className={inp} placeholder={kind === 'judge' ? 'Rounds (e.g. Round 1 screening · Final jury)' : 'Availability (e.g. Full 24 hours)'} value={m.rounds ?? ''} onChange={(e) => set(i, { rounds: e.target.value })} />
+              <input className={inp} placeholder={kind === 'judge' ? 'Rounds (e.g. Round 1 screening · Grand Finale)' : 'Availability (e.g. Full 24 hours)'} value={m.rounds ?? ''} onChange={(e) => set(i, { rounds: e.target.value })} />
               <input className={inp} placeholder="LinkedIn URL (optional)" value={m.linkedin ?? ''} onChange={(e) => set(i, { linkedin: e.target.value })} />
               <textarea className={inp + ' sm:col-span-2'} rows={2} placeholder="Short bio (optional)" value={m.bio ?? ''} onChange={(e) => set(i, { bio: e.target.value })} />
               <input className={inp + ' sm:col-span-2'} placeholder="…or paste a photo link (e.g. /gallery/name.jpg)" value={m.photo ?? ''} onChange={(e) => set(i, { photo: e.target.value })} />
