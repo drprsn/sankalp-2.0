@@ -47,7 +47,6 @@ function Profile({ m, onClose }: { m: Member; onClose: () => void }) {
         initial={{ scale: 0.85, y: 30, opacity: 0 }} animate={{ scale: 1, y: 0, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }} transition={{ type: 'spring', damping: 24, stiffness: 260 }}>
         <div className="relative aspect-square bg-navy-800 sm:aspect-auto sm:min-h-[380px]">
           <Photo m={m} className="absolute inset-0 h-full w-full text-7xl" />
-          <div className="absolute inset-0 bg-gradient-to-t from-navy-900 via-transparent to-transparent sm:bg-gradient-to-r sm:from-transparent sm:to-navy-900/60" />
         </div>
         <div className="relative flex flex-col p-6 sm:p-8">
           <button onClick={onClose} aria-label="Close" className="absolute right-4 top-4 grid h-10 w-10 place-items-center rounded-full border border-white/15 hover:bg-white/10"><X size={18} /></button>

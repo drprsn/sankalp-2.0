@@ -623,7 +623,7 @@ function RequestsTab({ call }: { call: Call }) {
 
 /* ------------------------------------------------------------------ Jury */
 const ROUNDS = [
-  { k: 'round1', l: 'Round 1 · Online screening (50)' }, { k: 'day1', l: 'Round 2A · Concept Review (20)' }, { k: 'day2', l: 'Round 2B · Build Review (20)' }, { k: 'final', l: 'Round 2C · Grand Finale (60)' },
+  { k: 'round1', l: 'Round 1 · Online screening (50)' }, { k: 'day1', l: 'Round 2A · Concept Review (15)' }, { k: 'day2', l: 'Round 2B · Build Review (5)' }, { k: 'final', l: 'Round 2C · Grand Finale (80)' },
 ] as const;
 type Judge = { username: string; name: string; designation: string; rounds: string[]; active: boolean; type?: 'judge' | 'mentor'; locations?: Record<string, string> };
 const slugUser = (n: string) => n.toLowerCase().replace(/^(dr|mr|mrs|ms|prof|sri|smt)\.?\s+/g, '').replace(/[^a-z0-9]+/g, '.').replace(/^\.|\.$/g, '').split('.').filter((x) => x.length > 1).slice(-2).join('.');
@@ -699,7 +699,7 @@ function JuryTab({ call, cfg, saveKey }: { call: Call; cfg: Cfg; saveKey: SaveKe
   const save = async () => { const r = await call({ action: 'saveJudge', ...f }); if (r) { setMsg(`Saved ${f.username}. Share the username and password privately: ${location.origin}/jury`); setF(blank); loadJ(); } };
   const remove = async (u: string) => { if (!confirm(`Remove ${u}? They lose access immediately (their scores are kept).`)) return; if (await call({ action: 'removeJudge', username: u })) loadJ(); };
   const csv = () => {
-    const head = round === 'overall' ? ['Rank', 'Team ID', 'Team', 'Problem', '2A (20)', '2B (20)', '2C (60)', 'Total (100)'] : ['Rank', 'Team ID', 'Team', 'Problem', 'Status', 'Judges', `Average /${max}`];
+    const head = round === 'overall' ? ['Rank', 'Team ID', 'Team', 'Problem', '2A (15)', '2B (5)', '2C (80)', 'Total (100)'] : ['Rank', 'Team ID', 'Team', 'Problem', 'Status', 'Judges', `Average /${max}`];
     const body = sum.map((x, i) => round === 'overall' ? [i + 1, x.teamId, x.team, x.problemId, ...(x.parts ?? []).map((v) => v ?? ''), x.average ?? ''] : [i + 1, x.teamId, x.team, x.problemId, x.status, x.count, x.average ?? '']);
     const text = [head, ...body].map((l) => l.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
     Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv' })), download: `scores-${round}.csv` }).click();
@@ -766,7 +766,7 @@ function JuryTab({ call, cfg, saveKey }: { call: Call; cfg: Cfg; saveKey: SaveKe
         </div>
         <div className="mt-4 overflow-x-auto rounded-2xl border border-white/10">
           <table className="w-full min-w-[700px] text-left text-sm">
-            <thead className="bg-white/5 text-xs uppercase tracking-wider text-slate-400"><tr>{(round === 'overall' ? ['#', 'Team', 'Problem', '2A /20', '2B /20', '2C /60', 'Total /100'] : ['#', 'Team', 'Problem', 'Status', 'Judges', `Average /${max}`, 'Per judge']).map((h) => <th key={h} className="px-3 py-3">{h}</th>)}</tr></thead>
+            <thead className="bg-white/5 text-xs uppercase tracking-wider text-slate-400"><tr>{(round === 'overall' ? ['#', 'Team', 'Problem', '2A /15', '2B /5', '2C /80', 'Total /100'] : ['#', 'Team', 'Problem', 'Status', 'Judges', `Average /${max}`, 'Per judge']).map((h) => <th key={h} className="px-3 py-3">{h}</th>)}</tr></thead>
             <tbody className="divide-y divide-white/5">
               {sum.map((x, i) => (
                 <tr key={x.teamId}>
@@ -785,7 +785,7 @@ function JuryTab({ call, cfg, saveKey }: { call: Call; cfg: Cfg; saveKey: SaveKe
             </tbody>
           </table>
         </div>
-        <p className="mt-3 text-xs text-slate-500">Round 2 total = average marks in 2A Concept Review (20) + 2B Build Review (20) + 2C Grand Finale (60). Round 1 ranks all teams; Round 2 lists only shortlisted teams.</p>
+        <p className="mt-3 text-xs text-slate-500">Round 2 total = average marks in 2A Concept Review (15) + 2B Build Review (5) + 2C Grand Finale (80). Round 1 ranks all teams; Round 2 lists only shortlisted teams.</p>
         {round !== 'overall' && <AssignPanel key={round} judges={judges} round={round} teams={sum.map((x) => ({ teamId: x.teamId, team: x.team }))} cfg={cfg} saveKey={saveKey} />}
       </div>
     </div>

@@ -131,7 +131,7 @@ export function Prizes() {
 
         <div className="mx-auto mt-10 max-w-4xl">
           <Criteria />
-          <p className="mt-4 text-center text-sm text-slate-400">Round 1 (online screening, PPT) is marked out of 50. Round 2 (24 hours): 2A Concept Review (20) + 2B Build Review (20) + 2C Grand Finale (60) = 100 marks. Presentation and explanation carry the most weight, so non-coders using AI tools get an equal chance.</p>
+          <p className="mt-4 text-center text-sm text-slate-400">Round 1 (online screening, PPT) is marked out of 50. Round 2 (24 hours): 2A Concept Review (15) + 2B Build Review (5) + 2C Grand Finale (80) = 100 marks. Presentation and explanation carry the most weight, so non-coders using AI tools get an equal chance.</p>
         </div>
       </div>
     </section>

@@ -40,9 +40,9 @@ const REQ_HEADERS = ['Request ID', 'Team ID', 'Team name', 'Type', 'Details (JSO
 
 const DEFAULT_CRITERIA = {
   round1: { label: 'Round 1 · Online screening · 50', items: [['Problem understanding', 12], ['Feasibility of the solution', 12], ['Use of technology in the solution', 10], ['Innovation and originality', 10], ['Presentation quality', 6]] },
-  day1: { label: 'Round 2A · Concept Review · 20', items: [['Problem understanding and domain insight', 8], ['Scope: the one feature (MVC) to build', 6], ['Team roles and plan, incl. AI tools', 6]] },
-  day2: { label: 'Round 2B · Build Review · 20', items: [['Core flow working (even roughly)', 8], ['Progress against the plan', 6], ['Every member can explain the work', 6]] },
-  final: { label: 'Round 2C · Grand Finale · 60', items: [['Presentation and pitch clarity', 15], ['Explanation and Q&A by every member (incl. AI use)', 15], ['Problem–solution fit and impact', 10], ['Innovation and usefulness', 8], ['Working prototype and demo', 12]] },
+  day1: { label: 'Round 2A · Concept Review · 15', items: [['Problem understanding and domain insight', 6], ['Scope: the one feature (MVC) to build', 5], ['Team roles and plan, incl. AI tools', 4]] },
+  day2: { label: 'Round 2B · Build Review · 5', items: [['Core flow working (even roughly)', 3], ['Progress against the plan', 2]] },
+  final: { label: 'Round 2C · Grand Finale · 80', items: [['Presentation and pitch clarity', 15], ['Explanation and Q&A by every member (incl. AI use)', 15], ['Problem–solution fit and impact', 15], ['Innovation and usefulness', 15], ['Working prototype and demo', 20]] },
 };
 const EVENT_ROUNDS = ['day1', 'day2', 'final'];
 const DEFAULT_CHECKPOINTS = [
