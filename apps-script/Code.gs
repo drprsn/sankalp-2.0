@@ -20,7 +20,7 @@ const COLLEGE = 'Maharaj Vijayaram Gajapathi Raj College of Engineering (Autonom
 const SITE_URL = 'https://sankalp2027.vercel.app';
 const EVENT_START = '2027-01-08T14:00:00+05:30'; // hour 0
 const EVENT_END = '2027-01-09T14:00:00+05:30'; // code freeze
-const SH = { REG: 'Registrations', CFG: 'Config', JURY: 'Jury', SCORES: 'Scores', REQ: 'Requests', PROG: 'Progress', TEAM: 'Team' };
+const SH = { REG: 'Registrations', CFG: 'Config', JURY: 'Jury', SCORES: 'Scores', REQ: 'Requests', PROG: 'Progress', TEAM: 'Team', FAC: 'Faculty associates' };
 const MAX_PPT_MB = 10, MAX_ID_MB = 3, MIN_MEMBERS = 2, MAX_MEMBERS = 4, ID_START = 201;
 const STATUSES = ['Submitted', 'Shortlisted', 'Waitlisted', 'Not shortlisted'];
 const MF = ['Name', 'Roll no', 'Branch', 'Batch', 'Year', 'Section', 'Phone', 'Email', 'ID card'];
@@ -75,6 +75,7 @@ function setup() {
   ensure(SH.SCORES, SCORE_HEADERS);
   ensure(SH.REQ, REQ_HEADERS);
   ensure(SH.PROG, PROG_HEADERS);
+  if (!ss.getSheetByName(SH.FAC)) facSheet_();
   if (!ss.getSheetByName(SH.TEAM)) { const t = ss.insertSheet(SH.TEAM); t.getRange(1, 1, 1, TEAM_COLS.length).setValues([TEAM_COLS.map((c) => c[0])]).setFontWeight('bold').setBackground('#1B3A6B').setFontColor('#ffffff'); t.setFrozenRows(1); }
   if (!props.getProperty('FOLDER_ID')) props.setProperty('FOLDER_ID', DriveApp.createFolder('SANKALP 2.0 — Teams (PPT + ID cards)').getId());
   if (!props.getProperty('ASSET_FOLDER_ID')) {
@@ -143,6 +144,7 @@ function getConfig_() {
   const cfg = {};
   if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().forEach(([k, v]) => { if (k) { try { cfg[k] = JSON.parse(v); } catch (e) { /* skip */ } } });
   if (cfg.teamSheet && Array.isArray(cfg.team)) cfg.team = teamFromSheet_(cfg.team, cfg.memberFields);
+  if (cfg.facultySheet) cfg.faculty = facultyFromSheet_();
   return cfg;
 }
 function setConfigKey_(key, value) {
@@ -150,6 +152,9 @@ function setConfigKey_(key, value) {
     writeTeamSheet_(value, (readConfigKey_('memberFields') || {}));
     setConfigKey_('teamSheet', true);
     value = value.map((g) => Object.assign({}, g, { members: [] }));
+  }
+  if (key === 'faculty' && Array.isArray(value)) { // faculty associates live in their own tab of the sheet
+    writeFacultySheet_(value); setConfigKey_('facultySheet', true); value = [];
   }
   if (key === 'memberFields' && readConfigKey_('teamSheet')) { // new or removed custom fields → refresh the sheet columns
     const levels = readConfigKey_('team') || [];
@@ -229,6 +234,32 @@ function writeTeamSheet_(groups, mf) {
   if (sh.getMaxRows() < n + 1) sh.insertRowsAfter(sh.getMaxRows(), n + 1 - sh.getMaxRows());
   sh.getRange(2, 1, n, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(titles, true).setAllowInvalid(false).build());
   sh.getRange(2, 8, n, 1).insertCheckboxes();
+  sh.setFrozenRows(1);
+}
+
+/* Faculty associates: one row per faculty member — Department, Name, Designation. Edit here or in Admin → Team &
+ * faculty → Faculty list; both show the same list. Saving in Admin rewrites this tab. */
+const FAC_DEPTS = ['CSE', 'DE', 'IECT', 'ECE', 'ME', 'EEE', 'CHEM', 'CIVIL', 'MBA'];
+function facSheet_() {
+  let sh = sheet_(SH.FAC);
+  if (!sh) { sh = ss_().insertSheet(SH.FAC); sh.getRange(1, 1, 1, 3).setValues([['Department', 'Name', 'Designation']]).setFontWeight('bold').setBackground('#1B3A6B').setFontColor('#ffffff'); sh.setFrozenRows(1); }
+  return sh;
+}
+function facultyFromSheet_() {
+  const sh = facSheet_(); if (sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues()
+    .map(([d, n, g]) => ({ dept: String(d).trim().toUpperCase(), name: String(n).trim(), designation: String(g).trim() }))
+    .filter((f) => f.name && f.dept);
+}
+function writeFacultySheet_(list) {
+  const sh = facSheet_();
+  const rows = list.filter((f) => f && String(f.name || '').trim()).map((f) => [String(f.dept || '').toUpperCase(), String(f.name).trim(), String(f.designation || '').trim()]);
+  sh.clearContents();
+  sh.getRange(1, 1, 1, 3).setValues([['Department', 'Name', 'Designation']]).setFontWeight('bold').setBackground('#1B3A6B').setFontColor('#ffffff');
+  if (rows.length) sh.getRange(2, 1, rows.length, 3).setValues(rows);
+  const n = Math.max(rows.length + 50, 100);
+  if (sh.getMaxRows() < n + 1) sh.insertRowsAfter(sh.getMaxRows(), n + 1 - sh.getMaxRows());
+  sh.getRange(2, 1, n, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(FAC_DEPTS, true).setAllowInvalid(false).build());
   sh.setFrozenRows(1);
 }
 

@@ -84,7 +84,8 @@ export function mergeTeam(defaults: TeamGroup[], saved: unknown, keepRemoved = f
   defaults.forEach((d) => { if (seen.has(d.id)) return;
     const last = out.map((x) => x.tier).lastIndexOf(d.tier);
     out.splice(last < 0 ? out.length : last + 1, 0, copy(d)); });
-  return out;
+  const rank = (t?: string) => (t === 'leadership' ? 0 : t === 'students' ? 2 : 1);
+  return out.map((g, i) => ({ g, i })).sort((a, b) => rank(a.g.tier) - rank(b.g.tier) || a.i - b.i).map((x) => x.g); // columns in order, levels in saved order
 }
 
 /** A saved faculty list wins, but departments it does not have yet (e.g. MBA added later) come from the built-in list. */

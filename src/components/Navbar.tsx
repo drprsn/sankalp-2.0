@@ -75,10 +75,9 @@ export function Navbar({ now }: { now: number }) {
         {open && (
           <motion.div
             role="dialog" aria-modal="true" aria-label="Menu"
-            className="fixed inset-0 z-[60] flex flex-col overflow-y-auto bg-ink xl:hidden"
+            className="fixed inset-0 z-[60] flex flex-col overflow-y-auto overscroll-contain bg-paper pb-[env(safe-area-inset-bottom)] xl:hidden"
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}
           >
-            <div className="pointer-events-none absolute inset-0 bg-paper" />
             <div className="container-x relative flex h-[72px] shrink-0 items-center justify-between">
               <a href="#top" onClick={() => setOpen(false)} className="flex items-center gap-3"><Logo /></a>
               <button className="grid h-11 w-11 place-items-center rounded-full border border-white/15" onClick={() => setOpen(false)} aria-label="Close menu"><X size={20} /></button>
@@ -92,7 +91,7 @@ export function Navbar({ now }: { now: number }) {
                 </motion.li>
               ))}
             </ul>
-            <div className="container-x relative my-8" onClick={() => setOpen(false)}><RegisterButton now={now} /></div>
+            <div className="container-x relative mb-24 mt-8" onClick={() => setOpen(false)}><RegisterButton now={now} /></div>
           </motion.div>
         )}
       </AnimatePresence>

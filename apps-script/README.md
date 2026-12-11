@@ -1,6 +1,12 @@
 # SANKALP 2.0 — Google backend setup
 
-## ⚡ Update 18 (team in the Google Sheet · levels · scrolling volunteers · password code by email)
+## ⚡ Update 19 (faculty associates in the sheet · mobile menu fix)
+
+1. Script → paste `Code.gs` → Ctrl + S → run **setup** (adds the **Faculty associates** tab) → Deploy → Manage deployments → Edit → New version → Deploy.
+2. Website: copy the zip → `git add .` → `git commit -m "Update 19"` → `git push`.
+3. /admin → Team & faculty → Faculty list → **Save faculty list** once (fills the new tab).
+
+## Update 18 (team in the Google Sheet · levels · scrolling volunteers · password code by email)
 
 1. Script *MVGR SANKALP* → `Code.gs` → paste → Ctrl + S → choose **setup** → **Run**.
 2. Project Settings → Script properties → add `ADMIN_EMAIL` = the email that receives the password-change code.

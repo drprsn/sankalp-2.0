@@ -1010,9 +1010,16 @@ function TeamTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Cal
       {part === 'fields' && <FieldsPanel cfg={cfg} saveKey={saveKey} groups={groups} setGroups={setGroups} />}
       {part === 'team' && g && (
         <div className="mt-5">
-          <div className="flex flex-wrap gap-2">{groups.map((x, j) => !x.removed && <button key={x.id} onClick={() => setGi(j)} className={`rounded-xl px-3 py-2 text-xs ${gi === j ? 'bg-brand-yellow text-ink' : 'border border-white/15 text-slate-300'}`}>{x.short || x.title} · {x.members.length}</button>)}
+          <div className="flex flex-wrap gap-2">{groups.map((x, j) => !x.removed && <button key={x.id} onClick={() => setGi(j)} className={`rounded-xl px-3 py-2 text-xs ${gi === j ? 'bg-brand-yellow text-ink' : 'border border-white/15 text-slate-300'}`}>{x.short || x.title} · {x.id === 'associates' ? fac.length : x.members.length}</button>)}
             <button onClick={() => setPart('levels')} className="rounded-xl border border-dashed border-white/25 px-3 py-2 text-xs text-slate-300"><Plus size={12} className="inline" /> Add / remove levels</button></div>
           <p className="mt-2 text-xs text-slate-400">People are also kept in the <b>Team</b> tab of the Google Sheet. You can add or edit rows there; the website shows them within about 2 minutes. Saving here rewrites that tab, so if you edited the sheet, reload this page first.</p>
+          {g.id === 'associates' ? (
+            <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+              <p className="font-display text-lg font-semibold">Faculty Associates · {fac.length}</p>
+              <p className="mt-1 text-sm text-slate-400">This level shows every faculty member with name and designation only, grouped by department. Edit them in <b>Faculty list</b> here, or in the <b>Faculty associates</b> tab of the Google Sheet (Department · Name · Designation). Both show the same list.</p>
+              <button onClick={() => setPart('faculty')} className="btn-primary mt-4 !py-2">Open Faculty list</button>
+            </div>
+          ) : <>
           <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
             <input className={inp} value={g.title} onChange={(e) => setGroups((gs) => gs.map((x, j) => (j === gi ? { ...x, title: e.target.value, short: e.target.value } : x)))} placeholder="Level name" />
             <input className={inp} value={g.subtitle ?? ''} onChange={(e) => setGroups((gs) => gs.map((x, j) => (j === gi ? { ...x, subtitle: e.target.value } : x)))} placeholder="Subtitle" />
@@ -1050,6 +1057,7 @@ function TeamTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Cal
             <datalist id="func-list">{((cfg.functionalities as string[]) ?? (DEF.functionalities as string[])).map((f) => <option key={f} value={f} />)}</datalist>
             <button onClick={async () => { if (await saveKey('team', groups)) setMsg('Team saved. It shows on the website on the next page load.'); }} className="btn-primary !py-2"><Save size={14} /> Save team</button>
           </div>
+          </>}
         </div>
       )}
 
@@ -1077,7 +1085,7 @@ function TeamTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Cal
             </div>
             <div className="mt-3 flex gap-2">
               <button onClick={() => setFac([...fac, { name: '', designation: 'Assistant Professor', dept: fd === 'All' ? 'CSE' : fd }])} className="btn-ghost !py-2"><Plus size={14} /> Add faculty</button>
-              <button onClick={async () => { if (await saveKey('faculty', fac.filter((f) => f.name.trim()))) setMsg('Faculty list saved.'); }} className="btn-primary !py-2"><Save size={14} /> Save faculty list</button>
+              <button onClick={async () => { if (await saveKey('faculty', fac.filter((f) => f.name.trim()))) setMsg('Faculty list saved. It is also in the “Faculty associates” tab of the Google Sheet.'); }} className="btn-primary !py-2"><Save size={14} /> Save faculty list</button>
             </div>
           </div>
           <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
