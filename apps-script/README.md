@@ -1,6 +1,14 @@
 # SANKALP 2.0 — Google backend setup
 
-## ⚡ Update 16 (form-based content editing · fields you can add or remove · student email)
+## ⚡ Update 18 (team in the Google Sheet · levels · scrolling volunteers · password code by email)
+
+1. Script *MVGR SANKALP* → `Code.gs` → paste → Ctrl + S → choose **setup** → **Run**.
+2. Project Settings → Script properties → add `ADMIN_EMAIL` = the email that receives the password-change code.
+3. **Deploy → Manage deployments → ✏ Edit → New version → Deploy.**
+4. Website: copy the zip → `git add .` → `git commit -m "Update 18"` → `git push`.
+5. /admin → Team & faculty → Organising committee → **Save team** once. This fills the new **Team** tab in the sheet.
+
+## Update 16 (form-based content editing · fields you can add or remove · student email)
 
 1. Script *MVGR SANKALP* (sankalp@mvgrce.edu.in) → `Code.gs` → paste the new file → Ctrl + S →
    **Deploy → Manage deployments → ✏ Edit → New version → Deploy.** (No setup needed.)

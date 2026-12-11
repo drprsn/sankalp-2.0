@@ -20,7 +20,7 @@ const COLLEGE = 'Maharaj Vijayaram Gajapathi Raj College of Engineering (Autonom
 const SITE_URL = 'https://sankalp2027.vercel.app';
 const EVENT_START = '2027-01-08T14:00:00+05:30'; // hour 0
 const EVENT_END = '2027-01-09T14:00:00+05:30'; // code freeze
-const SH = { REG: 'Registrations', CFG: 'Config', JURY: 'Jury', SCORES: 'Scores', REQ: 'Requests', PROG: 'Progress' };
+const SH = { REG: 'Registrations', CFG: 'Config', JURY: 'Jury', SCORES: 'Scores', REQ: 'Requests', PROG: 'Progress', TEAM: 'Team' };
 const MAX_PPT_MB = 10, MAX_ID_MB = 3, MIN_MEMBERS = 2, MAX_MEMBERS = 4, ID_START = 201;
 const STATUSES = ['Submitted', 'Shortlisted', 'Waitlisted', 'Not shortlisted'];
 const MF = ['Name', 'Roll no', 'Branch', 'Batch', 'Year', 'Section', 'Phone', 'Email', 'ID card'];
@@ -75,6 +75,7 @@ function setup() {
   ensure(SH.SCORES, SCORE_HEADERS);
   ensure(SH.REQ, REQ_HEADERS);
   ensure(SH.PROG, PROG_HEADERS);
+  if (!ss.getSheetByName(SH.TEAM)) { const t = ss.insertSheet(SH.TEAM); t.getRange(1, 1, 1, TEAM_COLS.length).setValues([TEAM_COLS.map((c) => c[0])]).setFontWeight('bold').setBackground('#1B3A6B').setFontColor('#ffffff'); t.setFrozenRows(1); }
   if (!props.getProperty('FOLDER_ID')) props.setProperty('FOLDER_ID', DriveApp.createFolder('SANKALP 2.0 — Teams (PPT + ID cards)').getId());
   if (!props.getProperty('ASSET_FOLDER_ID')) {
     const a = DriveApp.createFolder('SANKALP 2.0 — Website images');
@@ -141,9 +142,19 @@ function getConfig_() {
   const sh = sheet_(SH.CFG);
   const cfg = {};
   if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().forEach(([k, v]) => { if (k) { try { cfg[k] = JSON.parse(v); } catch (e) { /* skip */ } } });
+  if (cfg.teamSheet && Array.isArray(cfg.team)) cfg.team = teamFromSheet_(cfg.team, cfg.memberFields);
   return cfg;
 }
 function setConfigKey_(key, value) {
+  if (key === 'team' && Array.isArray(value)) { // people go to the Team tab of the sheet; only the levels stay in Config
+    writeTeamSheet_(value, (readConfigKey_('memberFields') || {}));
+    setConfigKey_('teamSheet', true);
+    value = value.map((g) => Object.assign({}, g, { members: [] }));
+  }
+  if (key === 'memberFields' && readConfigKey_('teamSheet')) { // new or removed custom fields → refresh the sheet columns
+    const levels = readConfigKey_('team') || [];
+    writeTeamSheet_(teamFromSheet_(levels, readConfigKey_('memberFields')), value);
+  }
   const sh = sheet_(SH.CFG);
   const keys = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map((r) => r[0]) : [];
   const json = JSON.stringify(value);
@@ -152,6 +163,75 @@ function setConfigKey_(key, value) {
   if (i >= 0) sh.getRange(i + 2, 2).setValue(json); else addRow_(SH.CFG, [key, json]);
   bust_();
 }
+function readConfigKey_(key) {
+  const sh = sheet_(SH.CFG); if (sh.getLastRow() < 2) return undefined;
+  const row = sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().find((r) => r[0] === key);
+  try { return row ? JSON.parse(row[1]) : undefined; } catch (e) { return undefined; }
+}
+
+/* ======================================================================== TEAM TAB (people of the organising committee)
+ * One row per person. "Level" must be one of the level titles (dropdown in the sheet). Rows can be added, edited,
+ * reordered or deleted directly in the sheet; the website shows them within about 2 minutes. Saving the team in
+ * Admin rewrites this tab. Extra columns appear for fields the admin adds (Team & faculty → Fields).
+ */
+const TEAM_COLS = [['Level', ''], ['Name', 'name'], ['Role', 'role'], ['Department', 'dept'], ['Roll no', 'roll'], ['Functionality', 'func'],
+  ['Phone', 'phone'], ['Show phone on website', 'showPhone'], ['Email', 'email'], ['LinkedIn', 'linkedin'], ['Website', 'website'],
+  ['Description', 'bio'], ['Photo', 'photo']];
+const teamCols_ = (mf) => TEAM_COLS.concat(((mf && mf.custom) || []).filter((c) => c && c.key && c.label).map((c) => [c.label, c.key]));
+function teamSheet_() {
+  let sh = sheet_(SH.TEAM);
+  if (!sh) { sh = ss_().insertSheet(SH.TEAM); sh.setFrozenRows(1); }
+  return sh;
+}
+function teamFromSheet_(levels, mf) {
+  const sh = teamSheet_(); const groups = levels.map((g) => Object.assign({}, g, { members: [] }));
+  if (sh.getLastRow() < 2) return groups;
+  const vals = sh.getRange(1, 1, sh.getLastRow(), Math.max(1, sh.getLastColumn())).getValues();
+  const head = vals[0].map((h) => String(h).trim().toLowerCase());
+  const cols = teamCols_(mf);
+  const byLevel = {}; groups.forEach((g) => { byLevel[String(g.title || g.id).trim().toLowerCase()] = g; byLevel[String(g.id).toLowerCase()] = g; });
+  for (let i = 1; i < vals.length; i++) {
+    const row = vals[i]; const get = (label) => { const j = head.indexOf(label.toLowerCase()); return j < 0 ? '' : row[j]; };
+    const name = String(get('Name')).trim(); const g = byLevel[String(get('Level')).trim().toLowerCase()];
+    if (!name || !g) continue;
+    const m = {};
+    head.forEach((h, j) => { if (/^x_/.test(h) && String(row[j]).trim()) m[h] = String(row[j]).trim(); });
+    cols.forEach(([label, key]) => { if (!key) return; const v = get(label);
+      if (key === 'showPhone') { if (v === true || /^(true|yes|y|1)$/i.test(String(v))) m.showPhone = true; return; }
+      const t = String(v == null ? '' : v).trim(); if (t) m[key] = t; });
+    m.name = name; if (!m.role) m.role = '';
+    g.members.push(m);
+  }
+  return groups;
+}
+function writeTeamSheet_(groups, mf) {
+  const sh = teamSheet_(); const cols = teamCols_(mf);
+  // values of fields that are not defined (any more) keep their own column, so nothing typed is lost
+  const have = {}; cols.forEach((c) => { have[c[1]] = 1; });
+  groups.forEach((g) => (g.members || []).forEach((m) => Object.keys(m || {}).forEach((k) => { if (/^x_/.test(k) && !have[k]) { have[k] = 1; cols.push([k, k]); } })));
+  const lv = (g) => String(g.title || g.id); const titles = groups.filter((g) => !g.removed).map(lv); const known = {}; groups.forEach((g) => { known[lv(g).trim().toLowerCase()] = 1; known[String(g.id).toLowerCase()] = 1; });
+  // keep rows typed in the sheet under a level that is not known (so nothing is lost)
+  const keep = [];
+  if (sh.getLastRow() > 1) {
+    const vals = sh.getRange(1, 1, sh.getLastRow(), Math.max(1, sh.getLastColumn())).getValues();
+    const li = vals[0].map((h) => String(h).trim().toLowerCase()).indexOf('level');
+    vals.slice(1).forEach((r) => { if (li >= 0 && r.join('') && !known[String(r[li]).trim().toLowerCase()]) keep.push(r); });
+  }
+  const rows = [];
+  groups.forEach((g) => (g.members || []).forEach((m) => { if (!m || !String(m.name || '').trim()) return;
+    rows.push(cols.map(([, key]) => (!key ? lv(g) : key === 'showPhone' ? !!m.showPhone : (m[key] == null ? '' : String(m[key]))))); }));
+  sh.clearContents(); try { sh.getDataRange().clearDataValidations(); } catch (e) { /* none */ }
+  const width = Math.max(cols.length, keep.reduce((a, r) => Math.max(a, r.length), 0));
+  sh.getRange(1, 1, 1, cols.length).setValues([cols.map((c) => c[0])]).setFontWeight('bold').setBackground('#1B3A6B').setFontColor('#ffffff');
+  const all = rows.concat(keep.map((r) => { const x = r.slice(0, width); while (x.length < width) x.push(''); return x; }));
+  if (all.length) sh.getRange(2, 1, all.length, width).setValues(all.map((r) => { const x = r.slice(); while (x.length < width) x.push(''); return x; }));
+  const n = Math.max(all.length + 50, 100);
+  if (sh.getMaxRows() < n + 1) sh.insertRowsAfter(sh.getMaxRows(), n + 1 - sh.getMaxRows());
+  sh.getRange(2, 1, n, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(titles, true).setAllowInvalid(false).build());
+  sh.getRange(2, 8, n, 1).insertCheckboxes();
+  sh.setFrozenRows(1);
+}
+
 const settings_ = () => getConfig_().settings || {};
 const criteria_ = () => Object.assign({}, DEFAULT_CRITERIA, getConfig_().criteria || {});
 const checkpoints_ = () => getConfig_().checkpoints || DEFAULT_CHECKPOINTS;
@@ -264,16 +344,17 @@ function publicConfig_() {
   // Team fields: the admin decides which details appear (config memberFields; older studentShow still honoured).
   const mf = cfg.memberFields || {}; const ss = cfg.studentShow || {};
   const STUD = ['student-organisers', 'student-coordinators', 'volunteers'];
+  const isStud = (g) => g.tier === 'students' || STUD.indexOf(g.id) >= 0;
   const hideOf = (tier) => { const h = {}; Object.keys(mf[tier] || {}).forEach((k) => { if (mf[tier][k] && (mf[tier][k].show === false || mf[tier][k].use === false)) h[k] = 1; });
     if (tier === 'students' && !mf.students) Object.keys(ss).forEach((k) => { if (ss[k] === false) h[k] = 1; }); return h; };
   const hideF = hideOf('faculty'), hideS = hideOf('students');
   const custom = Array.isArray(mf.custom) ? mf.custom : [];
-  if (Array.isArray(res.config.team)) res.config.team = res.config.team.map((g) => { const st = STUD.indexOf(g.id) >= 0; const hide = st ? hideS : hideF;
+  if (Array.isArray(res.config.team)) res.config.team = res.config.team.map((g) => { const st = isStud(g); const hide = st ? hideS : hideF;
     return Object.assign({}, g, { members: (g.members || []).map((m) => {
       const c = Object.assign({}, m);
       Object.keys(hide).forEach((k) => { delete c[k]; });
       if (st) { delete c.website; if (!c.showPhone) delete c.phone; } else { delete c.phone; delete c.email; }
-      custom.forEach((f) => { if (f.show === false || (f.tier !== 'all' && f.tier !== (st ? 'students' : 'faculty'))) delete c[f.key]; });
+      Object.keys(c).forEach((k) => { if (/^x_/.test(k)) { const f = custom.find((x) => x.key === k); if (!f || f.show === false || (f.tier !== 'all' && f.tier !== (st ? 'students' : 'faculty'))) delete c[k]; } });
       return c;
     }) }); });
   res.config.studentShow = Object.assign({}, ss);
@@ -365,6 +446,7 @@ function doPost(e) {
     if (a === 'listProgress') return out_(listProgress_());
     if (a === 'sendDashCodes') { lock.waitLock(25000); return out_(sendDashCodes_(b)); }
     if (a === 'reverifyRepos') { lock.waitLock(25000); return out_(reverifyRepos_(b)); }
+    if (a === 'passwordOtp') return out_(passwordOtp_(b));
     if (a === 'changePassword') return out_(changePassword_(b));
     return out_({ ok: false, error: 'Unknown action' });
   } catch (err) {
@@ -868,12 +950,37 @@ function listProgress_() {
 
 /* ======================================================== ADMIN PASSWORD */
 
+/**
+ * Changing the admin password needs a one-time code (OTP), sent by email only (free; no SMS service).
+ *  1. passwordOtp: checks the current password, emails a 6-digit code (valid 10 minutes) to Script property ADMIN_EMAIL.
+ *  2. changePassword: current password + code + new password.
+ * The email address is kept in Script properties (not in this file, which is public on GitHub).
+ */
+function passwordOtp_(b) {
+  const c = CacheService.getScriptCache();
+  if (String(b.oldPassword || '') !== P().getProperty('ADMIN_PASS')) return { ok: false, error: 'Current password is wrong.' };
+  const email = String(P().getProperty('ADMIN_EMAIL') || '').trim();
+  if (!/@/.test(email)) return { ok: false, error: 'Add the Script property ADMIN_EMAIL (the email that receives the code) first.' };
+  if (c.get('otp_wait')) return { ok: false, error: 'A code was sent less than a minute ago. Please wait.' };
+  const code = String(Math.floor(100000 + Math.random() * 900000)); const salt = Utilities.getUuid().slice(0, 8);
+  const sent = mail_(email, 'SANKALP 2.0 — admin password change code', 'Password change code',
+    '<p>Your one-time code to change the SANKALP 2.0 admin password:</p><p style="font-size:26px;font-weight:bold;letter-spacing:6px">' + code + '</p><p>It is valid for 10 minutes. If you did not ask for it, someone knows the current admin password — change it at once.</p>');
+  if (!sent) return { ok: false, error: 'Could not send the email (daily email limit reached?). Try again later.' };
+  c.put('otp_pw', salt + ':' + hash_(salt, code), 600); c.put('otp_tries', '0', 600); c.put('otp_wait', '1', 60);
+  return { ok: true, sentTo: 'email to ' + email.replace(/^(.{2}).*(@.*)$/, '$1•••$2') };
+}
 function changePassword_(b) {
+  const c = CacheService.getScriptCache();
   const cur = P().getProperty('ADMIN_PASS');
   if (String(b.oldPassword || '') !== cur) return { ok: false, error: 'Current password is wrong.' };
+  const stored = c.get('otp_pw'); const tries = Number(c.get('otp_tries') || 0);
+  if (!stored) return { ok: false, error: 'Code expired or not requested. Press “Send code” again.' };
+  if (tries >= 5) { c.remove('otp_pw'); return { ok: false, error: 'Too many wrong codes. Press “Send code” again.' }; }
+  const [salt, h] = stored.split(':');
+  if (hash_(salt, String(b.otp || '').replace(/\D/g, '')) !== h) { c.put('otp_tries', String(tries + 1), 600); return { ok: false, error: 'Wrong code.' }; }
   const np = String(b.newPassword || '');
   if (np.length < 8 || !/[A-Za-z]/.test(np) || !/\d/.test(np)) return { ok: false, error: 'New password: at least 8 characters with letters and numbers.' };
-  P().setProperty('ADMIN_PASS', np);
+  P().setProperty('ADMIN_PASS', np); c.remove('otp_pw');
   return { ok: true };
 }
 

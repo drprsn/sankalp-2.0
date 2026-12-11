@@ -3,7 +3,7 @@ import { Globe, GraduationCap, Linkedin, Mail, Phone, Search, UserPlus, X } from
 import { FIELDS } from '../data/fields';
 import { useEffect, useMemo, useState } from 'react';
 import { FACULTY, FACULTY_DEPTS } from '../data/faculty';
-import { FUNCTIONS, STUDENT_ROLE, TEAM, type Member, type TeamGroup, type Tier } from '../data/team';
+import { FUNCTIONS, TEAM, isStudentLevel, roleOf, type Member, type TeamGroup, type Tier } from '../data/team';
 import { Reveal, SectionHead } from '../components/ui';
 
 const initials = (name: string) => {
@@ -150,12 +150,12 @@ const COLS: { id: Tier; title: string; hint: string }[] = [
   { id: 'faculty', title: 'Faculty team', hint: 'Department coordinators and faculty associates' },
   { id: 'students', title: 'Student team', hint: 'Organisers, coordinators and volunteers' },
 ];
-const tierOf = (g: TeamGroup): Tier => g.tier ?? (/student|volunteer/.test(g.id) ? 'students' : /patron|convenor|leadership/.test(g.id) && g.id !== 'co-convenors' ? 'leadership' : 'faculty');
+const tierOf = (g: TeamGroup): Tier => g.tier ?? (/student|volunteer/.test(g.id) ? 'students' : /patron|convenor|leadership/.test(g.id) ? 'leadership' : 'faculty');
 /** "Faculty Associates" are all faculty of MVGRCE(A): the level shows the faculty directory. */
 const isFacultyLevel = (g: TeamGroup) => g.id === 'associates';
 const FACULTY_AS_MEMBERS: Member[] = FACULTY.map((f) => ({ name: f.name, role: f.designation || 'Faculty', dept: f.dept }));
 /** Student groups always show their fixed role (Student Organiser / Coordinator / Volunteer). */
-const peopleOf = (g: TeamGroup) => (isFacultyLevel(g) ? FACULTY_AS_MEMBERS : STUDENT_ROLE[g.id] ? g.members.map((m) => ({ ...m, role: STUDENT_ROLE[g.id] })) : g.members);
+const peopleOf = (g: TeamGroup) => (isFacultyLevel(g) ? FACULTY_AS_MEMBERS : isStudentLevel(g) ? g.members.map((m) => ({ ...m, role: roleOf(g) })) : g.members);
 const deptLine = (m: Member) => [m.dept, m.roll].filter(Boolean).join(' · ');
 
 /** Overlapping photo circles; each shows the name on hover. They spread out when the row is hovered. */
@@ -236,10 +236,41 @@ function GroupPanel({ g, onClose, onPerson }: { g: TeamGroup; onClose: () => voi
         </div>
         <div className="overflow-y-auto p-5 sm:p-6">
           {isFacultyLevel(g) ? <FacultyDirectory />
+            : g.display === 'scroll' ? <PhotoScroll people={people} onPerson={onPerson} />
             : <div className={`mx-auto grid gap-3 sm:gap-5 ${gridFor(people.length)}`}>{people.map((m, i) => <Card key={m.name + i} m={m} i={i} onOpen={() => onPerson(m)} />)}</div>}
         </div>
       </motion.div>
     </motion.div>
+  );
+}
+
+/** Scrolling photos (e.g. volunteers). Hover or tap a photo: name, roll no and department; click opens the profile. */
+function PhotoScroll({ people, onPerson }: { people: Member[]; onPerson: (m: Member) => void }) {
+  if (!people.length) return <p className="py-10 text-center text-sm text-slate-500">Team being finalised.</p>;
+  const rows = people.length > 10 ? [people.filter((_, i) => i % 2 === 0), people.filter((_, i) => i % 2 === 1)] : [people];
+  return (
+    <div className="space-y-1 py-2">
+      {rows.map((row, ri) => {
+        const loop: Member[] = []; while (loop.length < 14) loop.push(...row); // enough photos to fill a wide screen
+        return (
+          <div key={ri} className="group/strip relative overflow-hidden pb-20 pt-4 [mask-image:linear-gradient(90deg,transparent,#000_6%,#000_94%,transparent)]">
+            <div className="flex w-max animate-marquee gap-5 group-hover/strip:[animation-play-state:paused]" style={{ animationDirection: ri % 2 ? 'reverse' : 'normal', animationDuration: `${Math.max(20, loop.length * 4)}s` }}>
+              {[...loop, ...loop].map((m, i) => (
+                <button key={i} onClick={() => onPerson(m)} className="group/ph relative shrink-0 focus:outline-none" aria-label={`${m.name}${m.roll ? ', ' + m.roll : ''}${m.dept ? ', ' + m.dept : ''}`}>
+                  <Photo m={m} className="h-20 w-20 rounded-full border-[3px] border-ink text-lg shadow-[3px_3px_0_#0B1D30] transition group-hover/ph:scale-110 sm:h-24 sm:w-24" />
+                  <span className="pointer-events-none absolute left-1/2 top-full z-10 mt-2 -translate-x-1/2 whitespace-nowrap rounded-lg border-2 border-ink bg-snow px-3 py-1.5 text-center text-xs text-ink opacity-0 shadow-[2px_2px_0_#0B1D30] transition group-hover/ph:opacity-100 group-focus/ph:opacity-100">
+                    <b className="block">{m.name}</b>
+                    {(m.roll || m.dept) && <span className="font-mono text-[11px] text-slate-600">{[m.roll, m.dept].filter(Boolean).join(' · ')}</span>}
+                    {m.func && <span className="block text-[11px] text-brand-cyan">{m.func}</span>}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+      <p className="text-center text-xs text-slate-500">Hover a photo for details · tap to open the profile</p>
+    </div>
   );
 }
 
@@ -259,7 +290,7 @@ export function Team() {
           {COLS.map((c, ci) => (
             <div key={c.id} className="flex flex-col gap-3">
               <Reveal delay={ci * 0.08} className="flex items-end justify-between px-1">
-                <div><p className="font-head text-lg font-bold">{c.title}</p><p className="text-xs text-slate-500">{c.hint}</p></div>
+                <div><p className="font-head text-lg font-bold">{c.title}</p><p className="text-xs text-slate-500">{TEAM.filter((g) => tierOf(g) === c.id).map((g) => g.short || g.title).join(' · ') || c.hint}</p></div>
                 <span className="chip">{total(c.id)}</span>
               </Reveal>
               {TEAM.filter((g) => tierOf(g) === c.id).map((g, i) => <LevelRow key={g.id} g={g} i={i} onGroup={() => setGroup(g)} onPerson={setOpen} />)}

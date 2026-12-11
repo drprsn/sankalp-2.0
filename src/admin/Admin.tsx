@@ -7,7 +7,8 @@ import { HelpDeskTab } from './HelpDeskTab';
 import { CriteriaForm, ListForm } from './FormEditor';
 import { FieldsPanel } from './FieldsPanel';
 import { BUILTIN, normFields, type FieldDef as MField } from '../data/fields';
-import { STUDENT_ROLE, type TeamGroup } from '../data/team';
+import { isStudentLevel, roleOf, type TeamGroup } from '../data/team';
+import { LevelsPanel } from './LevelsPanel';
 
 type Row = Record<string, string | number | boolean> & { 'Team ID': string };
 type Cfg = Record<string, unknown> & { settings?: Record<string, unknown> };
@@ -361,24 +362,39 @@ function SettingsTab({ cfg, saveSettings, call }: { cfg: Cfg; saveSettings: (s: 
   );
 }
 
+/** Change the admin password: current password → one-time code by email → new password. */
 function PasswordCard({ call }: { call: Call }) {
-  const [o, setO] = useState(''); const [n, setN] = useState(''); const [c, setC] = useState(''); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
+  const [o, setO] = useState(''); const [n, setN] = useState(''); const [c, setC] = useState(''); const [otp, setOtp] = useState('');
+  const [sent, setSent] = useState(''); const [msg, setMsg] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const send = async () => {
+    setErr(''); setMsg(''); setBusy(true);
+    const r = await call<{ sentTo: string }>({ action: 'passwordOtp', oldPassword: o }); setBusy(false);
+    if (r) setSent(r.sentTo);
+  };
   const go = async () => {
     setErr(''); setMsg('');
     if (n !== c) { setErr('New passwords do not match.'); return; }
-    const r = await call({ action: 'changePassword', oldPassword: o, newPassword: n });
-    if (r) { setMsg('Password changed. Use the new password next time you log in.'); setO(''); setN(''); setC(''); }
+    setBusy(true); const r = await call({ action: 'changePassword', oldPassword: o, otp, newPassword: n }); setBusy(false);
+    if (r) { setMsg('Password changed. Use the new password next time you log in.'); setO(''); setN(''); setC(''); setOtp(''); setSent(''); }
   };
   return (
     <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
       <p className="flex items-center gap-2 font-display text-lg font-semibold"><KeyRound size={18} /> Change admin password</p>
-      <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
-        <input type="password" className={inp} placeholder="Current password" value={o} onChange={(e) => setO(e.target.value)} />
-        <input type="password" className={inp} placeholder="New password (8+ letters and numbers)" value={n} onChange={(e) => setN(e.target.value)} />
-        <input type="password" className={inp} placeholder="Repeat new password" value={c} onChange={(e) => setC(e.target.value)} />
+      <p className="mt-1 text-xs text-slate-400">Step 1: type the current password and press <b>Send code</b>. A 6-digit code is emailed to the admin email address. Step 2: type the code and the new password.</p>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <input type="password" className={inp + ' !w-auto flex-1'} placeholder="Current password" value={o} onChange={(e) => setO(e.target.value)} autoComplete="current-password" />
+        <button onClick={send} disabled={!o || busy} className="btn-ghost !py-2 disabled:opacity-50">{sent ? 'Send a new code' : 'Send code'}</button>
       </div>
-      <button onClick={go} disabled={!o || !n} className="btn-ghost mt-3 !py-2 disabled:opacity-50">Change password</button>
-      {msg && <p className="mt-2 text-sm text-brand-lime">{msg}</p>}{err && <p className="mt-2 text-sm text-red-300">{err}</p>}
+      {sent && <>
+        <p className="mt-3 text-sm text-brand-lime">Code sent by {sent}. It is valid for 10 minutes.</p>
+        <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
+          <input className={inp + ' text-center font-mono tracking-[0.4em]'} inputMode="numeric" maxLength={6} placeholder="6-digit code" value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))} aria-label="Code" />
+          <input type="password" className={inp} placeholder="New password (8+ letters and numbers)" value={n} onChange={(e) => setN(e.target.value)} autoComplete="new-password" />
+          <input type="password" className={inp} placeholder="Repeat new password" value={c} onChange={(e) => setC(e.target.value)} autoComplete="new-password" />
+        </div>
+        <button onClick={go} disabled={otp.length !== 6 || !n || busy} className="btn-primary mt-3 !py-2 disabled:opacity-50">Change password</button>
+      </>}
+      {msg && <p className="mt-2 text-sm text-brand-lime">{msg}</p>}{err && <p className="mt-2 text-sm text-red-500">{err}</p>}
     </div>
   );
 }
@@ -833,7 +849,7 @@ function ProgressTab({ call, saveKey, cfg }: { call: Call; saveKey: SaveKey; cfg
 
 /* ------------------------------------------------------ Team & faculty */
 type M = { name: string; role: string; dept?: string; photo?: string; linkedin?: string; website?: string; bio?: string; roll?: string; phone?: string; showPhone?: boolean; func?: string; email?: string; location?: string; rounds?: string; [custom: `x_${string}`]: string | undefined };
-type G = { id: string; title: string; short: string; subtitle?: string; members: M[] };
+type G = TeamGroup & { members: M[] };
 type F = { name: string; designation: string; dept: string };
 const DEPTS = ['CSE', 'DE', 'IECT', 'ECE', 'ME', 'EEE', 'CHEM', 'CIVIL', 'MBA'];
 const normDept = (raw: string) => {
@@ -954,16 +970,16 @@ function FieldInput({ f, m, stud, set }: { f: MField; m: M; stud: boolean; set: 
 }
 
 function TeamTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Call }) {
-  const [part, setPart] = useState<'team' | 'fields' | 'judges' | 'mentors' | 'r1mentors' | 'faculty' | 'contacts'>('team');
-  const [groups, setGroups] = useState<G[]>(() => mergeTeam(DEF.team as TeamGroup[], cfg.team) as G[]);
+  const [part, setPart] = useState<'team' | 'levels' | 'fields' | 'judges' | 'mentors' | 'r1mentors' | 'faculty' | 'contacts'>('team');
+  const [groups, setGroups] = useState<G[]>(() => mergeTeam(DEF.team as TeamGroup[], cfg.team, true) as G[]);
   const [judges, setJudges] = useState<M[]>(() => JSON.parse(JSON.stringify((cfg.judges as M[]) ?? DEF.judges)));
   const [mentors, setMentors] = useState<M[]>(() => JSON.parse(JSON.stringify((cfg.mentors as M[]) ?? DEF.mentors)));
-  const [gi, setGi] = useState(0);
+  const [gi, setGi] = useState(() => Math.max(0, mergeTeam(DEF.team as TeamGroup[], cfg.team, true).findIndex((x) => !x.removed)));
   const [fac, setFac] = useState<F[]>(() => (Array.isArray(cfg.faculty) ? mergeFaculty(DEF.faculty as F[], cfg.faculty as F[]) : (DEF.faculty as F[])) as F[]);
   const [contacts, setContacts] = useState<{ name: string; role: string; phone: string }[]>(() => (cfg.contacts as never) ?? (DEF.contacts as never));
   const [fd, setFd] = useState('All'); const [paste, setPaste] = useState(''); const [msg, setMsg] = useState(''); const [up, setUp] = useState('');
   const g = groups[gi];
-  const stud = !!g && g.id in STUDENT_ROLE;
+  const stud = !!g && isStudentLevel(g);
   const mf = useMemo(() => normFields(cfg.memberFields, cfg.studentShow as Record<string, boolean>), [cfg.memberFields, cfg.studentShow]);
   const setMember = (i: number, patch: Partial<M>) => setGroups((gs) => gs.map((x, j) => (j === gi ? { ...x, members: x.members.map((m, k) => (k === i ? { ...m, ...patch } : m)) } : x)));
   const move = (i: number, d: number) => setGroups((gs) => gs.map((x, j) => { if (j !== gi) return x; const ms = [...x.members]; const t = i + d; if (t < 0 || t >= ms.length) return x; [ms[i], ms[t]] = [ms[t], ms[i]]; return { ...x, members: ms }; }));
@@ -984,18 +1000,21 @@ function TeamTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Cal
   return (
     <div>
       <div className="flex flex-wrap gap-2">
-        {([['team', 'Organising committee (with photos)'], ['fields', 'Fields (add / remove)'], ['judges', `Judges (${judges.length})`], ['r1mentors', 'Round 1 mentor limits'], ['faculty', `Faculty list (${fac.length})`], ['contacts', 'Query contacts']] as const).map(([k, l]) => (
+        {([['team', 'Organising committee (with photos)'], ['levels', 'Levels (add / remove)'], ['fields', 'Fields (add / remove)'], ['judges', `Judges (${judges.length})`], ['r1mentors', 'Round 1 mentor limits'], ['faculty', `Faculty list (${fac.length})`], ['contacts', 'Query contacts']] as const).map(([k, l]) => (
           <button key={k} onClick={() => { setPart(k); setMsg(''); }} className={`rounded-full px-4 py-2 text-sm ${part === k ? 'bg-ink text-snow' : 'border border-white/15 text-slate-300'}`}>{l}</button>
         ))}
       </div>
       {msg && <p className="mt-3 text-sm text-brand-cyan">{msg}</p>}
 
+      {part === 'levels' && <LevelsPanel groups={groups} setGroups={setGroups as never} save={async () => { if (await saveKey('team', groups)) setMsg('Levels saved. The website and the Team tab of the sheet now use them.'); }} />}
       {part === 'fields' && <FieldsPanel cfg={cfg} saveKey={saveKey} groups={groups} setGroups={setGroups} />}
       {part === 'team' && g && (
         <div className="mt-5">
-          <div className="flex flex-wrap gap-2">{groups.map((x, j) => <button key={x.id} onClick={() => setGi(j)} className={`rounded-xl px-3 py-2 text-xs ${gi === j ? 'bg-brand-yellow text-ink' : 'border border-white/15 text-slate-300'}`}>{x.short} · {x.members.length}</button>)}</div>
+          <div className="flex flex-wrap gap-2">{groups.map((x, j) => !x.removed && <button key={x.id} onClick={() => setGi(j)} className={`rounded-xl px-3 py-2 text-xs ${gi === j ? 'bg-brand-yellow text-ink' : 'border border-white/15 text-slate-300'}`}>{x.short || x.title} · {x.members.length}</button>)}
+            <button onClick={() => setPart('levels')} className="rounded-xl border border-dashed border-white/25 px-3 py-2 text-xs text-slate-300"><Plus size={12} className="inline" /> Add / remove levels</button></div>
+          <p className="mt-2 text-xs text-slate-400">People are also kept in the <b>Team</b> tab of the Google Sheet. You can add or edit rows there; the website shows them within about 2 minutes. Saving here rewrites that tab, so if you edited the sheet, reload this page first.</p>
           <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
-            <input className={inp} value={g.title} onChange={(e) => setGroups((gs) => gs.map((x, j) => (j === gi ? { ...x, title: e.target.value } : x)))} placeholder="Section title" />
+            <input className={inp} value={g.title} onChange={(e) => setGroups((gs) => gs.map((x, j) => (j === gi ? { ...x, title: e.target.value, short: e.target.value } : x)))} placeholder="Level name" />
             <input className={inp} value={g.subtitle ?? ''} onChange={(e) => setGroups((gs) => gs.map((x, j) => (j === gi ? { ...x, subtitle: e.target.value } : x)))} placeholder="Subtitle" />
           </div>
           <div className="mt-4 space-y-3">
@@ -1008,7 +1027,7 @@ function TeamTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Cal
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <input className={inp} placeholder="Name" value={m.name} onChange={(e) => setMember(i, { name: e.target.value })} />
                   {stud
-                    ? <input className={inp + ' !bg-white/[0.06]'} value={STUDENT_ROLE[g.id]} readOnly title="Role is fixed for this group" aria-label="Role" />
+                    ? <input className={inp + ' !bg-white/[0.06]'} value={roleOf(g)} readOnly title="Role is fixed for this level (change it in Levels)" aria-label="Role" />
                     : <input className={inp} placeholder="Role" value={m.role} onChange={(e) => setMember(i, { role: e.target.value })} />}
                   {BUILTIN[stud ? 'students' : 'faculty'].filter((f) => mf[stud ? 'students' : 'faculty'][f.key]?.use !== false).map((f) => (
                     <FieldInput key={f.key} f={f} m={m} stud={stud} set={(p) => setMember(i, p)} />
@@ -1027,7 +1046,7 @@ function TeamTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Cal
             ))}
           </div>
           <div className="sticky bottom-4 mt-4 flex w-max flex-wrap gap-2 rounded-full border border-white/10 bg-paper/90 p-2 backdrop-blur">
-            <button onClick={() => setGroups((gs) => gs.map((x, j) => (j === gi ? { ...x, members: [...x.members, { name: '', role: STUDENT_ROLE[x.id] ?? '' }] } : x)))} className="btn-ghost !py-2"><Plus size={14} /> Add person</button>
+            <button onClick={() => setGroups((gs) => gs.map((x, j) => (j === gi ? { ...x, members: [...x.members, { name: '', role: isStudentLevel(x) ? roleOf(x) : '' }] } : x)))} className="btn-ghost !py-2"><Plus size={14} /> Add person</button>
             <datalist id="func-list">{((cfg.functionalities as string[]) ?? (DEF.functionalities as string[])).map((f) => <option key={f} value={f} />)}</datalist>
             <button onClick={async () => { if (await saveKey('team', groups)) setMsg('Team saved. It shows on the website on the next page load.'); }} className="btn-primary !py-2"><Save size={14} /> Save team</button>
           </div>

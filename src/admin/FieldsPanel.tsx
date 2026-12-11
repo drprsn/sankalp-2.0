@@ -1,7 +1,7 @@
 import { Plus, Save, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { BUILTIN, normFields, slugKey, type CustomField, type FieldType, type MemberFields, type Tier } from '../data/fields';
-import { STUDENT_ROLE, type TeamGroup } from '../data/team';
+import { isStudentLevel, type TeamGroup } from '../data/team';
 
 type Cfg = Record<string, unknown>;
 type SaveKey = (key: string, value: unknown) => Promise<boolean>;
@@ -25,12 +25,12 @@ export function FieldsPanel({ cfg, saveKey, groups, setGroups }: { cfg: Cfg; sav
     const next = { ...mf, custom };
     if (await saveKey('memberFields', next)) { setMf(next); setMsg('Saved. The editor and the website now use these fields.'); }
   };
-  const studs = groups.filter((g) => g.id in STUDENT_ROLE);
+  const studs = groups.filter((g) => isStudentLevel(g));
   const total = studs.reduce((a, g) => a + g.members.length, 0);
   const phones = studs.reduce((a, g) => a + g.members.filter((m) => m.showPhone).length, 0);
   const bulkPhone = async (v: boolean) => {
     if (!confirm(v ? `Show the contact number of all ${total} students on the website? Do this only if every student agreed.` : 'Hide the contact number of all students on the website?')) return;
-    const next = groups.map((g) => (g.id in STUDENT_ROLE ? { ...g, members: g.members.map((m) => ({ ...m, showPhone: v })) } : g));
+    const next = groups.map((g) => (isStudentLevel(g) ? { ...g, members: g.members.map((m) => ({ ...m, showPhone: v })) } : g));
     if (await saveKey('team', next)) { setGroups(next); setMsg(v ? 'Numbers switched on for every student.' : 'Numbers switched off for every student.'); }
   };
 

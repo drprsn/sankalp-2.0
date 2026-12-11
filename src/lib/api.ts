@@ -59,11 +59,32 @@ export type RemoteConfig = {
 const replace = (target: unknown[], src: unknown) => { if (Array.isArray(src)) target.splice(0, target.length, ...src); };
 
 /** Team groups follow the built-in committee order; saved members are kept for groups with the same id. */
-export function mergeTeam(defaults: TeamGroup[], saved: unknown): TeamGroup[] {
-  if (!Array.isArray(saved)) return JSON.parse(JSON.stringify(defaults));
-  const byId = new Map((saved as TeamGroup[]).filter((g) => g && g.id).map((g) => [g.id, g]));
+/**
+ * Levels of the organising committee: saved order and names win; levels the admin added (custom) are kept;
+ * built-in levels the admin removed stay hidden (kept in the list with removed: true only when keepRemoved);
+ * a built-in level that is not in the saved list yet is added at the end of its column.
+ */
+export function mergeTeam(defaults: TeamGroup[], saved: unknown, keepRemoved = false): TeamGroup[] {
+  const copy = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
+  if (!Array.isArray(saved)) return copy(defaults);
   const OLD_TITLES = ['Departmental Liaisons']; // renamed levels: an old saved title gives way to the new name
-  return defaults.map((d) => { const g = byId.get(d.id); return g ? { ...d, title: g.title && !OLD_TITLES.includes(g.title) ? g.title : d.title, subtitle: g.subtitle ?? d.subtitle, members: Array.isArray(g.members) ? g.members : d.members } : JSON.parse(JSON.stringify(d)); });
+  const defById = new Map(defaults.map((d) => [d.id, d]));
+  const out: TeamGroup[] = []; const seen = new Set<string>();
+  for (const g of saved as TeamGroup[]) {
+    if (!g || !g.id || seen.has(g.id)) continue;
+    const d = defById.get(g.id);
+    if (!d && !g.custom) continue; // a level removed from the website code earlier (e.g. old Co-Convenors)
+    seen.add(g.id);
+    if (g.removed && !keepRemoved) continue;
+    const members = Array.isArray(g.members) ? g.members : d ? copy(d.members) : [];
+    out.push(d
+      ? { ...copy(d), title: g.title && !OLD_TITLES.includes(g.title) ? g.title : d.title, short: g.short || (g.title && !OLD_TITLES.includes(g.title) ? g.title : d.short), subtitle: g.subtitle ?? d.subtitle, display: g.display ?? d.display, role: g.role ?? d.role, removed: g.removed || undefined, members }
+      : { id: g.id, tier: g.tier ?? 'faculty', title: g.title || 'New level', short: g.short || g.title || 'New level', subtitle: g.subtitle, display: g.display, role: g.role, custom: true, removed: g.removed || undefined, members });
+  }
+  defaults.forEach((d) => { if (seen.has(d.id)) return;
+    const last = out.map((x) => x.tier).lastIndexOf(d.tier);
+    out.splice(last < 0 ? out.length : last + 1, 0, copy(d)); });
+  return out;
 }
 
 /** A saved faculty list wins, but departments it does not have yet (e.g. MBA added later) come from the built-in list. */

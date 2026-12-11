@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUp, ExternalLink, KeyRound, Plus, Save, Trash2, UserPlus } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { DEFAULTS, mergeTeam, type HelpPerson } from '../lib/api';
-import { STUDENT_ROLE, type Member, type TeamGroup } from '../data/team';
+import { isStudentLevel, roleOf, type Member, type TeamGroup } from '../data/team';
 
 type Cfg = Record<string, unknown>;
 type Call = <T = Record<string, unknown>>(body: Record<string, unknown>) => Promise<(T & { ok: boolean }) | null>;
@@ -11,7 +11,6 @@ const box = 'rounded-2xl border border-white/10 bg-white/[0.03] p-5';
 
 type HD = { enabled: boolean; title: string; note: string; fields: Record<string, boolean>; people: HelpPerson[] };
 const HD_FIELDS: [string, string][] = [['role', 'Role'], ['func', 'Functionality'], ['dept', 'Department'], ['roll', 'Roll number'], ['phone', 'Contact number'], ['email', 'Email']];
-const PICK_FROM = ['student-organisers', 'student-coordinators', 'volunteers'];
 
 /** 1. Help desk on the website  2. View-only logins for /desk. (Student details shown on the website: Team & faculty → Fields.) */
 export function HelpDeskTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Call }) {
@@ -27,13 +26,14 @@ export function HelpDeskTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey
 function HelpPanel({ cfg, saveKey, team }: { cfg: Cfg; saveKey: SaveKey; team: TeamGroup[] }) {
   const saved = (cfg.helpdesk ?? {}) as Partial<HD>;
   const [h, setH] = useState<HD>({ enabled: saved.enabled !== false, title: saved.title ?? '', note: saved.note ?? '', fields: { role: true, func: true, dept: false, roll: false, phone: true, email: false, ...(saved.fields ?? {}) }, people: saved.people ?? [] });
-  const [msg, setMsg] = useState(''); const [pickG, setPickG] = useState(PICK_FROM[0]);
+  const PICK_FROM = team.filter((g) => isStudentLevel(g)).map((g) => g.id);
+  const [msg, setMsg] = useState(''); const [pickG, setPickG] = useState(PICK_FROM[0] ?? '');
   const set = (p: Partial<HD>) => setH((x) => ({ ...x, ...p }));
   const setP = (i: number, p: Partial<HelpPerson>) => set({ people: h.people.map((x, k) => (k === i ? { ...x, ...p } : x)) });
   const move = (i: number, d: number) => { const l = [...h.people]; const j = i + d; if (j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; set({ people: l }); };
   const group = team.find((g) => g.id === pickG);
   const inList = (m: Member) => h.people.some((p) => p.name.trim().toLowerCase() === m.name.trim().toLowerCase() && (!p.roll || !m.roll || p.roll === m.roll));
-  const add = (m: Member) => set({ people: [...h.people, { name: m.name, phone: m.phone ?? '', role: STUDENT_ROLE[pickG], func: m.func ?? '', dept: m.dept ?? '', roll: m.roll ?? '', email: m.email ?? '' }] });
+  const add = (m: Member) => set({ people: [...h.people, { name: m.name, phone: m.phone ?? '', role: group ? roleOf(group) : '', func: m.func ?? '', dept: m.dept ?? '', roll: m.roll ?? '', email: m.email ?? '' }] });
   const save = async () => {
     const people = h.people.filter((p) => p.name.trim());
     if (await saveKey('helpdesk', { ...h, people })) setMsg(`Saved. ${h.enabled && people.length ? `${people.length} people shown on the website.` : 'The help desk section is hidden on the website.'}`);

@@ -34,9 +34,16 @@ export type Member = {
 
 /** Student team: the three fixed roles (one per group) and suggested functionalities (admin can type any other). */
 export const STUDENT_ROLE: Record<string, string> = { 'student-organisers': 'Student Organiser', 'student-coordinators': 'Student Coordinator', volunteers: 'Student Volunteer' };
+export const isStudentLevel = (g: { id: string; tier?: string }) => g.tier === 'students' || g.id in STUDENT_ROLE;
+/** Fixed role for everyone in a student level: set by the admin, else built-in, else the level name without a final "s". */
+export const roleOf = (g: { id: string; title: string; role?: string }) => g.role?.trim() || STUDENT_ROLE[g.id] || g.title.replace(/s$/, '');
 
 export type Tier = 'leadership' | 'faculty' | 'students';
-export type TeamGroup = { id: string; title: string; short: string; subtitle?: string; tier?: Tier; members: Member[] };
+/** A level (category) of the organising committee. Admin can add, rename, reorder and remove levels per column.
+ *  display: 'cards' (photo cards) or 'scroll' (scrolling photos; name, roll no and department on hover).
+ *  role: for student levels, the fixed role shown for everyone in the level.
+ *  custom: added by the admin. removed: a built-in level the admin removed. */
+export type TeamGroup = { id: string; title: string; short: string; subtitle?: string; tier?: Tier; members: Member[]; display?: 'cards' | 'scroll'; role?: string; custom?: boolean; removed?: boolean };
 
 const MVGR_LEADERSHIP = 'https://www.mvgrce.edu.in/about/leadership';
 
@@ -71,7 +78,7 @@ export const TEAM: TeamGroup[] = [
   { id: 'associates', tier: 'faculty', title: 'Faculty Associates', short: 'Faculty Associates', subtitle: 'Faculty of MVGRCE(A)', members: [] },
   { id: 'student-organisers', tier: 'students', title: 'Student Organisers', short: 'Student Organisers', subtitle: 'Final-year students', members: [] },
   { id: 'student-coordinators', tier: 'students', title: 'Student Coordinators', short: 'Student Coordinators', subtitle: 'Third-year students', members: [] },
-  { id: 'volunteers', tier: 'students', title: 'Student Volunteers', short: 'Volunteers', subtitle: 'Second-year students', members: [] },
+  { id: 'volunteers', tier: 'students', title: 'Student Volunteers', short: 'Volunteers', subtitle: 'Second-year students', display: 'scroll', members: [] },
 ];
 
 /** Function teams shown under the organising team. */
