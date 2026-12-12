@@ -39,7 +39,7 @@ export const EVENT = {
   institution: 'Maharaj Vijayaram Gajapathi Raj College of Engineering (Autonomous)',
   short: 'MVGRCE(A)',
   heroLead: 'A 24-hour offline hackathon where students from every department team up, pick a real-world problem and turn their idea into a working solution — with AI tools welcome.',
-  aboutLead: 'SANKALP is the 24-hour offline software hackathon of Maharaj Vijayaram Gajapathi Raj College of Engineering (Autonomous). Teams of 2–4 students from any department and any year choose a problem, understand it deeply, and build a working prototype on campus through the night. Registration closes on 21 December 2026 at 11:59 PM.',
+  aboutLead: 'SANKALP is the 24-hour offline software hackathon of Maharaj Vijayaram Gajapathi Raj College of Engineering (Autonomous). Teams of 2–4 students from any department and any year choose a problem, understand it deeply, and build a working prototype on campus through the night. Registration closes on {closes}.',
   changeRequestsCloseAt: '2027-01-05T23:59:59+05:30',
   city: 'Vizianagaram, Andhra Pradesh',
   partner: { name: 'HackerRank', logo: '/logos/hackerrank-logo.png', label: 'In collaboration with' },

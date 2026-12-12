@@ -35,7 +35,7 @@ export const TEXT_DEFAULTS: Record<string, SecText & { label: string }> = {
 export const TEXTS: Record<string, SecText> = {};
 export const VARS: Record<string, string> = {};
 
-const fill = (s: string) => s.replace(/\{(\w+)\}/g, (m, k) => VARS[k] ?? m);
+export const fill = (s: string) => s.replace(/\{(\w+)\}/g, (m, k) => VARS[k] ?? m);
 export const sec = (k: string): Required<SecText> => {
   const d = TEXT_DEFAULTS[k] ?? { label: k };
   const o = TEXTS[k] ?? {};

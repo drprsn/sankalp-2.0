@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp, ChevronDown, Code2, Copy, Image as ImageIcon, Loader2, Plus, RotateCcw, Save, Search, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { fileToBase64, isoToLocal, localToIso } from '../lib/api';
+import { EVENT } from '../config/event';
 import { TEXT_DEFAULTS, type SecText } from '../lib/texts';
 
 /* Form-based editors for every "Content" list: add, edit, reorder and delete items with ordinary boxes — no code.
@@ -233,19 +234,21 @@ export function CriteriaForm({ value, def, onSave }: { value: unknown; def: unkn
 
 /* ---------------- Section headings & texts of every website section */
 export function TextsForm({ value, onSave }: { value: unknown; onSave: (v: unknown) => Promise<boolean> }) {
-  const [t, setT] = useState<Record<string, SecText>>(() => JSON.parse(JSON.stringify((value as Record<string, SecText>) ?? {})));
+  // Every box opens with the text the website shows now (saved text, or the original when nothing is saved).
+  const full = (saved: Record<string, SecText>) => Object.fromEntries(Object.keys(TEXT_DEFAULTS).map((k) => { const d = TEXT_DEFAULTS[k]; const v = saved[k] ?? {}; return [k, { eyebrow: v.eyebrow ?? d.eyebrow ?? '', title: v.title ?? d.title ?? '', lead: v.lead ?? (d.lead || (k === 'about' ? EVENT.aboutLead : '')) }]; })) as Record<string, SecText>;
+  const [t, setT] = useState<Record<string, SecText>>(() => full((value as Record<string, SecText>) ?? {}));
   const [msg, setMsg] = useState(''); const [q, setQ] = useState('');
   const set = (k: string, f: keyof SecText, v: string) => setT((x) => ({ ...x, [k]: { ...(x[k] ?? {}), [f]: v } }));
   const save = async () => {
     const out: Record<string, SecText> = {};
-    Object.entries(t).forEach(([k, v]) => { const c: SecText = {}; (['eyebrow', 'title', 'lead'] as const).forEach((f) => { if (v[f] && v[f]!.trim() && v[f]!.trim() !== (TEXT_DEFAULTS[k]?.[f] ?? '')) c[f] = v[f]!.trim(); }); if (Object.keys(c).length) out[k] = c; });
-    if (await onSave(out)) { setT(out); setMsg('Saved. The website shows the new texts on the next page load.'); }
+    Object.entries(t).forEach(([k, v]) => { const c: SecText = {}; (['eyebrow', 'title', 'lead'] as const).forEach((f) => { if (v[f] && v[f]!.trim() && v[f]!.trim() !== ((f === 'lead' && k === 'about' ? EVENT.aboutLead : TEXT_DEFAULTS[k]?.[f]) ?? '').trim()) c[f] = v[f]!.trim(); }); if (Object.keys(c).length) out[k] = c; });
+    if (await onSave(out)) { setT(full(out)); setMsg('Saved. The website shows the new texts on the next page load.'); }
   };
   const keys = Object.keys(TEXT_DEFAULTS).filter((k) => !q.trim() || (TEXT_DEFAULTS[k].label + JSON.stringify(TEXT_DEFAULTS[k]) + JSON.stringify(t[k] ?? {})).toLowerCase().includes(q.toLowerCase()));
   return (
     <div>
       <p className="font-display text-lg font-semibold">Section headings &amp; texts</p>
-      <p className="text-sm text-slate-400">The small label, the big heading and the short paragraph of every section of the website. Leave a box empty to keep the original text (shown in grey). In a heading, put words in <b>[square brackets]</b> to give them the yellow highlight. You can use <b>{'{closes}'}</b>, <b>{'{opens}'}</b>, <b>{'{prize}'}</b> and <b>{'{fee}'}</b>; they show the current values from Settings.</p>
+      <p className="text-sm text-slate-400">The small label, the big heading and the short paragraph of every section of the website. Each box shows the text the website shows now — edit it and press Save. If you empty a box, the original text is used. In a heading, put words in <b>[square brackets]</b> to give them the yellow highlight. You can use <b>{'{closes}'}</b>, <b>{'{opens}'}</b>, <b>{'{prize}'}</b> and <b>{'{fee}'}</b>; they show the current values from Settings.</p>
       <label className="relative mt-3 block"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" /><input className={inp + ' pl-9'} placeholder="Search sections…" value={q} onChange={(e) => setQ(e.target.value)} /></label>
       <ul className="mt-3 space-y-3">
         {keys.map((k) => { const d = TEXT_DEFAULTS[k]; const v = t[k] ?? {}; return (
@@ -260,7 +263,7 @@ export function TextsForm({ value, onSave }: { value: unknown; onSave: (v: unkno
       </ul>
       <div className="sticky bottom-0 mt-4 flex flex-wrap items-center gap-2 border-t border-white/10 bg-paper/95 py-3 backdrop-blur">
         <button onClick={save} className="btn-primary !py-2"><Save size={14} /> Save</button>
-        <button onClick={() => { if (confirm('Clear all your changes and use the original texts? (Not saved until you press Save.)')) setT({}); }} className="btn-ghost !py-2"><RotateCcw size={14} /> Load website default</button>
+        <button onClick={() => { if (confirm('Put back the original texts in every box? (Not saved until you press Save.)')) setT(full({})); }} className="btn-ghost !py-2"><RotateCcw size={14} /> Load website default</button>
         {msg && <span className="text-sm text-brand-lime">{msg}</span>}
       </div>
     </div>

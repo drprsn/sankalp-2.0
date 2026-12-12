@@ -1,4 +1,4 @@
-import { head, sec } from '../lib/texts';
+import { fill, head, sec } from '../lib/texts';
 import { ABOUT_STATS, DOMAINS, MARQUEE, WHY_CARDS } from '../data/content';
 import { motion } from 'framer-motion';
 import { Brain, Code2, Cpu, Globe, Leaf, Rocket, ShieldCheck, Sparkles, Trophy, Users } from 'lucide-react';
@@ -62,7 +62,7 @@ export function About() {
 
       <div className="section container-x">
         <div className="grid grid-cols-1 gap-14 lg:grid-cols-[1.1fr_1fr]">
-          <SectionHead {...head('about')} lead={sec('about').lead || EVENT.aboutLead} />
+          <SectionHead {...head('about')} lead={sec('about').lead || fill(EVENT.aboutLead)} />
           <Reveal delay={0.15} className="grid grid-cols-2 gap-4">
             {ABOUT_STATS.map((st) => ({ n: Number(st.n) || 0, p: st.prefix, s: st.suffix ?? '', l: st.label })).map((x) => (
               <div key={x.l} className="card">
