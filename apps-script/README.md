@@ -1,6 +1,16 @@
 # SANKALP 2.0 — Google backend setup
 
-## ⚡ Update 20 (evaluators: judges + faculty mentors, lab locations, Round 2A/2B/2C names)
+## ⚡ Update 23 (registration data protection · backups · editable section texts · MVGR-only notice)
+
+1. Script → paste `Code.gs` → Ctrl + S → run **setup** (it first saves a full backup copy of the sheet, then installs a
+   daily backup; allow the new permission). Deploy → Manage deployments → Edit → New version → Deploy.
+2. Website: copy the zip → `git add .` → `git commit -m "Update 23"` → `git push`.
+
+Data safety rules (from now on): registration columns are found by their header names; setup never moves, rewrites or
+reorders team rows; new columns are only ever added at the end; a backup copy is saved before every setup and once a day
+in Drive folder "SANKALP 2.0 — Backups" (last 30 kept): sheet copy, settings JSON and a copy of every uploaded file. Run **BACKUP** or Admin → Settings → Back up now any time.
+
+## Update 20 (evaluators: judges + faculty mentors, lab locations, Round 2A/2B/2C names)
 
 1. Script → paste `Code.gs` → Ctrl + S → run **setup** (adds Type and Locations columns to the Jury tab) → Deploy → Manage deployments → Edit → New version → Deploy.
 2. Website: copy the zip → `git add .` → `git commit -m "Update 20"` → `git push`.
@@ -208,3 +218,9 @@ The server keeps them hidden until the reveal time set in Settings, then the web
 - **Checks done by the server:** registration window, required details, 10-digit mobile, valid email, team name not repeated, **one team per roll number**, file type and size.
 - **Changing the code later:** after pasting a new `Code.gs`, use **Deploy → Manage deployments → Edit (pencil) → Version: New version → Deploy**. The URL stays the same.
 - **Admin sessions** last 6 hours. After 10 wrong passwords, login is blocked for 10 minutes.
+
+## Update 25 — editable emails with preview (includes updates 23 and 24)
+- New admin tab **Emails**: change the subject and words of the registration email, the three Round 1 result emails and the dashboard-code email. Placeholders such as {teamName}, {teamFee}, {paymentLink} are filled for each team. "Original text" brings back the default.
+- Before any result email is sent (Shortlist → Apply & email, or Email shortlisted / waitlisted / not shortlisted), a preview opens showing the exact email for one team, with **Edit text**. Nothing is sent until you click **Looks good — send**.
+- Saved texts live only in Config → emailTemplates. They are never sent to the public website.
+- No change to the Registrations columns or rows.

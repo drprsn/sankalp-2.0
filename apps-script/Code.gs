@@ -62,18 +62,27 @@ function setup() {
   let ss;
   if (props.getProperty('SHEET_ID')) ss = SpreadsheetApp.openById(props.getProperty('SHEET_ID'));
   else { ss = SpreadsheetApp.create('SANKALP 2.0 — Registrations'); props.setProperty('SHEET_ID', ss.getId()); }
+  // A full copy of the sheet is saved before setup touches anything (Drive folder "SANKALP 2.0 — Backups").
+  if (props.getProperty('SHEET_ID')) { try { backup_('before setup'); } catch (e) { Logger.log('Backup skipped: ' + e); } }
+  // Headers are never overwritten or reordered: existing columns stay where they are, missing ones are added at the end.
   const ensure = (name, headers) => {
     let sh = ss.getSheetByName(name);
     if (!sh) sh = ss.getSheets().length === 1 && ss.getSheets()[0].getLastRow() === 0 ? ss.getSheets()[0].setName(name) : ss.insertSheet(name);
-    sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold').setBackground('#1B3A6B').setFontColor('#ffffff');
+    const w = Math.max(sh.getLastColumn(), 1);
+    const have = sh.getRange(1, 1, 1, w).getValues()[0].map((h) => String(h).trim());
+    let last = have.reduce((a, h, i) => (h ? i + 1 : a), 0);
+    headers.forEach((h) => { if (have.indexOf(h) < 0) { last++; sh.getRange(1, last).setValue(h); } });
+    sh.getRange(1, 1, 1, Math.max(last, 1)).setFontWeight('bold').setBackground('#1B3A6B').setFontColor('#ffffff');
     sh.setFrozenRows(1);
+    delete COLS_[name];
     return sh;
   };
   const reg = ensure(SH.REG, REG_HEADERS);
-  const col = (h) => REG_HEADERS.indexOf(h) + 1;
+  const col = (h) => cols_(SH.REG, REG_HEADERS)[h];
   const rowsTotal = Math.max(reg.getMaxRows() - 1, 1);
   reg.getRange(2, col('Status'), rowsTotal, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(STATUSES, true).build());
   tidyRegistrations_(reg);
+  installBackupTrigger_();
   ensure(SH.CFG, ['Key', 'Value (JSON)']);
   ensure(SH.JURY, JURY_HEADERS);
   ensure(SH.SCORES, SCORE_HEADERS);
@@ -95,20 +104,79 @@ function setup() {
  * Older versions pre-filled 2000 "Fee paid" checkboxes, which made Google treat every row as used: new teams were added
  * far below and the admin page counted empty rows. This moves real teams back to the top and removes empty checkboxes.
  */
+/** Safe tidy: team rows are never moved or rewritten. Only leftover empty tick boxes below the last team are removed. */
 function tidyRegistrations_(reg) {
-  const width = REG_HEADERS.length; const last = reg.getLastRow();
-  if (last < 2) return;
-  const all = reg.getRange(2, 1, last - 1, width).getValues();
-  const real = all.filter((r) => String(r[0]).trim() !== '');
-  const feeCol = REG_HEADERS.indexOf('Fee paid') + 1;
-  reg.getRange(2, 1, last - 1, width).clearContent();
-  try { reg.getRange(2, feeCol, last - 1, 1).removeCheckboxes(); } catch (e) { /* none */ }
-  if (real.length) {
-    reg.getRange(2, 1, real.length, width).setValues(real);
-    reg.getRange(2, feeCol, real.length, 1).insertCheckboxes();
-    reg.getRange(2, feeCol, real.length, 1).setValues(real.map((r) => [r[feeCol - 1] === true]));
-  }
-  Logger.log('Registrations tidied: ' + real.length + ' teams kept at the top.');
+  const last = reg.getLastRow(); if (last < 2) return;
+  const a = reg.getRange(1, 1, last, 1).getValues(); let lastTeam = 1;
+  for (let i = a.length - 1; i >= 1; i--) if (String(a[i][0]).trim() !== '') { lastTeam = i + 1; break; }
+  if (last > lastTeam) { try { reg.getRange(lastTeam + 1, cols_(SH.REG, REG_HEADERS)['Fee paid'], last - lastTeam, 1).removeCheckboxes(); } catch (e) { /* none */ } }
+  Logger.log('Registrations checked: ' + (lastTeam - 1) + ' rows kept exactly as they are.');
+}
+
+/* ================================================================= BACKUPS
+ * backup_ copies the whole spreadsheet into Drive folder "SANKALP 2.0 — Backups" (next to the sheet). A daily copy is
+ * made automatically (trigger installed by setup) and the last 30 copies are kept. Run BACKUP by hand any time.
+ */
+function backupFolder_() {
+  const file = DriveApp.getFileById(P().getProperty('SHEET_ID'));
+  const parents = file.getParents(); const parent = parents.hasNext() ? parents.next() : DriveApp.getRootFolder();
+  const it = parent.getFoldersByName('SANKALP 2.0 — Backups');
+  return it.hasNext() ? it.next() : parent.createFolder('SANKALP 2.0 — Backups');
+}
+function backup_(why) {
+  const folder = backupFolder_();
+  const stamp = Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd HH-mm');
+  DriveApp.getFileById(P().getProperty('SHEET_ID')).makeCopy('Backup ' + stamp + ' (' + (why || 'manual') + ') — SANKALP 2.0 Registrations', folder);
+  const files = []; const it = folder.getFiles(); while (it.hasNext()) { const f = it.next(); if (/Registrations$/.test(f.getName())) files.push(f); } // only sheet copies
+  files.sort((x, y) => y.getDateCreated() - x.getDateCreated()).slice(30).forEach((f) => f.setTrashed(true));
+}
+/**
+ * Full backup (runs every day at about 2 AM, and from Admin → Settings → Back up now):
+ *  1. a copy of the whole Google Sheet (registrations, marks, judges, requests, progress, team, faculty, settings);
+ *  2. a JSON file with every website setting and content list (what the admin panel edits);
+ *  3. a copy of every uploaded file — team PPTs, ID cards, website images — into "Files". Only files not copied
+ *     before are copied each day, so nothing is duplicated; files that were deleted on the website stay in the backup.
+ * The website code itself is kept on GitHub (every push is a saved version).
+ */
+function fullBackup_(why) {
+  const t0 = Date.now(); const log = [];
+  backup_(why); log.push('sheet copied');
+  const folder = backupFolder_(); const stamp = Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd HH-mm');
+  const cfg = getConfig_(); delete cfg.viewers; // no password data in the export
+  folder.createFile('Backup ' + stamp + ' — website settings and content.json', JSON.stringify(cfg, null, 1), 'application/json'); log.push('settings saved');
+  let copied = 0;
+  try { copied = backupFiles_(t0); log.push(copied + ' new files copied'); } catch (e) { log.push('files: ' + e); }
+  const jsons = []; const it = folder.getFilesByType('application/json'); while (it.hasNext()) { const f = it.next(); if (/website settings/.test(f.getName())) jsons.push(f); }
+  jsons.sort((x, y) => y.getDateCreated() - x.getDateCreated()).slice(30).forEach((f) => f.setTrashed(true));
+  const status = { at: new Date().toISOString(), why: why || 'manual', log: log.join(' · '), folder: folder.getUrl() };
+  P().setProperty('LAST_BACKUP', JSON.stringify(status));
+  return status;
+}
+function backupFiles_(t0) {
+  const root = backupFolder_(); const fit = root.getFoldersByName('Files'); const files = fit.hasNext() ? fit.next() : root.createFolder('Files');
+  const doneIt = files.getFilesByName('_copied.json'); const doneFile = doneIt.hasNext() ? doneIt.next() : files.createFile('_copied.json', '{}', 'application/json');
+  const done = JSON.parse(doneFile.getBlob().getDataAsString() || '{}'); let n = 0;
+  const sub = (name) => { const i = files.getFoldersByName(name); return i.hasNext() ? i.next() : files.createFolder(name); };
+  const walk = (src, dest) => {
+    const fi = src.getFiles();
+    while (fi.hasNext()) { if (Date.now() - t0 > 4.5 * 60 * 1000) return false; const f = fi.next(); if (done[f.getId()]) continue; f.makeCopy(f.getName(), dest); done[f.getId()] = 1; n++; }
+    const di = src.getFolders();
+    while (di.hasNext()) { const d = di.next(); const it = dest.getFoldersByName(d.getName()); if (walk(d, it.hasNext() ? it.next() : dest.createFolder(d.getName())) === false) return false; }
+    return true;
+  };
+  [['FOLDER_ID', 'Team files (PPT + ID cards)'], ['ASSET_FOLDER_ID', 'Website images']].forEach(([prop, name]) => {
+    const id = P().getProperty(prop); if (id) walk(DriveApp.getFolderById(id), sub(name));
+  });
+  doneFile.setContent(JSON.stringify(done));
+  return n;
+}
+function BACKUP() { const s = fullBackup_('manual'); Logger.log('Backup done: ' + s.log + ' — ' + s.folder); }
+function dailyBackup_() { fullBackup_('daily'); }
+function backupStatus_() { try { return { ok: true, last: JSON.parse(P().getProperty('LAST_BACKUP') || 'null') }; } catch (e) { return { ok: true, last: null }; } }
+function installBackupTrigger_() {
+  try {
+    if (!ScriptApp.getProjectTriggers().some((t) => t.getHandlerFunction() === 'dailyBackup_')) ScriptApp.newTrigger('dailyBackup_').timeBased().everyDays(1).atHour(2).create();
+  } catch (e) { Logger.log('Daily backup not scheduled: ' + e); }
 }
 
 /* ================================================================= HELPERS */
@@ -119,8 +187,30 @@ function addRow_(name, row) {
   const sh = sheet_(name); const last = sh.getLastRow();
   let n = last;
   if (last > 1) { const a = sh.getRange(1, 1, last, 1).getValues(); n = 1; for (let i = a.length - 1; i >= 0; i--) if (String(a[i][0]).trim() !== '') { n = i + 1; break; } }
-  sh.getRange(n + 1, 1, 1, row.length).setValues([row]);
+  writeRow_(name, n + 1, row);
   return n + 1;
+}
+/* Columns are found by their header name, so data stays correct even if someone inserts or moves a column in the sheet. */
+const COLS_ = {};
+const HEADERS_OF_ = () => ({ [SH.REG]: REG_HEADERS, [SH.JURY]: JURY_HEADERS, [SH.SCORES]: SCORE_HEADERS, [SH.REQ]: REQ_HEADERS, [SH.PROG]: PROG_HEADERS, [SH.CFG]: ['Key', 'Value (JSON)'] });
+function cols_(name, headers) {
+  if (COLS_[name]) return COLS_[name];
+  const sh = sheet_(name); const w = Math.max(sh.getLastColumn(), 1);
+  const have = sh.getRange(1, 1, 1, w).getValues()[0].map((h) => String(h).trim());
+  const map = {}; have.forEach((h, i) => { if (h && !(h in map)) map[h] = i + 1; });
+  let last = have.reduce((a, h, i) => (h ? i + 1 : a), 0);
+  (headers || []).forEach((h) => { if (!(h in map)) { last++; sh.getRange(1, last).setValue(h); map[h] = last; } }); // a new column is added at the end
+  COLS_[name] = map; return map;
+}
+/** Writes one row given in the order of the code's header list, each value into the column with that header. */
+function writeRow_(name, rowNum, values) {
+  const headers = HEADERS_OF_()[name];
+  if (!headers) { sheet_(name).getRange(rowNum, 1, 1, values.length).setValues([values]); return; }
+  const map = cols_(name, headers); const sh = sheet_(name);
+  const width = Math.max.apply(null, headers.map((h) => map[h]));
+  const cur = sh.getRange(rowNum, 1, 1, width).getValues()[0];
+  headers.forEach((h, i) => { if (i < values.length) cur[map[h] - 1] = values[i]; });
+  sh.getRange(rowNum, 1, 1, width).setValues([cur]);
 }
 const ss_ = () => SpreadsheetApp.openById(P().getProperty('SHEET_ID'));
 const sheet_ = (n) => ss_().getSheetByName(n);
@@ -134,14 +224,15 @@ const fileId_ = (url) => (String(url).match(/[-\w]{25,}/) || [''])[0];
 function table_(name, headers) {
   const sh = sheet_(name);
   if (sh.getLastRow() < 2) return [];
-  return sh.getRange(2, 1, sh.getLastRow() - 1, headers.length).getValues().map((r, i) => {
+  const map = cols_(name, headers); const width = Math.max.apply(null, headers.map((h) => map[h]));
+  return sh.getRange(2, 1, sh.getLastRow() - 1, width).getValues().map((r, i) => {
     const o = { _row: i + 2 };
-    headers.forEach((h, j) => { o[h] = r[j] instanceof Date ? r[j].toISOString() : r[j]; });
+    headers.forEach((h) => { const v = r[map[h] - 1]; o[h] = v instanceof Date ? v.toISOString() : v; });
     return o;
   }).filter((o) => String(o[headers[0]]).trim() !== ''); // ignore empty rows (e.g. leftover checkboxes)
 }
 const regs_ = () => table_(SH.REG, REG_HEADERS);
-function setCell_(name, headers, row, header, value) { sheet_(name).getRange(row, headers.indexOf(header) + 1).setValue(value); }
+function setCell_(name, headers, row, header, value) { sheet_(name).getRange(row, cols_(name, headers)[header]).setValue(value); }
 
 function getConfig_() {
   const sh = sheet_(SH.CFG);
@@ -303,18 +394,96 @@ function mentorInfo_() {
 }
 const capOf_ = (info, name) => (info.caps[name] !== undefined && info.caps[name] !== '' ? Number(info.caps[name]) : info.cap);
 
+const mailHtml_ = (title, inner) => '<div style="font-family:Arial,sans-serif;max-width:620px;margin:auto;border:1px solid #dde3ee;border-radius:12px;overflow:hidden">' +
+  '<div style="background:#0B1530;color:#fff;padding:18px 24px"><div style="font-size:20px;font-weight:bold">SANKALP 2.0 · Hackathon 2027</div><div style="opacity:.8">' + esc_(title) + '</div></div>' +
+  '<div style="padding:20px 24px;color:#0B1530;line-height:1.55">' + inner + '</div>' +
+  '<div style="background:#f3f6fb;padding:12px 24px;font-size:12px;color:#64748b">' + COLLEGE + ', Vizianagaram · sankalp@mvgrce.edu.in</div></div>';
 function mail_(to, subject, title, inner) {
   const list = (Array.isArray(to) ? to : [to]).filter(Boolean);
   if (!list.length) return false;
   if (MailApp.getRemainingDailyQuota() < list.length) return false;
-  MailApp.sendEmail({
-    to: list.join(','), subject: subject, name: 'SANKALP 2.0 — MVGRCE(A)',
-    htmlBody: '<div style="font-family:Arial,sans-serif;max-width:620px;margin:auto;border:1px solid #dde3ee;border-radius:12px;overflow:hidden">' +
-      '<div style="background:#0B1530;color:#fff;padding:18px 24px"><div style="font-size:20px;font-weight:bold">SANKALP 2.0 · Hackathon 2027</div><div style="opacity:.8">' + title + '</div></div>' +
-      '<div style="padding:20px 24px;color:#0B1530;line-height:1.55">' + inner + '</div>' +
-      '<div style="background:#f3f6fb;padding:12px 24px;font-size:12px;color:#64748b">' + COLLEGE + ', Vizianagaram · sankalp@mvgrce.edu.in</div></div>',
-  });
+  MailApp.sendEmail({ to: list.join(','), subject: subject, name: 'SANKALP 2.0 — MVGRCE(A)', htmlBody: mailHtml_(title, inner) });
   return true;
+}
+
+/* ======================================================================== EMAIL TEMPLATES (editable in Admin → Emails)
+ * Plain text with simple marks: an empty line starts a new paragraph, lines starting "- " are bullets, "1. " numbered,
+ * **text** is bold. Placeholders in {curly brackets} are filled for each team. Team details and the member list are
+ * added automatically where {teamDetails} and {members} appear.
+ */
+const EMAIL_DEFAULTS = {
+  registration: { label: 'Registration received (to every member)', title: 'Round 1 submission received',
+    subject: 'SANKALP 2.0 — Round 1 PPT submitted successfully · {teamId} · {teamName}',
+    body: 'Dear team,\n\nYour **Round 1 PPT has been submitted successfully** for **SANKALP 2.0**. This email is sent to every team member.\n\n{teamDetails}\n\nScreening problem: **{problemId}** — {problemTitle}\nRound 1 mentor: {mentor}\n\n{members}\n\nKeep your Team ID safe. Shortlisted teams are announced on **{resultsDate}**; the result is emailed to the **team leader**. Any member can check the status on the website with the Team ID and their email.\n\nNeed to change the team name or one member? The team leader can raise **one** change request on the website; it applies only after the organisers approve it.' },
+  shortlisted: { label: 'Round 1 result · Shortlisted (to team leader)', title: 'Round 1 result',
+    subject: 'SANKALP 2.0 — Round 1 result · {teamId} · {teamName}',
+    body: 'Dear team leader,\n\n{teamDetails}\n\nCongratulations! Your team is **shortlisted** for the 24-hour SANKALP 2.0 hackathon on **8–9 January 2027**.\n\n1. **Pay the fee** ({fee} per member, {teamFee} for your team, one payment by the team leader) by **{payBy}**: {paymentLink}\n2. **Join the official WhatsApp group**: {whatsapp}\n\nYour place is confirmed only after payment. The event-day problem statements are different from the screening problem and are revealed on 8 January.\n\n{dashboardAccess}\n\nPlease share this with your team members.\n\n{members}' },
+  waitlisted: { label: 'Round 1 result · Waitlisted (to team leader)', title: 'Round 1 result',
+    subject: 'SANKALP 2.0 — Round 1 result · {teamId} · {teamName}',
+    body: 'Dear team leader,\n\n{teamDetails}\n\nYour team is on the **waitlist**. Unpaid places are offered to waitlisted teams from 26 to 28 December 2026.\n\nWaitlist group: {waitlistWhatsapp}\n\nPlease share this with your team members.\n\n{members}' },
+  notShortlisted: { label: 'Round 1 result · Not shortlisted (to team leader)', title: 'Round 1 result',
+    subject: 'SANKALP 2.0 — Round 1 result · {teamId} · {teamName}',
+    body: 'Dear team leader,\n\n{teamDetails}\n\nThank you for taking part. After review by the judges, your team is not shortlisted this time. Keep building — we hope to see you at future events.\n\nPlease share this with your team members.\n\n{members}' },
+  dashboardCode: { label: 'Team dashboard code (resend, to team leader)', title: 'Team dashboard access',
+    subject: 'SANKALP 2.0 — Team dashboard access code · {teamId}',
+    body: 'Dear team leader,\n\n{teamDetails}\n\n{dashboardAccess}' },
+};
+const EMAIL_VARS = ['teamId', 'teamName', 'leaderName', 'problemId', 'problemTitle', 'mentor', 'fee', 'teamFee', 'payBy', 'paymentLink', 'whatsapp', 'waitlistWhatsapp', 'resultsDate', 'website', 'teamDetails', 'members', 'dashboardAccess'];
+function tpl_(key) { const c = (getConfig_().emailTemplates || {})[key] || {}; const d = EMAIL_DEFAULTS[key]; return { title: d.title, subject: c.subject || d.subject, body: c.body || d.body }; }
+function emailVars_(r, extra) {
+  const s = settings_(); const n = members_(r).length; const fee = Number(s.feePerParticipant || 600);
+  const link = (u, label) => (u ? '<a href="' + esc_(u) + '">' + esc_(label || u) + '</a>' : '(link will follow)');
+  return Object.assign({
+    teamId: esc_(r['Team ID']), teamName: esc_(r['Team name']), leaderName: esc_((members_(r)[0] || {}).name || ''),
+    problemId: esc_(r['Problem ID']), problemTitle: esc_(r['Problem title']),
+    mentor: r['Mentor'] ? '<b>' + esc_(r['Mentor']) + '</b>' + (r['Mentor dept'] ? ' (' + esc_(r['Mentor dept']) + ')' : '') : 'not requested',
+    fee: '₹' + fee, teamFee: '₹' + fee * n, payBy: '25 December 2026, 11:59 PM', paymentLink: link(s.paymentLink, 'payment link'),
+    whatsapp: link(s.whatsappShortlisted), waitlistWhatsapp: link(s.whatsappWaitlisted), resultsDate: fmtDate_(s.resultsPublishAt, '21 December 2026'),
+    website: link(SITE_URL), teamDetails: teamHead_(r), members: memberTable_(r), dashboardAccess: '',
+  }, extra || {});
+}
+/** Turns template text into email HTML. */
+function renderTpl_(text, vars) {
+  const blocks = String(text || '').replace(/\r/g, '').split(/\n\s*\n/);
+  const inline = (t) => esc_(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m)).replace(/\n/g, '<br>');
+  return blocks.map((b) => {
+    const t = b.trim(); if (!t) return '';
+    if (/^\{(teamDetails|members|dashboardAccess)\}$/.test(t)) return vars[t.slice(1, -1)] || '';
+    const lines = t.split('\n');
+    if (lines.every((l) => /^\s*-\s+/.test(l))) return '<ul>' + lines.map((l) => '<li>' + inline(l.replace(/^\s*-\s+/, '')) + '</li>').join('') + '</ul>';
+    if (lines.every((l) => /^\s*\d+\.\s+/.test(l))) return '<ol>' + lines.map((l) => '<li>' + inline(l.replace(/^\s*\d+\.\s+/, '')) + '</li>').join('') + '</ol>';
+    return '<p>' + inline(t) + '</p>';
+  }).join('');
+}
+const plain_ = (h) => String(h).replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+function buildEmail_(key, r, extra) {
+  const t = tpl_(key); const v = emailVars_(r, extra);
+  const subject = String(t.subject).replace(/\{(\w+)\}/g, (m, k) => (k in v ? plain_(v[k]) : m));
+  return { subject, title: t.title, inner: renderTpl_(t.body, v) };
+}
+/** Admin: preview a template for one team (or a sample team) without sending anything. */
+function emailPreview_(b) {
+  const key = EMAIL_DEFAULTS[b.key] ? b.key : 'shortlisted';
+  const status = { shortlisted: 'Shortlisted', waitlisted: 'Waitlisted', notShortlisted: 'Not shortlisted' }[key];
+  const all = regs_(); let r = all.find((x) => x['Team ID'] === b.teamId) || (status ? all.find((x) => x['Status'] === status) : null) || all[0];
+  if (!r) r = { 'Team ID': 'SANKALP201', 'Team name': 'Sample Team', 'Problem ID': 'SK-CSE-01', 'Problem title': 'Sample problem', 'Mentor': '', 'M1 Name': 'Sample Leader', 'M1 Roll no': '23331A0501', 'M1 Branch': 'CSE', 'M1 Email': 'leader@example.com' };
+  if (b.subject !== undefined || b.body !== undefined) { // preview of unsaved text
+    const v = emailVars_(r, { dashboardAccess: key === 'shortlisted' || key === 'dashboardCode' ? dashCodeHtml_(r, '123456') : '' });
+    const subject = String(b.subject || '').replace(/\{(\w+)\}/g, (m, k) => (k in v ? plain_(v[k]) : m));
+    return { ok: true, teamId: r['Team ID'], subject, html: mailHtml_(EMAIL_DEFAULTS[key].title, renderTpl_(b.body, v)), recipients: recipientsOf_(key) };
+  }
+  const e = buildEmail_(key, r, { dashboardAccess: key === 'shortlisted' || key === 'dashboardCode' ? dashCodeHtml_(r, '123456') : '' });
+  return { ok: true, teamId: r['Team ID'], subject: e.subject, html: mailHtml_(e.title, e.inner), recipients: recipientsOf_(key) };
+}
+function recipientsOf_(key) {
+  const status = { shortlisted: 'Shortlisted', waitlisted: 'Waitlisted', notShortlisted: 'Not shortlisted' }[key];
+  if (!status) return null;
+  const l = regs_().filter((r) => r['Status'] === status);
+  return { teams: l.length, notYetEmailed: l.filter((r) => String(r['Emailed']).indexOf(status + ' ✓') < 0).length };
+}
+function emailTemplates_() {
+  const saved = getConfig_().emailTemplates || {};
+  return { ok: true, vars: EMAIL_VARS, templates: Object.keys(EMAIL_DEFAULTS).map((k) => ({ key: k, label: EMAIL_DEFAULTS[k].label, defaultSubject: EMAIL_DEFAULTS[k].subject, defaultBody: EMAIL_DEFAULTS[k].body, subject: (saved[k] || {}).subject || '', body: (saved[k] || {}).body || '' })) };
 }
 const memberTable_ = (r) => '<table cellpadding="5" style="border-collapse:collapse;font-size:14px">' +
   members_(r).map((m) => '<tr><td>' + (m.index === 1 ? '<b>Leader</b>' : 'Member ' + m.index) + '</td><td>' + esc_(m.name) + '</td><td>' + esc_(m.roll) + '</td><td>' + esc_(m.branch) + '</td></tr>').join('') + '</table>';
@@ -372,7 +541,7 @@ function publicConfig_() {
   const s = cfg.settings || {};
   const pub = {}; Object.keys(s).forEach((k) => { if (PRIVATE_SETTINGS.indexOf(k) < 0) pub[k] = s[k]; });
   const res = { ok: true, config: { settings: pub } };
-  const hidden = ['settings', 'dayProblems', 'judgeAssign', 'finalOverride', 'viewers', 'helpdesk', 'studentShow']; // judge assignments stay private
+  const hidden = ['settings', 'dayProblems', 'judgeAssign', 'finalOverride', 'viewers', 'helpdesk', 'studentShow', 'emailTemplates']; // judge assignments stay private
   Object.keys(cfg).forEach((k) => { if (hidden.indexOf(k) < 0) res.config[k] = cfg[k]; });
   if (cfg.dayProblems && now_() >= ms_(s.dayRevealAt, Infinity)) res.config.dayProblems = cfg.dayProblems;
   // student contact numbers are public only when the student agreed (showPhone)
@@ -474,6 +643,10 @@ function doPost(e) {
     if (a === 'listJudges') return out_({ ok: true, rows: table_(SH.JURY, JURY_HEADERS).map((j) => ({ username: j['Username'], name: j['Name'], designation: j['Designation'], rounds: String(j['Rounds']).split(',').filter(Boolean), active: j['Active'] === true, type: jType_(j), locations: jLoc_(j) })) });
     if (a === 'saveJudge') { lock.waitLock(20000); return out_(saveJudge_(b)); }
     if (a === 'listViewers') return out_(listViewers_());
+    if (a === 'emailTemplates') return out_(emailTemplates_());
+    if (a === 'emailPreview') return out_(emailPreview_(b));
+    if (a === 'backupStatus') return out_(backupStatus_());
+    if (a === 'backupNow') return out_(Object.assign({ ok: true }, fullBackup_('admin')));
     if (a === 'saveViewer') { lock.waitLock(20000); return out_(saveViewer_(b)); }
     if (a === 'deleteViewer') { lock.waitLock(20000); return out_(deleteViewer_(b)); }
     if (a === 'removeJudge') { lock.waitLock(20000); return out_(removeJudge_(b)); }
@@ -556,7 +729,7 @@ function register_(b) {
   for (let i = 0; i < MAX_MEMBERS; i++) { const m = members[i]; row.push.apply(row, m ? MKEYS.map((k) => (k === 'phone' ? "'" + m[k] : m[k])) : MKEYS.map(() => '')); }
   row.push(rolls.join(', '), folder.getUrl(), ppt.getUrl(), 'Submitted', false, '', '', '', mentor, mentorDept);
   const at = addRow_(SH.REG, row);
-  try { const fc = REG_HEADERS.indexOf('Fee paid') + 1; sheet_(SH.REG).getRange(at, fc).insertCheckboxes().setValue(false); } catch (e) { /* plain value is fine */ }
+  try { const fc = cols_(SH.REG, REG_HEADERS)['Fee paid']; sheet_(SH.REG).getRange(at, fc).insertCheckboxes().setValue(false); } catch (e) { /* plain value is fine */ }
   bust_();
 
   const r = regs_().find((x) => x['Team ID'] === teamId);
@@ -565,14 +738,8 @@ function register_(b) {
 }
 
 function sendRegEmail_(r) {
-  const res = fmtDate_(settings_().resultsPublishAt, '21 December 2026');
-  const ok = mail_(emailsOf_(r), 'SANKALP 2.0 — Round 1 PPT submitted successfully · ' + r['Team ID'] + ' · ' + r['Team name'], 'Round 1 submission received',
-    '<p>Dear team,</p><p>Your <b>Round 1 PPT has been submitted successfully</b> for <b>SANKALP 2.0</b>. This email is sent to every team member.</p>' + teamHead_(r) +
-    '<p>Screening problem: <b>' + esc_(r['Problem ID']) + '</b> — ' + esc_(r['Problem title']) + '</p>' +
-    (r['Mentor'] ? '<p>Round 1 mentor: <b>' + esc_(r['Mentor']) + '</b>' + (r['Mentor dept'] ? ' (' + esc_(r['Mentor dept']) + ')' : '') + '</p>' : '<p>Round 1 mentor: not requested.</p>') +
-    memberTable_(r) +
-    '<p>Keep your Team ID safe. Shortlisted teams are announced on <b>' + res + '</b>; the result is emailed to the <b>team leader</b>. Any member can check the status on the website with the Team ID and their email.</p>' +
-    '<p>Need to change the team name or one member? The team leader can raise <b>one</b> change request on the website; it applies only after the organisers approve it.</p>');
+  const em = buildEmail_('registration', r);
+  const ok = mail_(emailsOf_(r), em.subject, em.title, em.inner);
   if (ok) addEmailed_(r, 'Registration ✓');
   return ok;
 }
@@ -648,7 +815,7 @@ function decideRequest_(b) {
   }
   const sh = sheet_(SH.REQ);
   const row = table_(SH.REQ, REQ_HEADERS).find((x) => x['Request ID'] === b.requestId)._row;
-  sh.getRange(row, REQ_HEADERS.indexOf('Status') + 1, 1, 4).setValues([[b.approve ? 'Approved' : 'Rejected', q['Requested at'], new Date(), note]]);
+  [['Status', b.approve ? 'Approved' : 'Rejected'], ['Decided at', new Date()], ['Admin note', note]].forEach(([h, v]) => { if (REQ_HEADERS.indexOf(h) >= 0) setCell_(SH.REQ, REQ_HEADERS, row, h, v); });
   setCell_(SH.REG, REG_HEADERS, r._row, 'Modification', (b.approve ? 'Approved' : 'Rejected') + ' (' + q['Type'] + ')');
   const fresh = regs_().find((x) => x['Team ID'] === r['Team ID']);
   const to = emailsOf_(fresh);
@@ -681,20 +848,9 @@ function notify_(status) {
   regs_().filter((r) => r['Status'] === status).forEach((r) => {
     const tag = status + ' ✓';
     if (String(r['Emailed']).indexOf(tag) >= 0) { skipped++; return; }
-    let body;
-    if (status === 'Shortlisted') {
-      body = '<p>Congratulations! Your team is <b>shortlisted</b> for the 24-hour SANKALP 2.0 hackathon on <b>8–9 January 2027</b>.</p>' +
-        '<ol><li><b>Pay the fee</b> (₹600 per member, one payment by the team leader) by <b>25 December 2026, 11:59 PM</b>' + (s.paymentLink ? ': <a href="' + s.paymentLink + '">payment link</a>' : '.') + '</li>' +
-        '<li><b>Join the official WhatsApp group</b>' + (s.whatsappShortlisted ? ': <a href="' + s.whatsappShortlisted + '">' + s.whatsappShortlisted + '</a>' : ' (link will follow).') + '</li></ol>' +
-        '<p>Your place is confirmed only after payment. The event-day problem statements are different from the screening problem and are revealed on 8 January.</p>' +
-        dashCodeHtml_(r, newDashCode_(r));
-    } else if (status === 'Waitlisted') {
-      body = '<p>Your team is on the <b>waitlist</b>. Unpaid places are offered to waitlisted teams from 26 to 28 December 2026.</p>' +
-        (s.whatsappWaitlisted ? '<p>Waitlist group: <a href="' + s.whatsappWaitlisted + '">' + s.whatsappWaitlisted + '</a></p>' : '');
-    } else {
-      body = '<p>Thank you for taking part. After review by the judges, your team is not shortlisted this time. Keep building — we hope to see you at future events.</p>';
-    }
-    if (mail_(leaderEmail_(r), 'SANKALP 2.0 — Round 1 result · ' + r['Team ID'] + ' · ' + r['Team name'], 'Round 1 result', '<p>Dear team leader,</p>' + teamHead_(r) + body + '<p>Please share this with your team members.</p>' + memberTable_(r))) { addEmailed_(r, tag); sent++; }
+    const key = status === 'Shortlisted' ? 'shortlisted' : status === 'Waitlisted' ? 'waitlisted' : 'notShortlisted';
+    const em = buildEmail_(key, r, { dashboardAccess: key === 'shortlisted' ? dashCodeHtml_(r, newDashCode_(r)) : '' });
+    if (mail_(leaderEmail_(r), em.subject, em.title, em.inner)) { addEmailed_(r, tag); sent++; }
     else failed++;
   });
   return { ok: true, sent, skipped, failed, quotaLeft: MailApp.getRemainingDailyQuota() };
@@ -844,7 +1000,7 @@ function judgeScore_(b) {
   const key = round + '|' + b.teamId + '|' + j.username;
   const row = [key, round, b.teamId, j.username, JSON.stringify(scores), total, clean_(b.comment, 500), new Date()];
   const ex = table_(SH.SCORES, SCORE_HEADERS).find((s) => s['Key'] === key);
-  if (ex) sheet_(SH.SCORES).getRange(ex._row, 1, 1, row.length).setValues([row]); else addRow_(SH.SCORES, row);
+  if (ex) writeRow_(SH.SCORES, ex._row, row); else addRow_(SH.SCORES, row);
   return { ok: true, total };
 }
 
@@ -892,7 +1048,8 @@ function sendDashCodes_(b) {
   let sent = 0, failed = 0;
   regs_().filter((r) => r['Status'] === 'Shortlisted' && (ids ? ids.indexOf(r['Team ID']) >= 0 : !r['Dashboard code'])).forEach((r) => {
     const code = newDashCode_(r);
-    if (mail_(leaderEmail_(r), 'SANKALP 2.0 — Team dashboard access code · ' + r['Team ID'], 'Team dashboard access', '<p>Dear team leader,</p>' + teamHead_(r) + dashCodeHtml_(r, code))) sent++; else failed++;
+    const em = buildEmail_('dashboardCode', r, { dashboardAccess: dashCodeHtml_(r, code) });
+    if (mail_(leaderEmail_(r), em.subject, em.title, em.inner)) sent++; else failed++;
   });
   return { ok: true, sent, failed, quotaLeft: MailApp.getRemainingDailyQuota() };
 }
@@ -943,7 +1100,7 @@ function teamUpdate_(b) {
   const key = r['Team ID'] + '|' + cp.id;
   const row = [key, r['Team ID'], cp.id, JSON.stringify(data), new Date(), false];
   const ex = table_(SH.PROG, PROG_HEADERS).find((x) => x['Key'] === key);
-  if (ex) sheet_(SH.PROG).getRange(ex._row, 1, 1, row.length).setValues([row]); else addRow_(SH.PROG, row);
+  if (ex) writeRow_(SH.PROG, ex._row, row); else addRow_(SH.PROG, row);
   return { ok: true, github: cp.final ? ghOf_(regs_().find((x) => x['Team ID'] === r['Team ID'])) : undefined };
 }
 /**

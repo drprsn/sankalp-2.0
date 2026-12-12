@@ -1,3 +1,4 @@
+import { head } from '../lib/texts';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Globe, GraduationCap, Linkedin, Mail, Phone, Search, UserPlus, X } from 'lucide-react';
 import { FIELDS } from '../data/fields';
@@ -70,7 +71,7 @@ function Profile({ m, onClose }: { m: Member; onClose: () => void }) {
             {m.phone && m.showPhone && <a href={`tel:${m.phone.replace(/[^\d+]/g, '')}`} className="btn-ghost !px-4 !py-2 text-xs"><Phone size={14} /> {m.phone}</a>}
             {m.email && <a href={`mailto:${m.email}`} className="btn-ghost !px-4 !py-2 text-xs"><Mail size={14} /> {m.email}</a>}
             {m.website && <a href={m.website} target="_blank" rel="noopener noreferrer" className="btn-ghost !px-4 !py-2 text-xs"><Globe size={14} /> {m.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '').slice(0, 34)}</a>}
-            {m.linkedin && <a href={m.linkedin} target="_blank" rel="noopener noreferrer" className="btn !bg-[#0A66C2] !px-4 !py-2 text-xs text-white"><Linkedin size={14} /> LinkedIn</a>}
+            {m.linkedin && <a href={m.linkedin} target="_blank" rel="noopener noreferrer" className="btn !border-[#0A66C2] !bg-[#0A66C2] !px-4 !py-2 text-xs !text-[#ffffff]"><Linkedin size={14} /> LinkedIn</a>}
           </div>
         </div>
       </motion.div>
@@ -282,8 +283,7 @@ export function Team() {
   return (
     <section id="team" className="section">
       <div className="container-x">
-        <SectionHead center eyebrow="The people" title={<>Meet the <span className="text-gradient">organising committee</span></>}
-          lead="From the Chief Patron to the student volunteers. Hover a photo to see the name; tap a row to see everyone in it." />
+        <SectionHead center {...head('team')} />
 
         <div className="mt-12 grid grid-cols-1 gap-6 lg:grid-cols-3">
           {COLS.map((c, ci) => (

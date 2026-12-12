@@ -1,3 +1,4 @@
+import { head } from '../lib/texts';
 import { EDITIONS } from '../data/content';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowUpRight, Building2, Compass, Gavel, HelpCircle, Linkedin, Mail, MapPin, Timer, X } from 'lucide-react';
@@ -58,7 +59,7 @@ function Expert({ m, kind, onClose }: { m: Member; kind: 'judge' | 'mentor'; onC
               {m.rounds && <p className="flex items-start gap-2"><Timer size={15} className="mt-0.5 shrink-0 text-brand-cyan" /><Decrypt text={m.rounds} delay={1300} /></p>}
               {m.bio && <p className="pt-2 font-sans leading-relaxed text-slate-400"><Decrypt text={m.bio} delay={1400} /></p>}
             </div>
-            {m.linkedin && <motion.a initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.4 }} href={m.linkedin} target="_blank" rel="noopener noreferrer" className="btn mt-8 !bg-[#0A66C2] !px-4 !py-2 font-sans text-xs text-white"><Linkedin size={14} /> View LinkedIn profile</motion.a>}
+            {m.linkedin && <motion.a initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.4 }} href={m.linkedin} target="_blank" rel="noopener noreferrer" className="btn mt-8 !border-[#0A66C2] !bg-[#0A66C2] !px-4 !py-2 font-sans text-xs !text-[#ffffff]"><Linkedin size={14} /> View LinkedIn profile</motion.a>}
           </div>
         </div>
       </motion.div>
@@ -120,8 +121,7 @@ export function Mentors() {
   return (
     <section id="experts" className="section">
       <div className="container-x">
-        <SectionHead center eyebrow="Judges · Partners" title={<>Meet the <span className="text-gradient">judges</span></>}
-          lead="Industry experts who evaluate the Round 1 presentations and the final jury round. Tap a judge to know more." />
+        <SectionHead center {...head('judges')} />
 
         <Block kind="judge" title="Judges" list={JUDGES} onOpen={show}
           text="Evaluate the Round 1 presentations (online screening) and the final jury round on 9 January. Judges award the marks." />

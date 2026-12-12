@@ -4,11 +4,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { API_URL, EVENT } from '../config/event';
 import { DEFAULTS, api, fileToBase64, isoToLocal, localToIso, mergeFaculty, mergeTeam } from '../lib/api';
 import { HelpDeskTab } from './HelpDeskTab';
-import { CriteriaForm, ListForm } from './FormEditor';
+import { CriteriaForm, ListForm, TextsForm } from './FormEditor';
 import { FieldsPanel } from './FieldsPanel';
 import { BUILTIN, normFields, type FieldDef as MField } from '../data/fields';
 import { isStudentLevel, roleOf, type TeamGroup } from '../data/team';
 import { LevelsPanel } from './LevelsPanel';
+import { EmailsTab, SendPreviewModal } from './EmailsTab';
 
 type Row = Record<string, string | number | boolean> & { 'Team ID': string };
 type Cfg = Record<string, unknown> & { settings?: Record<string, unknown> };
@@ -51,11 +52,11 @@ const tone: Record<string, string> = { Shortlisted: 'text-brand-lime', Waitliste
 type SumRow = { teamId: string; team: string; problemId: string; status: string; count: number; average: number | null };
 
 /** Build the shortlist from the judges' Round 1 marks; the admin checks the preview and confirms. Marks stay private. */
-function ShortlistPanel({ call, onDone }: { call: Call; onDone: () => void }) {
+function ShortlistPanel({ call, onDone, saveKey }: { call: Call; onDone: () => void; saveKey: SaveKey }) {
   const [open, setOpen] = useState(false); const [rows, setRows] = useState<SumRow[] | null>(null); const [max, setMax] = useState(100);
   const [mode, setMode] = useState<'top' | 'cut'>('top'); const [n, setN] = useState(30); const [cut, setCut] = useState(60); const [wl, setWl] = useState(10);
   const [rest, setRest] = useState(true); const [email, setEmail] = useState(true); const [publish, setPublish] = useState(false);
-  const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(''); const [pv, setPv] = useState(false);
   const load = async () => { setBusy(true); const r = await call<{ rows: SumRow[]; max: number }>({ action: 'scoreSummary', round: 'round1' }); if (r) { setRows(r.rows); setMax(r.max); } setBusy(false); };
   useEffect(() => { if (open && !rows) load(); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const scored = (rows ?? []).filter((r) => r.average != null).sort((a, b) => (b.average ?? 0) - (a.average ?? 0));
@@ -67,8 +68,10 @@ function ShortlistPanel({ call, onDone }: { call: Call; onDone: () => void }) {
   const ns = rest ? scored.filter((r) => !inSl.has(r.teamId) && !inWl.has(r.teamId)) : [];
   const tie = mode === 'top' && sl.length && scored[sl.length] && scored[sl.length].average === sl[sl.length - 1].average;
   const proposed = (id: string) => (inSl.has(id) ? 'Shortlisted' : inWl.has(id) ? 'Waitlisted' : rest ? 'Not shortlisted' : '—');
-  const apply = async () => {
-    if (!confirm(`Shortlisted: ${sl.length} · Waitlisted: ${wlList.length} · Not shortlisted: ${ns.length}.\n${email ? 'Result emails will be sent to the TEAM LEADERS now.' : 'No emails will be sent.'}${publish ? '\nThe shortlist will be shown on the website.' : ''}\n\nContinue?`)) return;
+  const apply = async (checked = false) => {
+    if (email && !checked) { setPv(true); return; }
+    if (!email && !confirm(`Shortlisted: ${sl.length} · Waitlisted: ${wlList.length} · Not shortlisted: ${ns.length}.\n${email ? 'Result emails will be sent to the TEAM LEADERS now.' : 'No emails will be sent.'}${publish ? '\nThe shortlist will be shown on the website.' : ''}\n\nContinue?`)) return;
+    setPv(false);
     setBusy(true);
     const r = await call<{ updated: number; mail: Record<string, { sent: number; failed: number; quotaLeft: number }> }>({ action: 'applyShortlist', shortlisted: [...inSl], waitlisted: [...inWl], notShortlisted: ns.map((x) => x.teamId), email, publish });
     if (r) {
@@ -128,18 +131,22 @@ function ShortlistPanel({ call, onDone }: { call: Call; onDone: () => void }) {
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <button onClick={load} className="btn-ghost !py-2"><RefreshCw size={14} className={busy ? 'animate-spin' : ''} /> Reload marks</button>
-                <button onClick={apply} disabled={busy || !scored.length} className="btn-primary !py-2 disabled:opacity-40"><CheckCircle2 size={14} /> Apply{email ? ' & email leaders' : ''}</button>
+                <button onClick={() => apply()} disabled={busy || !scored.length} className="btn-primary !py-2 disabled:opacity-40"><CheckCircle2 size={14} /> Apply{email ? ' & email leaders' : ''}</button>
                 {msg && <span className="text-sm text-brand-lime">{msg}</span>}
               </div>
             </>
           )}
         </motion.div>
       )}</AnimatePresence>
+      {pv && <SendPreviewModal fresh call={call} saveKey={saveKey} note={`Shortlisted: ${sl.length} · Waitlisted: ${wlList.length} · Not shortlisted: ${ns.length}. Statuses are set and these emails go to the team leaders.${publish ? ' The shortlist will also be shown on the website.' : ''}`}
+        items={[{ key: 'shortlisted', count: sl.length }, { key: 'waitlisted', count: wlList.length }, { key: 'notShortlisted', count: ns.length }].filter((x) => x.count > 0)}
+        onClose={(go) => { setPv(false); if (go) apply(true); }} />}
     </div>
   );
 }
 
-function Registrations({ call, cfg, saveSettings }: { call: Call; cfg: Cfg; saveSettings: (s: Record<string, unknown>) => Promise<void> }) {
+function Registrations({ call, cfg, saveSettings, saveKey }: { call: Call; cfg: Cfg; saveSettings: (s: Record<string, unknown>) => Promise<void>; saveKey: SaveKey }) {
+  const [pvStatus, setPvStatus] = useState('');
   const [rows, setRows] = useState<Row[]>([]); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');
   const [q, setQ] = useState(''); const [f, setF] = useState('All');
   const [edits, setEdits] = useState<Record<string, { status?: string; paid?: boolean; mentor?: string; mentorDept?: string }>>({});
@@ -182,7 +189,6 @@ function Registrations({ call, cfg, saveSettings }: { call: Call; cfg: Cfg; save
     setMsg(r ? 'Saved.' : ''); await load();
   };
   const notify = async (status: string) => {
-    if (!confirm(`Send the result email to every "${status}" team that has not been emailed yet?`)) return;
     setBusy(true); const r = await call<{ sent: number; skipped: number; failed: number; quotaLeft: number }>({ action: 'notify', status });
     if (r) setMsg(`Emails sent: ${r.sent}. Already emailed: ${r.skipped}. Not sent: ${r.failed}. Daily email quota left: ${r.quotaLeft}.`);
     await load();
@@ -214,7 +220,7 @@ function Registrations({ call, cfg, saveSettings }: { call: Call; cfg: Cfg; save
         <span className="mr-2">Results on website: <b className={published ? 'text-brand-lime' : 'text-amber-300'}>{published ? 'PUBLISHED' : 'hidden'}</b></span>
         <button onClick={() => saveSettings({ ...cfg.settings, resultsPublished: !published })} className="btn-ghost !px-3 !py-1.5 text-xs">{published ? 'Hide results' : 'Publish results'}</button>
         <span className="mx-2 hidden h-5 w-px bg-white/15 sm:block" />
-        {['Shortlisted', 'Waitlisted', 'Not shortlisted'].map((s) => <button key={s} onClick={() => notify(s)} className="btn-ghost !px-3 !py-1.5 text-xs"><Mail size={12} /> Email {s.toLowerCase()}</button>)}
+        {['Shortlisted', 'Waitlisted', 'Not shortlisted'].map((s) => <button key={s} onClick={() => setPvStatus(s)} className="btn-ghost !px-3 !py-1.5 text-xs"><Mail size={12} /> Email {s.toLowerCase()}</button>)}
         <button onClick={async () => { setBusy(true); const r = await call<{ sent: number; left: number; quotaLeft: number }>({ action: 'resendRegEmails' }); if (r) setMsg(`Registration emails sent: ${r.sent}. Still pending: ${r.left}. Quota left today: ${r.quotaLeft}.`); setBusy(false); }} className="btn-ghost !px-3 !py-1.5 text-xs"><Mail size={12} /> Send pending registration emails</button>
       </div>
       {msg && <p className="mt-3 text-sm text-brand-cyan">{msg}</p>}
@@ -226,7 +232,10 @@ function Registrations({ call, cfg, saveSettings }: { call: Call; cfg: Cfg; save
         </motion.div>
       )}</AnimatePresence>
       {nextId && <p className="mt-3 text-xs text-slate-500">Teams: <b className="text-ink">{rows.length}</b> · Next new team gets <b className="font-mono text-ink">{nextId}</b> (change the starting number in Settings → Registration and results). {rows.length > 0 && <button onClick={() => removeMany(rows.map((r) => r['Team ID']))} className="ml-2 text-red-300 underline">Delete all {rows.length} teams…</button>}</p>}
-      <ShortlistPanel call={call} onDone={load} />
+      <ShortlistPanel call={call} onDone={load} saveKey={saveKey} />
+      {pvStatus && <SendPreviewModal call={call} saveKey={saveKey} note={`Sends to the team leader of every "${pvStatus}" team that has not been emailed yet.`}
+        items={[{ key: pvStatus === 'Shortlisted' ? 'shortlisted' : pvStatus === 'Waitlisted' ? 'waitlisted' : 'notShortlisted', count: (rows ?? []).filter((r) => r['Status'] === pvStatus).length }]}
+        onClose={(go) => { const st = pvStatus; setPvStatus(''); if (go) notify(st); }} />}
 
       <div className="mt-4 overflow-x-auto rounded-2xl border border-white/10">
         <table className="w-full min-w-[1150px] text-left text-sm">
@@ -352,6 +361,7 @@ function SettingsTab({ cfg, saveSettings, call }: { cfg: Cfg; saveSettings: (s: 
           </div>
         </div>
       ))}
+      <BackupCard call={call} />
       <PasswordCard call={call} />
       <div className="sticky bottom-4 flex flex-wrap items-center gap-3">
         <button onClick={async () => { if (!confirm('Reset dates, texts and numbers to the website defaults? WhatsApp links, payment link, results and pause switches are kept.')) return; const keep = ['whatsappShortlisted', 'whatsappWaitlisted', 'paymentLink', 'resultsPublished', 'registrationPaused', 'registrationForceOpen', 'showSubmissions', 'showEventScores', 'mentorChoiceEnabled', 'mentorCap']; const k: Record<string, unknown> = { ...DEFAULTS.settings }; keep.forEach((x) => { if (s[x] !== undefined) k[x] = s[x]; }); setS(k); setBusy('save'); await saveSettings(k); setBusy(''); setMsg('Reset to website defaults.'); }} className="btn-ghost">Reset to website defaults</button>
@@ -363,6 +373,22 @@ function SettingsTab({ cfg, saveSettings, call }: { cfg: Cfg; saveSettings: (s: 
 }
 
 /** Change the admin password: current password → one-time code by email → new password. */
+/** Daily full backup status + "Back up now". */
+function BackupCard({ call }: { call: Call }) {
+  type Last = { at: string; why: string; log: string; folder: string } | null;
+  const [last, setLast] = useState<Last>(null); const [busy, setBusy] = useState(false);
+  useEffect(() => { call<{ last: Last }>({ action: 'backupStatus' }).then((r) => r && setLast(r.last)); }, [call]);
+  const now = async () => { setBusy(true); const r = await call<{ at: string; why: string; log: string; folder: string }>({ action: 'backupNow' }); setBusy(false); if (r) setLast(r); };
+  return (
+    <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+      <p className="font-display text-lg font-semibold">Backups</p>
+      <p className="mt-1 text-xs text-slate-400">Every day at about 2 AM a full backup is saved in Google Drive (folder “SANKALP 2.0 — Backups”, next to the sheet): a copy of the whole sheet (registrations, marks, judges, team, faculty…), all website settings and content, and a copy of every uploaded PPT, ID card and website image. The last 30 days are kept. The website code is kept on GitHub.</p>
+      <p className="mt-3 text-sm">{last ? <>Last backup: <b>{new Date(last.at).toLocaleString('en-IN')}</b> ({last.why}) · {last.log} · <a href={last.folder} target="_blank" rel="noreferrer" className="text-brand-cyan underline">open folder</a></> : 'No backup recorded yet.'}</p>
+      <button onClick={now} disabled={busy} className="btn-ghost mt-3 !py-2 disabled:opacity-50">{busy ? 'Backing up… (the first time can take a few minutes)' : 'Back up now'}</button>
+    </div>
+  );
+}
+
 function PasswordCard({ call }: { call: Call }) {
   const [o, setO] = useState(''); const [n, setN] = useState(''); const [c, setC] = useState(''); const [otp, setOtp] = useState('');
   const [sent, setSent] = useState(''); const [msg, setMsg] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
@@ -437,6 +463,12 @@ function UpdatesTab({ cfg, saveKey }: { cfg: Cfg; saveKey: SaveKey }) {
 /* ---------------------------------------------------------------- Content */
 const DEF = DEFAULTS as Record<string, unknown>;
 const CONTENT: { k: string; l: string; hint: string }[] = [
+  { k: 'texts', l: 'Section headings & texts', hint: '' },
+  { k: 'aboutStats', l: 'About · number cards', hint: 'The four big numbers in the About section.' },
+  { k: 'whyCards', l: 'About · why join', hint: 'Cards in the About section.' },
+  { k: 'domains', l: 'About · domains', hint: 'Domain chips in the About section.' },
+  { k: 'guidelines', l: 'Register · guidelines', hint: 'Shown next to the registration form. {closes} shows the closing date from Settings.' },
+  { k: 'dayFlow', l: 'How it works · on the day', hint: '“What happens on the day” list in the How it works section.' },
   { k: 'problems', l: 'Screening problem statements', hint: 'Round 1 list. Keep the same number per track (4 each).' },
   { k: 'dayProblems', l: 'Event-day problem statements', hint: 'Kept secret by the server until the reveal time. Use IDs like D-CSE-01.' },
   { k: 'keyDates', l: 'Key dates timeline', hint: 'Dates shown in the timeline section.' },
@@ -575,6 +607,7 @@ function ContentTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: 
       </div>
       {k === 'posters' ? <PosterEditor cfg={cfg} saveKey={saveKey} call={call} />
         : k === 'schedule' ? <ScheduleEditor cfg={cfg} saveKey={saveKey} />
+        : k === 'texts' ? <TextsForm key={k} value={cfg.texts} onSave={(v) => saveKey('texts', v)} />
         : k === 'criteria' ? <CriteriaForm key={k} value={cfg.criteria} def={DEF.criteria} onSave={(v) => saveKey('criteria', v)} />
         : <ListForm key={k} k={k} label={meta.l} hint={meta.hint} value={cfg[k] ?? DEF[k]} def={DEF[k]} onSave={(v) => saveKey(k, v)} call={call} />}
     </div>
@@ -1155,7 +1188,7 @@ function TeamTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Cal
 type Call = <T = Record<string, unknown>>(body: Record<string, unknown>) => Promise<(T & { ok: boolean }) | null>;
 type SaveKey = (key: string, value: unknown) => Promise<boolean>;
 const TABS = [
-  { id: 'regs', l: 'Registrations', i: Users }, { id: 'requests', l: 'Change requests', i: Repeat2 }, { id: 'jury', l: 'Jury', i: Gavel }, { id: 'progress', l: 'Progress', i: Activity }, { id: 'team', l: 'Team & faculty', i: UserCog }, { id: 'helpdesk', l: 'Help desk', i: Headset }, { id: 'settings', l: 'Settings', i: Settings },
+  { id: 'regs', l: 'Registrations', i: Users }, { id: 'requests', l: 'Change requests', i: Repeat2 }, { id: 'jury', l: 'Jury', i: Gavel }, { id: 'progress', l: 'Progress', i: Activity }, { id: 'team', l: 'Team & faculty', i: UserCog }, { id: 'helpdesk', l: 'Help desk', i: Headset }, { id: 'emails', l: 'Emails', i: Mail }, { id: 'settings', l: 'Settings', i: Settings },
   { id: 'updates', l: 'Announcements', i: Megaphone }, { id: 'content', l: 'Content', i: FileJson },
 ] as const;
 
@@ -1209,7 +1242,8 @@ export default function Admin() {
         {!cfg ? <p className="flex items-center gap-2 text-slate-400"><Loader2 className="animate-spin" size={16} /> Loading…</p> : (
           <AnimatePresence mode="wait">
           <motion.div key={tab} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.25 }}>
-            {tab === 'regs' && <Registrations call={call} cfg={cfg} saveSettings={saveSettings} />}
+            {tab === 'regs' && <Registrations call={call} cfg={cfg} saveSettings={saveSettings} saveKey={saveKey} />}
+            {tab === 'emails' && <EmailsTab call={call} saveKey={saveKey} />}
             {tab === 'requests' && <RequestsTab call={call} />}
             {tab === 'jury' && <JuryTab call={call} cfg={cfg} saveKey={saveKey} />}
             {tab === 'progress' && <ProgressTab call={call} saveKey={saveKey} cfg={cfg} />}

@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp, ChevronDown, Code2, Copy, Image as ImageIcon, Loader2, Plus, RotateCcw, Save, Search, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { fileToBase64, isoToLocal, localToIso } from '../lib/api';
+import { TEXT_DEFAULTS, type SecText } from '../lib/texts';
 
 /* Form-based editors for every "Content" list: add, edit, reorder and delete items with ordinary boxes — no code.
  * An "Edit as code" switch stays available for rare advanced changes. */
@@ -57,6 +58,14 @@ export const SCHEMAS: Record<string, Schema> = {
   pptStructure: { kind: 'strings', itemLabel: 'slide title' },
   functionalities: { kind: 'strings', itemLabel: 'functionality' },
   labs: { kind: 'strings', itemLabel: 'location' },
+  dayFlow: { kind: 'strings', itemLabel: 'line' },
+  guidelines: { kind: 'strings', itemLabel: 'guideline' },
+  aboutStats: { kind: 'objects', itemLabel: 'number card', title: (x) => `${s(x, 'prefix')}${s(x, 'n')}${s(x, 'suffix')} · ${s(x, 'label')}`, fields: [
+    { k: 'n', l: 'Number', t: 'number' }, { k: 'label', l: 'Text under the number' }, { k: 'prefix', l: 'Before the number (e.g. ₹)' }, { k: 'suffix', l: 'After the number (e.g. hrs, +, *)' }] },
+  whyCards: { kind: 'objects', itemLabel: 'card', title: (x) => s(x, 'title'), fields: [
+    { k: 'title', l: 'Title' }, { k: 'icon', l: 'Icon', t: 'select', opts: ['rocket', 'sparkles', 'brain', 'shield', 'users', 'trophy'] }, { k: 'text', l: 'Text', t: 'long', wide: true }] },
+  domains: { kind: 'objects', itemLabel: 'domain', title: (x) => s(x, 'label'), fields: [
+    { k: 'label', l: 'Domain' }, { k: 'icon', l: 'Icon', t: 'select', opts: ['globe', 'brain', 'cpu', 'shield', 'leaf', 'code', 'rocket', 'sparkles'] }] },
 };
 
 /** Upload button that returns a Drive link for an image. */
@@ -216,6 +225,42 @@ export function CriteriaForm({ value, def, onSave }: { value: unknown; def: unkn
       <div className="flex flex-wrap items-center gap-2">
         <button onClick={async () => { const out = Object.fromEntries(Object.entries(c).map(([r, v]) => [r, { ...v, items: v.items.filter(([n]) => n.trim()) }])); if (await onSave(out)) setMsg('Saved.'); }} className="btn-primary !py-2"><Save size={14} /> Save</button>
         <button onClick={() => confirm('Load the original criteria? (Not saved until you press Save.)') && setC(JSON.parse(JSON.stringify(def)))} className="btn-ghost !py-2"><RotateCcw size={14} /> Load website default</button>
+        {msg && <span className="text-sm text-brand-lime">{msg}</span>}
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- Section headings & texts of every website section */
+export function TextsForm({ value, onSave }: { value: unknown; onSave: (v: unknown) => Promise<boolean> }) {
+  const [t, setT] = useState<Record<string, SecText>>(() => JSON.parse(JSON.stringify((value as Record<string, SecText>) ?? {})));
+  const [msg, setMsg] = useState(''); const [q, setQ] = useState('');
+  const set = (k: string, f: keyof SecText, v: string) => setT((x) => ({ ...x, [k]: { ...(x[k] ?? {}), [f]: v } }));
+  const save = async () => {
+    const out: Record<string, SecText> = {};
+    Object.entries(t).forEach(([k, v]) => { const c: SecText = {}; (['eyebrow', 'title', 'lead'] as const).forEach((f) => { if (v[f] && v[f]!.trim() && v[f]!.trim() !== (TEXT_DEFAULTS[k]?.[f] ?? '')) c[f] = v[f]!.trim(); }); if (Object.keys(c).length) out[k] = c; });
+    if (await onSave(out)) { setT(out); setMsg('Saved. The website shows the new texts on the next page load.'); }
+  };
+  const keys = Object.keys(TEXT_DEFAULTS).filter((k) => !q.trim() || (TEXT_DEFAULTS[k].label + JSON.stringify(TEXT_DEFAULTS[k]) + JSON.stringify(t[k] ?? {})).toLowerCase().includes(q.toLowerCase()));
+  return (
+    <div>
+      <p className="font-display text-lg font-semibold">Section headings &amp; texts</p>
+      <p className="text-sm text-slate-400">The small label, the big heading and the short paragraph of every section of the website. Leave a box empty to keep the original text (shown in grey). In a heading, put words in <b>[square brackets]</b> to give them the yellow highlight. You can use <b>{'{closes}'}</b>, <b>{'{opens}'}</b>, <b>{'{prize}'}</b> and <b>{'{fee}'}</b>; they show the current values from Settings.</p>
+      <label className="relative mt-3 block"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" /><input className={inp + ' pl-9'} placeholder="Search sections…" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+      <ul className="mt-3 space-y-3">
+        {keys.map((k) => { const d = TEXT_DEFAULTS[k]; const v = t[k] ?? {}; return (
+          <li key={k} className={`rounded-xl border p-4 ${k === 'notice' ? 'border-brand-yellow' : 'border-white/10'} bg-white/[0.03]`}>
+            <p className="text-sm font-semibold">{d.label}</p>
+            <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_2fr]">
+              {k !== 'notice' && <input className={inp} placeholder={d.eyebrow ?? 'Small label'} value={v.eyebrow ?? ''} onChange={(e) => set(k, 'eyebrow', e.target.value)} aria-label={`${d.label} small label`} />}
+              <input className={inp + (k === 'notice' ? ' sm:col-span-2' : '')} placeholder={d.title ?? 'Heading'} value={v.title ?? ''} onChange={(e) => set(k, 'title', e.target.value)} aria-label={`${d.label} heading`} />
+              <textarea className={inp + ' sm:col-span-2'} rows={2} placeholder={d.lead || (k === 'about' ? 'Uses “About text” from Settings' : 'Short paragraph (optional)')} value={v.lead ?? ''} onChange={(e) => set(k, 'lead', e.target.value)} aria-label={`${d.label} paragraph`} />
+            </div>
+          </li>); })}
+      </ul>
+      <div className="sticky bottom-0 mt-4 flex flex-wrap items-center gap-2 border-t border-white/10 bg-paper/95 py-3 backdrop-blur">
+        <button onClick={save} className="btn-primary !py-2"><Save size={14} /> Save</button>
+        <button onClick={() => { if (confirm('Clear all your changes and use the original texts? (Not saved until you press Save.)')) setT({}); }} className="btn-ghost !py-2"><RotateCcw size={14} /> Load website default</button>
         {msg && <span className="text-sm text-brand-lime">{msg}</span>}
       </div>
     </div>

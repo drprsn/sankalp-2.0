@@ -1,3 +1,5 @@
+import { Hi, sec } from '../lib/texts';
+import { head } from '../lib/texts';
 import { motion } from 'framer-motion';
 import { Award, BadgeCheck, Gift, Medal, Minus, Plus, ScrollText, Sparkles, Trophy } from 'lucide-react';
 import { useState } from 'react';
@@ -46,9 +48,9 @@ export function FeeCalc() {
   const { min, max } = EVENT.teamSize;
   return (
     <Reveal delay={0.1} className="card flex flex-col">
-      <p className="eyebrow">Fee calculator</p>
-      <h3 className="mt-2 font-display text-2xl font-semibold">What does your team pay?</h3>
-      <p className="mt-2 text-sm text-slate-400">Only after you are shortlisted. Round 1 is free.</p>
+      <p className="eyebrow">{sec('fee').eyebrow}</p>
+      <h3 className="mt-2 font-display text-2xl font-semibold"><Hi text={sec('fee').title} /></h3>
+      <p className="mt-2 text-sm text-slate-400">{sec('fee').lead}</p>
       <div className="mt-8 flex items-center justify-center gap-6">
         <button aria-label="Fewer members" disabled={n <= min} onClick={() => setN(n - 1)} className="grid h-12 w-12 place-items-center rounded-full border border-white/20 transition hover:bg-white/10 disabled:opacity-30"><Minus size={18} /></button>
         <div className="text-center">
@@ -60,9 +62,9 @@ export function FeeCalc() {
       <div className="mt-8 rounded-2xl border border-brand-cyan/30 bg-brand-cyan/[0.06] p-5 text-center">
         <p className="font-mono text-sm text-slate-400">{n} × {inr(EVENT.feePerParticipant)}</p>
         <motion.p key={'t' + n} initial={{ y: 10, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="mt-1 font-display text-4xl font-bold text-brand-cyan">{inr(n * EVENT.feePerParticipant)}</motion.p>
-        <p className="mt-2 text-xs text-slate-400">One combined payment by the team leader · 21–25 Dec</p>
+        <p className="mt-2 text-xs text-slate-400">{sec('feeNote').title}</p>
       </div>
-      <p className="mt-5 text-xs leading-relaxed text-slate-400">Covers all meals, kit, ID card, rest areas and certificate. Refunded in full only if the event is cancelled.</p>
+      <p className="mt-5 text-xs leading-relaxed text-slate-400">{sec('feeNote').lead}</p>
     </Reveal>
   );
 }
@@ -72,7 +74,7 @@ export function Prizes() {
     <section id="prizes" className="section overflow-hidden">
       <div className="glow-orb left-1/2 top-20 h-96 w-96 -translate-x-1/2 bg-brand-blue/50" />
       <div className="container-x relative">
-        <SectionHead center eyebrow="07 · Prizes" title={<>Win from a <span className="text-gradient">{inr(EVENT.prizePool)}*</span> pool</>} />
+        <SectionHead center {...head('prizes')} />
 
         <Reveal className="mx-auto mt-14 max-w-4xl">
           <TiltCard className="relative overflow-hidden rounded-[2rem] border border-brand-cyan/30 bg-gradient-to-br from-navy-700/60 via-navy-900 to-navy-800 p-10 text-center sm:p-14">
@@ -131,7 +133,7 @@ export function Prizes() {
 
         <div className="mx-auto mt-10 max-w-4xl">
           <Criteria />
-          <p className="mt-4 text-center text-sm text-slate-400">Round 1 (online screening, PPT) is marked out of 50. Round 2 (24 hours): 2A Concept Review (15) + 2B Build Review (5) + 2C Grand Finale (80) = 100 marks. Presentation and explanation carry the most weight, so non-coders using AI tools get an equal chance.</p>
+          <p className="mt-4 text-center text-sm text-slate-400">{sec('marks').lead}</p>
         </div>
       </div>
     </section>

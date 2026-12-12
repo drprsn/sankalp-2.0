@@ -1,5 +1,6 @@
+import { head } from '../lib/texts';
 import { Compass, FileText, Laptop, Presentation, Trophy, Users, Wallet } from 'lucide-react';
-import { ROUND_STEPS } from '../data/content';
+import { DAY_FLOW, ROUND_STEPS } from '../data/content';
 import { EVENT, LINKS, PPT_STRUCTURE } from '../config/event';
 import { LinkButton, Reveal, SectionHead, TiltCard } from '../components/ui';
 import { inr } from '../lib/time';
@@ -12,7 +13,7 @@ export function Rounds() {
   return (
     <section id="rounds" className="section bg-gradient-to-b from-transparent via-navy-900/50 to-transparent">
       <div className="container-x">
-        <SectionHead center eyebrow="05 · How it works" title={<>Two rounds. <span className="text-gradient">Five steps.</span></>} lead="Round 1 is free and online. Round 2 is the 24-hour hackathon on campus." />
+        <SectionHead center {...head('rounds')} />
 
         <div className={`relative mt-16 grid gap-5 ${ROUND_STEPS.length === 4 ? 'md:grid-cols-4' : ROUND_STEPS.length >= 5 ? 'md:grid-cols-5' : 'md:grid-cols-3'}`}>
           <div className="absolute left-0 right-0 top-[52px] hidden h-px bg-gradient-to-r from-transparent via-brand-cyan/40 to-transparent md:block" aria-hidden />
@@ -49,14 +50,7 @@ export function Rounds() {
             <p className="eyebrow">Round 2 · On campus</p>
             <h3 className="mt-3 font-display text-2xl font-semibold">What happens on the day</h3>
             <ul className="mt-5 space-y-3 text-sm text-slate-300">
-              {[
-                'Report at 12:00 PM on Friday (have lunch before you come) with college ID and the signed consent letter.',
-                'Original problem statements are revealed at the 1:40 PM briefing — same count for every department. Each team picks one; no changes after that.',
-                'Hour 0 is 2:00 PM. All code must be written during the 24 hours.',
-                'Three evaluation rounds: problem understanding (evening), midnight checkpoint, final jury (60 of 100 marks).',
-                'Code freeze Saturday 2:00 PM. Submit source code + GitHub link + working prototype.',
-                'Live demonstration to the judges, then results and valedictory.',
-              ].map((x) => (
+              {DAY_FLOW.map((x) => (
                 <li key={x} className="flex gap-3"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-yellow" />{x}</li>
               ))}
             </ul>

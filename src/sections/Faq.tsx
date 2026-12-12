@@ -1,3 +1,4 @@
+import { head } from '../lib/texts';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Mail, Plus, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -18,7 +19,7 @@ export function Faq() {
   return (
     <section id="faq" className="section">
       <div className="container-x max-w-4xl">
-        <SectionHead center eyebrow="12 · FAQ" title={<>Questions? <span className="text-gradient">Answered.</span></>} />
+        <SectionHead center {...head('faq')} />
 
         <Reveal className="mt-10">
           <label className="relative block">

@@ -1,3 +1,4 @@
+import { head } from '../lib/texts';
 import { motion, useScroll, useSpring } from 'framer-motion';
 import { Check } from 'lucide-react';
 import { useRef } from 'react';
@@ -14,7 +15,7 @@ export function Timeline({ now }: { now: number }) {
     <section id="timeline" className="section">
       <div className="glow-orb right-0 top-40 h-80 w-80 bg-brand-blue/50" />
       <div className="container-x">
-        <SectionHead eyebrow="02 · Key dates" title={<>Mark your <span className="text-gradient">calendar</span></>} lead="Every deadline from registration to certificates. Deadlines close at 11:59 PM IST on the date shown." />
+        <SectionHead {...head('timeline')} />
 
         <ol ref={ref} className="relative mt-16 space-y-6 pl-10 sm:pl-14">
           <div className="absolute bottom-2 left-[15px] top-2 w-[2px] bg-white/10 sm:left-[23px]" aria-hidden />

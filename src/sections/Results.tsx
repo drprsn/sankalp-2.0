@@ -1,3 +1,4 @@
+import { head } from '../lib/texts';
 import { motion } from 'framer-motion';
 import { BarChart3, BellRing, CheckCircle2, Clock3, FileCheck2, Search, Trophy, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -109,8 +110,7 @@ export function Results({ now }: { now: number }) {
   return (
     <section id="results" className="section bg-gradient-to-b from-transparent via-navy-900/50 to-transparent">
       <div className="container-x">
-        <SectionHead eyebrow="04 · Results & updates" title={<>Round 1 <span className="text-gradient">shortlist</span></>}
-          lead="Shortlisted teams are listed here with team name and team leader. Official confirmation also comes by email." />
+        <SectionHead {...head('results')} />
 
         <div className="mt-12 grid grid-cols-1 gap-6 lg:grid-cols-[1.6fr_1fr]">
           <Reveal className="card">

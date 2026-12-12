@@ -1,3 +1,4 @@
+import { head } from '../lib/texts';
 import { AnimatePresence, motion, type PanInfo } from 'framer-motion';
 import { Camera, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -44,7 +45,7 @@ export function Gallery() {
     <section id="gallery" className="section">
       <div className="container-x">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-          <SectionHead eyebrow="09 · Gallery" title={<>Moments from <span className="text-gradient">SANKALP 2025</span></>} lead="Winners, the jury at work and 24 hours of building — from the first edition." />
+          <SectionHead {...head('gallery')} />
           <Reveal className="-mx-5 flex gap-2 overflow-x-auto px-5 sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
             {cats.map((c) => (
               <button key={c} onClick={() => setCat(c)} className={`relative shrink-0 rounded-full px-4 py-2 text-xs font-semibold transition ${cat === c ? 'text-ink' : 'border border-white/15 text-slate-300 hover:text-white'}`}>

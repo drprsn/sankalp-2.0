@@ -1,3 +1,4 @@
+import { head, Hi } from '../lib/texts';
 import { motion } from 'framer-motion';
 import { Headset, Mail, Phone } from 'lucide-react';
 import { HELPDESK } from '../lib/api';
@@ -13,7 +14,7 @@ export function HelpDesk() {
   return (
     <section id="helpdesk" className="section">
       <div className="container-x max-w-5xl">
-        <SectionHead center eyebrow="Help desk" title={<>{HELPDESK.title || <>Need help? <span className="text-gradient">Call us.</span></>}</>} />
+        <SectionHead center {...head('helpdesk')} title={HELPDESK.title ? <Hi text={HELPDESK.title} /> : head('helpdesk').title} />
         <Reveal className="mt-10">
           <div className="relative overflow-hidden rounded-3xl border-[3px] border-ink bg-brand-yellow p-5 shadow-[6px_6px_0_#0B1D30] sm:p-8">
             <div className="flex flex-wrap items-center gap-3">

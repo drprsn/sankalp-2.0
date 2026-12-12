@@ -1,3 +1,4 @@
+import { head } from '../lib/texts';
 import { CHECKLIST } from '../data/content';
 import { motion } from 'framer-motion';
 import { Check, RotateCcw } from 'lucide-react';
@@ -22,7 +23,7 @@ export function Checklist() {
     <section id="checklist" className="section bg-gradient-to-b from-transparent via-navy-900/50 to-transparent">
       <div className="container-x grid grid-cols-1 items-center gap-12 lg:grid-cols-[1fr_1.4fr]">
         <div>
-          <SectionHead eyebrow="11 · Are you ready?" title={<>Your <span className="text-gradient">readiness</span> checklist</>} lead="Tick items as you finish them. Your progress is saved on this device." />
+          <SectionHead {...head('checklist')} />
           <Reveal className="mt-10 flex items-center gap-6">
             <svg width="140" height="140" viewBox="0 0 140 140" className="-rotate-90" aria-hidden>
               <circle cx="70" cy="70" r={R} stroke="rgba(11,29,48,.1)" strokeWidth="10" fill="none" />

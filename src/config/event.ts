@@ -261,8 +261,8 @@ export const BRING_LIST = [
 ];
 
 export const FAQ: { q: string; a: string; tag: string }[] = [
+  { tag: 'Registration', q: 'Who can take part? Can students from other colleges join?', a: 'SANKALP 2.0 is an internal hackathon. It is open only to current students of MVGR College of Engineering (A), from any department and any year. Students of other colleges cannot take part, and every team member must show a valid MVGR college ID card.' },
   { tag: 'Registration', q: 'Is registration free?', a: 'Yes. Registration and Round 1 screening are free. Only shortlisted teams pay ₹600 per participant for Round 2.' },
-  { tag: 'Registration', q: 'Who can participate?', a: 'Students of MVGR College of Engineering from any year and any department.' },
   { tag: 'Registration', q: 'How many members can a team have?', a: 'Each team must have 2 to 4 members.' },
   { tag: 'Registration', q: 'Can students from different departments or years form a team?', a: 'Yes. Cross-department and cross-year teams are allowed.' },
   { tag: 'Registration', q: 'Can one student be in more than one team?', a: 'No. Each participant can be in only one team.' },
@@ -273,7 +273,7 @@ export const FAQ: { q: string; a: string; tag: string }[] = [
   { tag: 'Event day', q: 'Will the event-day problem be the same as our Round 1 problem?', a: 'No. Original problem statements are revealed only on 8 January at 1:40 PM, with the same number for every department. Each team picks one fresh problem.' },
   { tag: 'Round 1', q: 'Can a CSE team pick a Civil or Mechanical problem statement?', a: 'Yes. Any team from any department can choose any problem statement. Department tags only show which backgrounds may help.' },
   { tag: 'Round 1', q: 'Where can I see if my team is shortlisted?', a: 'In the Results section of this website from 21 December (team name and team leader), and by official email.' },
-  { tag: 'Round 1', q: 'Who evaluates the PPTs?', a: 'Industry experts screen the presentations from 16 to 18 December 2026.' },
+  { tag: 'Round 1', q: 'Who evaluates the PPTs?', a: 'Industry experts screen the presentations on 20 December 2026, after registration closes on 19 December 2026 at 11:59 PM.' },
   { tag: 'Round 1', q: 'When are results announced?', a: 'Shortlisted teams are announced on 21 December 2026 on this website and by email to the team leader, with the WhatsApp group link.' },
   { tag: 'Event day', q: 'Is vibe coding allowed?', a: 'Yes. AI tools are allowed and welcome, so students who are not strong coders get an equal chance. Every member must understand the solution — judges may ask you to explain or change the working code. Most marks in the final round go to presentation, explanation and impact.' },
   { tag: 'Event day', q: 'How are teams evaluated on the event day?', a: 'Round 2 has three parts, 100 marks: 2A Concept Review (15, evening, by faculty mentors), 2B Build Review (5, midnight, by faculty mentors) and 2C Grand Finale (80, before the expert jury). Teams also post progress updates and the final GitHub link on the team dashboard.' },

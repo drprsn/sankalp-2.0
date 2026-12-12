@@ -1,3 +1,4 @@
+import { head } from '../lib/texts';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight, Check, ChevronLeft, ChevronRight, Copy, FileDown, Lock, Search, Unlock, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -140,8 +141,7 @@ export function Problems({ now }: { now: number }) {
     <section id="problems" className="section">
       <div className="glow-orb -left-32 top-32 h-80 w-80 bg-brand-cyan/30" />
       <div className="container-x relative">
-        <SectionHead eyebrow="03 · Problem statements" title={<>One list. <span className="text-gradient">Eight tracks.</span> Equal chances.</>}
-          lead="There are two sets of problem statements. Round 1 problems join each department’s field with technology — you do not write any code; you submit only a presentation explaining your solution idea. Choose one from the list below and quote its ID in your PPT. The original problem statements for the 24-hour hackathon are revealed only on the event day." />
+        <SectionHead {...head('problems')} />
 
         <Reveal className="mt-10 grid gap-3 md:grid-cols-3">
           {[

@@ -8,7 +8,8 @@ import { CONTACTS, FUNCTIONS, JUDGES, MENTORS, PARTNERS, TEAM, type TeamGroup } 
 import { UPDATES } from '../data/updates';
 import { MENTOR_STATE } from './mentors';
 import { FIELDS, normFields } from '../data/fields';
-import { CHECKLIST, EDITIONS, MARQUEE, MISSION_BADGES, PARTNER_PERKS, ROUND_STEPS } from '../data/content';
+import { TEXTS, VARS } from './texts';
+import { ABOUT_STATS, CHECKLIST, DAY_FLOW, DOMAINS, GUIDELINES, EDITIONS, MARQUEE, MISSION_BADGES, PARTNER_PERKS, ROUND_STEPS, WHY_CARDS } from '../data/content';
 
 export const apiReady = () => !!API_URL;
 
@@ -38,7 +39,7 @@ export const LISTS = {
   updates: UPDATES, keyDates: KEY_DATES, schedule: SCHEDULE, problems: SCREENING_PROBLEMS, dayProblems: DAY_PROBLEMS,
   team: TEAM, judges: JUDGES, mentors: MENTORS, partners: PARTNERS, gallery: GALLERY, faq: FAQ, winners: WINNERS,
   faculty: FACULTY, contacts: CONTACTS,
-  posters: POSTERS, missionBadges: MISSION_BADGES, roundSteps: ROUND_STEPS, checklist: CHECKLIST, marquee: MARQUEE, editions: EDITIONS, partnerPerks: PARTNER_PERKS, rules: RULE_GROUPS, facilities: FACILITIES, bring: BRING_LIST, pptStructure: PPT_STRUCTURE, functionalities: FUNCTIONS, labs: ['Babbage Lab', 'Codd Lab', 'Panini Lab', 'Turing Lab', 'Lee Lab'],
+  posters: POSTERS, missionBadges: MISSION_BADGES, roundSteps: ROUND_STEPS, checklist: CHECKLIST, marquee: MARQUEE, editions: EDITIONS, partnerPerks: PARTNER_PERKS, rules: RULE_GROUPS, facilities: FACILITIES, bring: BRING_LIST, pptStructure: PPT_STRUCTURE, functionalities: FUNCTIONS, aboutStats: ABOUT_STATS, whyCards: WHY_CARDS, domains: DOMAINS, dayFlow: DAY_FLOW, guidelines: GUIDELINES, labs: ['Babbage Lab', 'Codd Lab', 'Panini Lab', 'Turing Lab', 'Lee Lab'],
 } as const;
 export const DEFAULTS = JSON.parse(JSON.stringify({ ...LISTS, criteria: CRITERIA, settings: { ...EVENT, ...LINKS } }));
 
@@ -48,6 +49,7 @@ export const HELPDESK: { title: string; note: string; people: HelpPerson[] } = {
 
 export type RemoteConfig = {
   helpdesk?: { title?: string; note?: string; people?: HelpPerson[] };
+  texts?: Record<string, { eyebrow?: string; title?: string; lead?: string }>;
   memberFields?: unknown; studentShow?: Record<string, boolean>;
   settings?: Record<string, unknown>;
   shortlist?: typeof SHORTLISTED; waitlist?: typeof WAITLISTED;
@@ -121,7 +123,20 @@ export function applyRemote(c: RemoteConfig) {
   if (cr && cr.round1 && cr.final) Object.assign(CRITERIA, cr);
   replace(SHORTLISTED, c.shortlist);
   replace(WAITLISTED, c.waitlist);
+  for (const k of Object.keys(TEXTS)) delete TEXTS[k];
+  if (c.texts && typeof c.texts === 'object') Object.assign(TEXTS, c.texts);
+  setVars();
 }
+
+/** Values that section texts can use: {prize} {fee} {closes} {opens}. */
+export function setVars() {
+  const d = (s: string) => { const t = new Date(s); return isNaN(+t) ? s : t.toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }); };
+  VARS.prize = '₹' + Number(EVENT.prizePool).toLocaleString('en-IN');
+  VARS.fee = '₹' + Number(EVENT.feePerParticipant).toLocaleString('en-IN');
+  VARS.closes = d(EVENT.registrationCloses);
+  VARS.opens = d(EVENT.registrationOpens);
+}
+setVars();
 
 const CACHE = 'sankalp2-config';
 

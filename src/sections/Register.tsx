@@ -1,3 +1,7 @@
+import { GUIDELINES } from '../data/content';
+import { VARS } from '../lib/texts';
+import { InternalNotice } from '../components/InternalNotice';
+import { head } from '../lib/texts';
 import { registrationForced, registrationOpen } from '../lib/phase';
 import { AnimatePresence, motion } from 'framer-motion';
 import { AlertCircle, ArrowLeft, ArrowRight, Check, CheckCircle2, Compass, FileUp, IdCard, Loader2, MessageCircle, Repeat2, Search, Upload, UserRound, Users, Wallet } from 'lucide-react';
@@ -440,16 +444,16 @@ export function Register({ now }: { now: number }) {
     <section id="register" className="section">
       <div className="glow-orb right-0 top-20 h-96 w-96 bg-brand-blue/40" />
       <div className="container-x relative">
-        <SectionHead eyebrow="Register · Round 1" title={<>Register your team &amp; <span className="text-gradient">upload your PPT</span></>}
-          lead="About 5 minutes. Only the team leader fills this. Keep each member’s roll number, batch details, mobile, email, college ID card (photo) and the PPT ready." />
-        <div className="mt-12 grid grid-cols-1 gap-6 lg:grid-cols-[1.6fr_1fr]">
+        <SectionHead {...head('register')} />
+        <div className="mt-8"><InternalNotice /></div>
+        <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[1.6fr_1fr]">
           <Reveal className="card !p-5 sm:!p-8"><RegistrationForm now={now} /></Reveal>
           <Reveal delay={0.1} className="space-y-6">
             <div className="card"><TeamDesk /></div>
             <div className="card">
               <div className="flex items-center gap-3"><Users size={20} className="text-brand-cyan" /><p className="font-display text-lg font-semibold">Guidelines before you register</p></div>
               <ul className="mt-4 space-y-2 text-sm text-slate-300">
-                {['Each team must have two to four members. Students from different departments and years may form a team.', 'Every member must provide a roll number and upload a photograph of the college identity card.', 'A student may be a member of only one team.', 'Each team must select one screening problem statement. Round 1 needs no coding — only a presentation of your solution idea.', 'Each team name can be used by only one team.', 'Teams may take guidance from a faculty mentor of any department; this is optional.', 'The presentation must use the official seven-slide template and must not exceed 10 MB.', 'The team name or one member may be changed only once, after approval by the organisers.', `Registration closes on ${fmtDay(EVENT.registrationCloses)} at 11:59 PM.`].map((x) => <li key={x} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-brand-lime" />{x}</li>)}
+                {[...GUIDELINES.map((g) => g.replace(/\{closes\}/g, VARS.closes))].map((x) => <li key={x} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-brand-lime" />{x}</li>)}
               </ul>
             </div>
             <FeeCalc />
