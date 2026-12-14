@@ -1,7 +1,7 @@
 import { API_URL, NAV, BRING_LIST, CRITERIA, EVENT, FACILITIES, FAQ, KEY_DATES, LINKS, PPT_STRUCTURE, RULE_GROUPS, SCHEDULE } from '../config/event';
 import { POSTERS } from '../data/posters';
 import { GALLERY } from '../data/gallery';
-import { DAY_PROBLEMS, SCREENING_PROBLEMS } from '../data/problems';
+import { DAY_PROBLEMS, SCREENING_PROBLEMS, TRACKS, type Track } from '../data/problems';
 import { SHORTLISTED, WAITLISTED, WINNERS } from '../data/results';
 import { FACULTY } from '../data/faculty';
 import { CONTACTS, FUNCTIONS, JUDGES, MENTORS, PARTNERS, TEAM, type TeamGroup } from '../data/team';
@@ -30,7 +30,7 @@ export const SETTING_KEYS = [
   'registrationOpens', 'registrationCloses', 'resultsPublishAt', 'dayRevealAt', 'start', 'end',
   'prizePool', 'feePerParticipant', 'prizeNote', 'tagline', 'logo', 'logoSmall',
   'heroLead', 'aboutLead', 'footerTagline', 'changeRequestsCloseAt', 'introEnabled', 'registrationPaused', 'registrationForceOpen', 'venue', 'datesLabel',
-  'mentorChoiceEnabled', 'mentorCap', 'showSubmissions', 'showEventScores', 'missionLead',
+  'mentorChoiceEnabled', 'mentorCap', 'showSubmissions', 'showEventScores', 'missionLead', 'deptList',
 ] as const;
 export const LINK_KEYS = ['email', 'instagram', 'rulebook', 'consentLetter', 'pptTemplate', 'problemStatements'] as const;
 
@@ -96,6 +96,30 @@ export function mergeFaculty(defaults: { dept: string }[], saved: { dept: string
   return [...saved, ...defaults.filter((f) => !have.has(f.dept))];
 }
 
+/** A saved problem list wins, but a whole track it does not have yet (e.g. MBA added later) comes from the built-in list. */
+export function mergeProblems(defaults: { track: string }[], saved: { track: string }[]) {
+  const have = new Set(saved.map((p) => p.track));
+  return [...saved, ...defaults.filter((p) => !have.has(p.track))];
+}
+
+/** Departments from Admin → Settings (comma-separated); empty keeps the built-in list. */
+const DEPT_DEFAULT = [...EVENT.departments];
+export function applyDepartments(raw: unknown) {
+  const list = typeof raw === 'string' ? raw.split(/[,\n]/).map((x) => x.trim().toUpperCase()).filter(Boolean) : [];
+  EVENT.departments.splice(0, EVENT.departments.length, ...(list.length ? Array.from(new Set(list)) : DEPT_DEFAULT));
+}
+
+/** Problem tracks used in saved problems but missing from the built-in tracks get a tab (before MULTI). */
+const TRACK_COLORS = ['#93C5FD', '#FCA5A5', '#A7F3D0', '#FDE68A', '#C4B5FD', '#FDBA74'];
+function addTracks() {
+  const known = new Set(TRACKS.map((t) => t.name as string));
+  const extra = Array.from(new Set([...SCREENING_PROBLEMS, ...DAY_PROBLEMS].map((p) => p.track as string))).filter((t) => t && !known.has(t));
+  extra.forEach((name, i) => {
+    const at = TRACKS.findIndex((t) => t.name === 'MULTI');
+    TRACKS.splice(at < 0 ? TRACKS.length : at, 0, { name: name as Track, code: name, color: TRACK_COLORS[i % TRACK_COLORS.length], full: name });
+  });
+}
+
 /** Lists the server shares only when the admin switches them on. */
 export const PUBLIC: { submissions: RemoteConfig['submissions'] | null; leaderboard: RemoteConfig['leaderboard'] | null } = { submissions: null, leaderboard: null };
 
@@ -118,7 +142,10 @@ export function applyRemote(c: RemoteConfig) {
   if (HELPDESK.people.length && hi < 0) NAV.splice(Math.max(0, NAV.findIndex((n) => n.href === '#faq')), 0, { label: 'Help desk', href: '#helpdesk' });
   if (!HELPDESK.people.length && hi >= 0) NAV.splice(hi, 1);
   (Object.keys(LISTS) as (keyof typeof LISTS)[]).forEach((k) => replace(LISTS[k] as unknown[],
-    k === 'team' && c.team ? mergeTeam(DEFAULTS.team, c.team) : k === 'faculty' && Array.isArray(c.faculty) ? mergeFaculty(DEFAULTS.faculty, c.faculty as { dept: string }[]) : c[k]));
+    k === 'team' && c.team ? mergeTeam(DEFAULTS.team, c.team) : k === 'faculty' && Array.isArray(c.faculty) ? mergeFaculty(DEFAULTS.faculty, c.faculty as { dept: string }[])
+      : k === 'problems' && Array.isArray(c.problems) ? mergeProblems(DEFAULTS.problems, c.problems as { track: string }[]) : c[k]));
+  applyDepartments(s.deptList);
+  addTracks();
   const cr = (c as { criteria?: typeof CRITERIA }).criteria;
   if (cr && cr.round1 && cr.final) Object.assign(CRITERIA, cr);
   replace(SHORTLISTED, c.shortlist);
@@ -135,6 +162,9 @@ export function setVars() {
   VARS.fee = '₹' + Number(EVENT.feePerParticipant).toLocaleString('en-IN');
   VARS.closes = d(EVENT.registrationCloses);
   VARS.opens = d(EVENT.registrationOpens);
+  const W = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
+  VARS.deptCount = String(EVENT.departments.length);
+  VARS.depts = W[EVENT.departments.length] ?? String(EVENT.departments.length);
 }
 setVars();
 

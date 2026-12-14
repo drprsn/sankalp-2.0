@@ -5,6 +5,9 @@ import { EVENT, LINKS } from '../config/event';
 import { Reveal } from '../components/ui';
 import { ConvergeArt } from '../components/Pixel';
 
+const WORDS = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
+const countWord = (n: number) => WORDS[n] ?? String(n);
+
 const ICONS: Record<string, typeof Lightbulb> = { idea: Lightbulb, team: Users, brain: Brain, bot: Bot, mic: Mic, timer: Timer, target: Target, rocket: Rocket };
 
 export function Mission() {
@@ -23,7 +26,7 @@ export function Mission() {
         </Reveal>
         <Reveal className="mx-auto mt-10 w-full max-w-xl">
           <ConvergeArt className="h-auto w-full" />
-          <p className="-mt-2 text-center font-head text-xs uppercase tracking-[0.18em] text-slate-500">Eight branches · one team · one working solution</p>
+          <p className="-mt-2 text-center font-head text-xs uppercase tracking-[0.18em] text-slate-500">{countWord(EVENT.departments.length)} branches · one team · one working solution</p>
         </Reveal>
         <div className="mt-12 grid grid-cols-2 gap-4 md:grid-cols-3">
           {MISSION_BADGES.map((b, i) => { const Icon = ICONS[b.icon] ?? Lightbulb; return (

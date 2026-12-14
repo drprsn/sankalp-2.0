@@ -305,6 +305,9 @@ const GROUPS: { title: string; fields: FieldDef[] }[] = [
     { k: 'whatsappWaitlisted', l: 'WhatsApp group link — waitlisted (private)', type: 'url' },
     { k: 'paymentLink', l: 'Fee payment link (private)', type: 'url' },
   ] },
+  { title: 'Departments', fields: [
+    { k: 'deptList', l: 'Departments shown on the website (comma-separated)', type: 'text', hint: 'Used in both department circles, the registration Branch list and the counts. Leave empty for the built-in list: CSE, DE, IECT, ECE, ME, EEE, CHEM, CIVIL, MBA. Removing a department does not change existing registrations.' },
+  ] },
   { title: 'Round 1 mentors', fields: [
     { k: 'mentorChoiceEnabled', l: 'Teams can choose an optional Round 1 mentor in the form', type: 'bool' },
     { k: 'mentorCap', l: 'Maximum teams per mentor (default for everyone)', type: 'number' },

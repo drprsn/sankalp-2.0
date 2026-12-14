@@ -66,6 +66,10 @@ export function Footer() {
             <span className="text-xs text-slate-400">{EVENT.partner.label}</span>
             <img src={EVENT.partner.logo} alt="HackerRank" className="h-5 w-auto" />
           </div>
+          <div className="mt-3 flex w-fit items-center gap-3 rounded-xl border border-white/10 bg-white/5 px-4 py-2">
+            <span className="text-xs text-slate-400">{EVENT.associate.label}</span>
+            <img src={EVENT.associate.logo} alt={EVENT.associate.name} className="h-11 w-auto rounded bg-white p-0.5" />
+          </div>
         </div>
         <div>
           <p className="font-display font-semibold">Explore</p>

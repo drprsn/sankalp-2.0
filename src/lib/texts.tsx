@@ -3,14 +3,14 @@ import type { ReactNode } from 'react';
 /**
  * Headings and short texts of every website section, editable in Admin → Content → Section headings & texts.
  * In a title, put the words to highlight in [square brackets], e.g. "Questions? [Answered.]".
- * {prize} {fee} {closes} {opens} are replaced with the current values from Settings.
+ * {prize} {fee} {closes} {opens} {depts} {deptCount} are replaced with the current values from Settings ({depts} = number of departments in words, e.g. Nine).
  */
 export type SecText = { eyebrow?: string; title?: string; lead?: string };
 export const TEXT_DEFAULTS: Record<string, SecText & { label: string }> = {
   notice: { label: 'Internal hackathon notice (shown on the top banner, hero and register form)', title: 'MVGR students only', lead: 'SANKALP 2.0 is an internal hackathon, open only to students of MVGR College of Engineering (A). Every member of the team must be a current MVGR student with a valid college ID card.' },
   about: { label: 'About', eyebrow: '01 · About', title: 'Your idea. [Your code.] 24 hours.' },
   timeline: { label: 'Key dates', eyebrow: '02 · Key dates', title: 'Mark your [calendar]', lead: 'Every deadline from registration to certificates. Deadlines close at 11:59 PM IST on the date shown.' },
-  problems: { label: 'Problem statements', eyebrow: '03 · Problem statements', title: 'One list. [Eight tracks.] Equal chances.', lead: 'There are two sets of problem statements. Round 1 problems join each department’s field with technology — you do not write any code; you submit only a presentation explaining your solution idea. Choose one from the list below and quote its ID in your PPT. The original problem statements for the 24-hour hackathon are revealed only on the event day.' },
+  problems: { label: 'Problem statements', eyebrow: '03 · Problem statements', title: 'One list. [{depts} tracks.] Equal chances.', lead: 'There are two sets of problem statements. Round 1 problems join each department’s field with technology — you do not write any code; you submit only a presentation explaining your solution idea. Choose one from the list below and quote its ID in your PPT. The original problem statements for the 24-hour hackathon are revealed only on the event day.' },
   register: { label: 'Register', eyebrow: 'Register · Round 1', title: 'Register your team & [upload your PPT]', lead: 'About 5 minutes. Only the team leader fills this. Keep each member’s roll number, batch details, mobile, email, college ID card (photo) and the PPT ready. Registration closes {closes}.' },
   results: { label: 'Results', eyebrow: '04 · Results & updates', title: 'Round 1 [shortlist]', lead: 'Shortlisted teams are listed here with team name and team leader. Official confirmation also comes by email.' },
   rounds: { label: 'How it works', eyebrow: '05 · How it works', title: 'Two rounds. [Five steps.]', lead: 'Round 1 is free and online. Round 2 is the 24-hour hackathon on campus.' },
@@ -50,4 +50,4 @@ export function Hi({ text }: { text: string }): ReactNode {
 }
 
 /** Props for <SectionHead>: eyebrow, highlighted title and lead of a section. */
-export const head = (k: string) => { const s = sec(k); return { eyebrow: s.eyebrow, title: <Hi text={s.title} />, lead: s.lead || undefined }; };
+export const head = (k: string) => { const s = sec(k); return { eyebrow: s.eyebrow, title: <Hi text={s.title ? fill(s.title) : s.title} />, lead: s.lead || undefined }; };

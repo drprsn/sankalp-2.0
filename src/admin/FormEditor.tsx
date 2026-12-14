@@ -14,7 +14,7 @@ export type Schema = { kind: 'strings'; itemLabel: string; ph?: string } | { kin
 type Rec = Record<string, unknown>;
 
 const inp = 'w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-brand-cyan/70 focus:outline-none';
-const TRACKS = ['CSE', 'IECT', 'DE', 'ECE', 'EEE', 'ME', 'CIVIL', 'CHEM', 'MULTI'];
+const TRACKS = ['CSE', 'IECT', 'DE', 'ECE', 'EEE', 'ME', 'CIVIL', 'CHEM', 'MBA', 'MULTI'];
 const problemFields: Field[] = [
   { k: 'id', l: 'Problem ID', ph: 'e.g. SK-CSE-05' }, { k: 'track', l: 'Track / department', t: 'select', opts: TRACKS, free: true },
   { k: 'theme', l: 'Theme', ph: 'e.g. Smart Campus' }, { k: 'title', l: 'Title', wide: true },

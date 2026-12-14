@@ -85,10 +85,12 @@ export function Runner() {
   );
 }
 
-/** Abstract art: eight branches (coloured blocks) send their ideas along flowing lines into one solution. */
-const BRANCHES = [['CSE', '#C5EFFF'], ['DE', '#E9E3FF'], ['IECT', '#F9FFA5'], ['ECE', '#FDBA74'], ['ME', '#C8F5D8'], ['EEE', '#FDE68A'], ['CHEM', '#D9F99D'], ['CIVIL', '#FFE0B8']] as const;
+/** Abstract art: every department (coloured blocks) sends its ideas along flowing lines into one solution. */
+const BRANCH_COLORS: Record<string, string> = { CSE: '#C5EFFF', DE: '#E9E3FF', IECT: '#F9FFA5', ECE: '#FDBA74', ME: '#C8F5D8', EEE: '#FDE68A', CHEM: '#D9F99D', CIVIL: '#FFE0B8', MBA: '#BFDBFE' };
+const SPARE_COLORS = ['#FECACA', '#DDD6FE', '#BBF7D0', '#FEF08A', '#FED7AA', '#CFFAFE'];
 export function ConvergeArt({ className = '' }: { className?: string }) {
   const c = 300; const r = 250;
+  const BRANCHES = EVENT.departments.map((d, i) => [d, BRANCH_COLORS[d] ?? SPARE_COLORS[i % SPARE_COLORS.length]] as const);
   return (
     <svg viewBox="0 0 600 600" className={`pointer-events-none ${className}`} aria-hidden>
       <circle cx={c} cy={c} r={r} fill="none" stroke="#0B1D30" strokeOpacity=".08" strokeDasharray="2 8" />

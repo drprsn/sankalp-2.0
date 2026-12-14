@@ -4,7 +4,7 @@
  *
  *  1) SCREENING (Round 1) — teams pick ONE from this list and
  *     quote its ID (e.g. SK-CSE-01) in the PPT.
- *     Same count for every track: 4 per track × 9 tracks (8 departments + MULTI) = 36.
+ *     Same count for every track: 4 per track × 10 tracks (9 departments + MULTI) = 40.
  *     ⚠ Draft set — review, edit or replace before sharing widely.
  *
  *  2) EVENT DAY (Round 2) — original problem statements are revealed
@@ -14,7 +14,7 @@
  * ============================================================
  */
 
-export type Track = 'CSE' | 'DE' | 'IECT' | 'ECE' | 'ME' | 'EEE' | 'CHEM' | 'CIVIL' | 'MULTI';
+export type Track = 'CSE' | 'DE' | 'IECT' | 'ECE' | 'ME' | 'EEE' | 'CHEM' | 'CIVIL' | 'MBA' | 'MULTI';
 
 export type Problem = {
   id: string;
@@ -35,6 +35,7 @@ export const TRACKS: { name: Track; code: string; color: string; full: string }[
   { name: 'ME', code: 'ME', color: '#FF9F43', full: 'Mechanical Engineering' },
   { name: 'CHEM', code: 'CHEM', color: '#2DD4BF', full: 'Chemical Engineering' },
   { name: 'CIVIL', code: 'CIV', color: '#E3F59A', full: 'Civil Engineering' },
+  { name: 'MBA', code: 'MBA', color: '#93C5FD', full: 'Master of Business Administration' },
   { name: 'MULTI', code: 'MULTI', color: '#D9F99D', full: 'Multidisciplinary (any mix of branches)' },
 ];
 
@@ -175,6 +176,23 @@ export const SCREENING_PROBLEMS: Problem[] = [
     summary: 'Digital daily safety checklists for small chemical and food units.',
     problem: 'Small plants skip safety checks because paper checklists are tedious and nobody reviews them.',
     expected: ['Daily checklists by area', 'Photo evidence for issues', 'Escalation for missed checks', 'Monthly safety score'] },
+  // MBA — business and management
+  { id: 'SK-MBA-01', track: 'MBA', theme: 'Small Business', title: 'Billing, stock and credit helper for local shops',
+    summary: 'Help small shops bill quickly, track stock and know their daily profit and pending credit.',
+    problem: 'Kirana, stationery and medical shops near the campus still keep sales, stock and customer credit (khata) in notebooks. Owners do not know their real profit, run out of fast-moving items and forget to collect dues.',
+    expected: ['Quick billing with a GST-ready invoice', 'Stock list with low-stock alerts', 'Customer credit (khata) with payment reminders', 'Daily and monthly sales and profit dashboard'] },
+  { id: 'SK-MBA-02', track: 'MBA', theme: 'Marketing', title: 'Customer feedback and review insights for local businesses',
+    summary: 'Collect customer feedback in one place and turn it into clear actions for the owner.',
+    problem: 'Restaurants, salons and shops get feedback scattered across reviews, WhatsApp and word of mouth. They cannot see what customers like, what they complain about, or whether things are improving.',
+    expected: ['Feedback form through a QR code at the counter', 'Positive or negative tone and the most common complaints', 'Rating trends over weeks and months', 'Suggested actions or offers to win customers back'] },
+  { id: 'SK-MBA-03', track: 'MBA', theme: 'Finance', title: 'Money manager and financial-literacy coach for students',
+    summary: 'Help students track spending, save towards goals and learn money basics in simple language.',
+    problem: 'Many students run out of pocket money before the month ends and know little about budgeting, saving, credit scores or safe investing, which leaves them open to costly loan apps.',
+    expected: ['Expense logging with categories', 'Monthly budget and savings goals with alerts', 'Short lessons on budgeting, SIPs, insurance and credit scores', 'Warning signs of unsafe loan apps'] },
+  { id: 'SK-MBA-04', track: 'MBA', theme: 'Entrepreneurship', title: 'Startup idea validator and business plan builder',
+    summary: 'Guide student founders from a raw idea to a clear business model and a one-page plan.',
+    problem: 'Students with startup ideas do not know how to check the market, plan costs and pricing, or present the idea to an incubator or investor, so good ideas stall early.',
+    expected: ['Guided business model canvas', 'Customer survey and competitor comparison', 'Cost, pricing and break-even calculator', 'One-page business plan and pitch summary to download'] },
   // MULTI — multidisciplinary
   { id: 'SK-MULTI-01', track: 'MULTI', theme: 'Agriculture', title: 'Farm-to-hostel fresh produce link',
     summary: 'Connect nearby farmers directly with college hostels and canteens.',

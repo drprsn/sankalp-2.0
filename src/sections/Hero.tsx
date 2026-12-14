@@ -83,6 +83,10 @@ export function Hero({ now }: { now: number }) {
                 {EVENT.partner.label}
                 <img src={EVENT.partner.logo} alt="HackerRank" className="h-3.5 w-auto" />
               </span>
+              <span className="chip">
+                {EVENT.associate.label}
+                <img src={EVENT.associate.logo} alt={EVENT.associate.name} className="h-7 w-auto rounded-sm bg-white px-0.5" />
+              </span>
             </motion.div>
             {latest && (
               <motion.a href={latest.link?.href ?? '#results'} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.4 }}

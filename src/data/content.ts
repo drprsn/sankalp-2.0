@@ -9,7 +9,7 @@ export type Step = { icon: string; title: string; when: string; text: string };
 
 export const MISSION_BADGES: Badge[] = [
   { icon: 'idea', title: 'Idea → Solution', text: 'Turn your best idea into a proper, working solution.', color: '#F9FFA5' },
-  { icon: 'team', title: 'Every branch, one team', text: 'Students from all eight departments innovate and collaborate together.', color: '#FDE68A' },
+  { icon: 'team', title: 'Every branch, one team', text: 'Students from every department innovate and collaborate together.', color: '#FDE68A' },
   { icon: 'brain', title: 'Understand first', text: 'Explore the problem deeply before you build.', color: '#E9E3FF' },
   { icon: 'bot', title: 'Vibe coding allowed', text: 'Build with AI tools — every member must understand and explain the work.', color: '#C5EFFF' },
   { icon: 'mic', title: 'Present with impact', text: 'The final jury carries 60 of 100 marks; presentation and explanation weigh most.', color: '#FFD3B6' },

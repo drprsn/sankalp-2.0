@@ -43,6 +43,7 @@ export const EVENT = {
   changeRequestsCloseAt: '2027-01-05T23:59:59+05:30',
   city: 'Vizianagaram, Andhra Pradesh',
   partner: { name: 'HackerRank', logo: '/logos/hackerrank-logo.png', label: 'In collaboration with' },
+  associate: { name: "Institution's Innovation Council (IIC)", logo: '/logos/iic-logo.png', label: 'In association with' },
   datesLabel: '8–9 January 2027',
   start: '2027-01-08T14:00:00+05:30', // Friday 2:00 PM — hour 0
   end: '2027-01-09T14:00:00+05:30', // Saturday 2:00 PM — hour 24 (code freeze)
@@ -65,7 +66,7 @@ export const EVENT = {
   prizePool: 30000,
   prizeNote: 'The prize pool may increase depending on the number of participants.',
   eligibility: 'MVGR College of Engineering students — any year, any department',
-  departments: ['CSE', 'DE', 'IECT', 'ECE', 'ME', 'EEE', 'CHEM', 'CIVIL'],
+  departments: ['CSE', 'DE', 'IECT', 'ECE', 'ME', 'EEE', 'CHEM', 'CIVIL', 'MBA'] as string[], // admin: Settings → Departments (deptList) can replace this
   venue: 'CSE laboratories, MVGR College of Engineering, Vizianagaram',
 };
 

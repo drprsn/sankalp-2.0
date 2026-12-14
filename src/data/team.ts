@@ -112,6 +112,7 @@ export type Partner = { name: string; logo?: string; href?: string; note?: strin
 /** Partners shown in the Judges & Mentors section. Edit in Admin → Content → Partners. */
 export const PARTNERS: Partner[] = [
   { name: 'HackerRank', logo: '/logos/hackerrank-logo.png', href: 'https://www.hackerrank.com', note: 'Collaboration partner' },
+  { name: "Institution's Innovation Council (IIC)", logo: '/logos/iic-logo.png', href: 'https://iic.mic.gov.in', note: 'In association with' },
 ];
 
 /** "For queries" contacts shown in the footer and FAQ. Edit in Admin → Team & faculty. */
