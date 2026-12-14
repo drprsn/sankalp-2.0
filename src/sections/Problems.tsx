@@ -1,6 +1,6 @@
-import { head } from '../lib/texts';
+import { head, sec } from '../lib/texts';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowRight, Check, ChevronLeft, ChevronRight, Copy, FileDown, Lock, Search, Unlock, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Check, ChevronLeft, ChevronRight, Copy, FileDown, Lock, Search, Unlock, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { EVENT, LINKS } from '../config/event';
 import { DAY_PER_TRACK, DAY_PROBLEMS, SCREENING_PROBLEMS, TRACKS, type Problem } from '../data/problems';
@@ -156,6 +156,8 @@ export function Problems({ now }: { now: number }) {
           ))}
         </Reveal>
 
+        <ProblemsNote />
+
         <Reveal className="mt-10">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-center gap-3">
@@ -201,5 +203,33 @@ export function Problems({ now }: { now: number }) {
 
       <AnimatePresence>{open && <Detail p={open.p} eventDay={open.day} onClose={() => setOpen(null)} />}</AnimatePresence>
     </section>
+  );
+}
+
+/** Highlighted note above the track tabs. Text: Admin → Content → Section headings & texts → "Problem statements · highlighted note". */
+function ProblemsNote() {
+  const n = sec('problemsNote');
+  const points = (n.lead || '').split('\n').map((x) => x.trim()).filter(Boolean);
+  if (!n.title && !points.length) return null;
+  return (
+    <Reveal className="mt-8">
+      <div className="rounded-2xl border-2 border-ink bg-brand-yellow p-5 text-ink shadow-[5px_5px_0_#0B1D30] sm:p-6" role="note">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="flex items-center gap-2 font-head font-bold uppercase tracking-wide">
+            <span className="grid h-9 w-9 place-items-center rounded-xl border-2 border-ink bg-snow"><AlertTriangle size={18} /></span>
+            {n.title}
+          </p>
+          {LINKS.pptTemplate && <a href={LINKS.pptTemplate} download className="inline-flex items-center gap-2 rounded-full border-2 border-ink bg-snow px-4 py-2 text-sm font-semibold shadow-[3px_3px_0_#0B1D30] transition hover:-translate-y-0.5"><FileDown size={16} /> Download the official PPT template</a>}
+        </div>
+        <ul className="mt-4 grid gap-3 md:grid-cols-2">
+          {points.map((p, i) => (
+            <li key={i} className="flex items-start gap-3 rounded-xl border-2 border-ink bg-snow/80 p-3 text-sm font-medium">
+              <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-ink font-mono text-xs font-bold text-brand-yellow">{i + 1}</span>
+              <span>{p}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Reveal>
   );
 }

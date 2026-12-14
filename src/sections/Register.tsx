@@ -316,7 +316,7 @@ function RegistrationForm({ now }: { now: number }) {
                 <p className="mt-4 font-semibold">{file ? file.name : 'Drop your PPT here or tap to choose'}</p>
                 <p className="mt-1 text-xs text-slate-400">{file ? `${(file.size / 1048576).toFixed(1)} MB · tap to change` : `.pptx, .ppt or .pdf · up to ${MAX_MB} MB`}</p>
               </div>
-              <p className="text-sm text-slate-400">Use the official 7-slide template about your <b className="text-white">screening</b> problem.{LINKS.pptTemplate && <> <a className="font-semibold text-brand-cyan hover:underline" href={LINKS.pptTemplate} download>Download template</a></>}</p>
+              <p className="text-sm text-slate-400">Use <b className="text-white">only the official 7-slide template from this website</b> (not your own or any other template) about your <b className="text-white">screening</b> problem. Any team can pick any problem, whatever branch its members belong to.{LINKS.pptTemplate && <> <a className="font-semibold text-brand-cyan hover:underline" href={LINKS.pptTemplate} download>Download template</a></>}</p>
             </div>
           )}
 
