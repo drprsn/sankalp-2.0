@@ -68,6 +68,19 @@ export const EVENT = {
   eligibility: 'MVGR College of Engineering students — any year, any department',
   departments: ['CSE', 'DE', 'IECT', 'ECE', 'ME', 'EEE', 'CHEM', 'CIVIL', 'MBA'] as string[], // admin: Settings → Departments (deptList) can replace this
   venue: 'CSE laboratories, MVGR College of Engineering, Vizianagaram',
+  // Fee payment on the website (Admin → Settings → Fee payment). Shown only when the admin turns it on; manual verification.
+  paymentEnabled: false as boolean | string,
+  paymentShowQr: true as boolean | string,
+  paymentQr: '', // QR code image uploaded by the admin
+  paymentUpiId: '',
+  paymentPayee: '',
+  paymentNote: '',
+  paymentClosesAt: '2026-12-28T23:59:59+05:30',
+  paymentAllowWaitlisted: false as boolean | string,
+  // One-time PPT re-upload after admin approval
+  pptChangeEnabled: true as boolean | string,
+  pptChangeCloseAt: '2026-12-19T23:59:59+05:30',
+  pptUploadCloseAt: '2026-12-20T09:00:00+05:30',
 };
 
 export type DateItem = { title: string; start: string; end: string; detail?: string; highlight?: boolean };

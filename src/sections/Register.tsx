@@ -351,10 +351,12 @@ function RegistrationForm({ now }: { now: number }) {
   );
 }
 
-type Status = { team: string; teamId: string; problem: string; status: string; paid: boolean; published: boolean; whatsapp?: string; paymentLink?: string; members: { index: number; name: string; roll: string; branch: string }[]; modification: string };
+type Status = { team: string; teamId: string; problem: string; status: string; paid: boolean; published: boolean; whatsapp?: string; paymentLink?: string; members: { index: number; name: string; roll: string; branch: string }[]; modification: string;
+  leader?: boolean; pptChange?: string; pptRequestOpen?: boolean; pptUploadOpen?: boolean; pptUploadUntil?: string; payState?: string; payOnSite?: boolean };
 
 function TeamDesk() {
-  const [mode, setMode] = useState<'status' | 'change'>('status');
+  const [mode, setMode] = useState<'status' | 'change' | 'ppt'>('status');
+  const [ppt, setPpt] = useState<File | null>(null);
   const [id, setId] = useState(''); const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false); const [res, setRes] = useState<Status | null>(null); const [err, setErr] = useState(''); const [msg, setMsg] = useState('');
   const [type, setType] = useState<'name' | 'member'>('name');
@@ -377,16 +379,33 @@ function TeamDesk() {
       setMsg(`Request ${r.requestId} sent. All members get an email; the change applies only after approval.`); setRes(null);
     } catch (e) { setErr(e instanceof Error && e.message ? e.message : 'Could not send. Try again.'); } finally { setBusy(false); }
   };
+  const askPpt = async () => {
+    setErr(''); if (!reason.trim()) { setErr('Give a reason for changing the PPT'); return; }
+    setBusy(true);
+    try { const r = await api<{ requestId: string }>({ action: 'requestPpt', teamId: id.trim(), email: email.trim(), reason }); if (!r.ok) throw new Error(r.error);
+      setMsg(`Request ${r.requestId} sent. If the organisers approve it, you can upload the new PPT once — you will get an email.`); setRes(null); setReason(''); }
+    catch (e) { setErr(e instanceof Error && e.message ? e.message : 'Could not send. Try again.'); } finally { setBusy(false); }
+  };
+  const sendPpt = async () => {
+    setErr(''); if (!ppt) { setErr('Choose the new PPT file'); return; }
+    if (!/\.(pptx?|pdf)$/i.test(ppt.name)) { setErr('Upload a .pptx, .ppt or .pdf file'); return; }
+    if (ppt.size > MAX_MB * 1048576) { setErr(`File is larger than ${MAX_MB} MB`); return; }
+    if (!confirm('Upload this file as your new Round 1 PPT?\n\nIt replaces your current PPT, which will be deleted. This can be done only once.')) return;
+    setBusy(true);
+    try { const r = await api<{ at: string }>({ action: 'uploadPpt', teamId: id.trim(), email: email.trim(), file: { name: ppt.name, type: ppt.type, data: await fileToBase64(ppt) } }); if (!r.ok) throw new Error(r.error);
+      setMsg(`New PPT uploaded (${r.at}). It replaced the earlier PPT, which has been deleted. All members get an email.`); setRes(null); setPpt(null); }
+    catch (e) { setErr(e instanceof Error && e.message ? e.message : 'Could not upload. Try again.'); } finally { setBusy(false); }
+  };
   const tone: Record<string, string> = { Shortlisted: 'text-brand-lime', Waitlisted: 'text-amber-300', 'Not shortlisted': 'text-slate-300' };
 
   return (
     <div>
       <div className="flex rounded-full border border-white/10 bg-white/5 p-1 text-xs">
-        {([['status', 'Check status', Search], ['change', 'Request a change', Repeat2]] as const).map(([k, l, I]) => (
+        {([['status', 'Check status', Search], ['change', 'Request a change', Repeat2], ['ppt', 'Change PPT', FileUp]] as const).map(([k, l, I]) => (
           <button key={k} onClick={() => { setMode(k); setErr(''); setMsg(''); setRes(null); }} className={`flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-2 font-semibold ${mode === k ? 'bg-ink text-snow' : 'text-slate-300'}`}><I size={14} />{l}</button>
         ))}
       </div>
-      <p className="mt-4 text-sm text-slate-400">{mode === 'status' ? 'Any member: Team ID + your email. Shortlisted teams get the WhatsApp group link here and by email.' : 'Team leader only, and only once: change the team name or replace one member. Applies after admin approval.'}</p>
+      <p className="mt-4 text-sm text-slate-400">{mode === 'status' ? 'Any member: Team ID + your email. Shortlisted teams get the WhatsApp group link here and by email.' : mode === 'change' ? 'Team leader only, and only once: change the team name or replace one member. Applies after admin approval.' : 'Team leader only, and only once: ask to replace the Round 1 PPT. If the organisers approve, you can upload the new PPT one time.'}</p>
       <div className="mt-4 space-y-3">
         <input className={inputCls + ' uppercase'} placeholder="Team ID (e.g. SANKALP214)" value={id} onChange={(e) => setId(e.target.value)} />
         <input className={inputCls} type="email" placeholder={mode === 'status' ? 'Your email' : 'Team leader email'} value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -403,14 +422,17 @@ function TeamDesk() {
           <p className="mt-1 text-xs text-slate-400">{res.members.map((m) => m.name).join(' · ')}</p>
           <p className={`mt-3 font-display text-2xl font-bold ${tone[res.status] ?? 'text-brand-cyan'}`}>{res.published ? res.status : 'Registration received'}</p>
           {!res.published && <p className="mt-1 text-sm text-slate-400">Results appear here on {fmtDay(EVENT.resultsPublishAt)}.</p>}
-          {res.status === 'Shortlisted' && <p className="mt-2 text-sm text-slate-300">{res.paid ? '✓ Fee received — your place is confirmed.' : 'Pay the fee by 25 Dec, 11:59 PM to confirm your place.'}</p>}
+          {res.status === 'Shortlisted' && <p className="mt-2 text-sm text-slate-300">{res.paid ? '✓ Fee received — your place is confirmed.' : res.payState === 'pending' ? 'Payment details received — waiting for verification. The WhatsApp group link comes with the receipt.' : 'Pay the fee to confirm your place. The WhatsApp group link is shared after the payment.'}</p>}
+          {res.pptChange && <p className="mt-2 text-xs text-slate-400">PPT change: {res.pptChange}</p>}
           {res.modification && <p className="mt-2 text-xs text-slate-400">Change request: {res.modification}</p>}
           <div className="mt-4 flex flex-wrap gap-2">
             {res.whatsapp && <a href={res.whatsapp} target="_blank" rel="noopener noreferrer" className="btn !bg-[#25D366] !text-ink"><MessageCircle size={16} /> Join WhatsApp group</a>}
-            {res.paymentLink && !res.paid && <a href={res.paymentLink} target="_blank" rel="noopener noreferrer" className="btn-ghost"><Wallet size={16} /> Pay fee</a>}
+            {res.paymentLink && !res.paid && (res.payOnSite ? <a href="#payment" className="btn-ghost"><Wallet size={16} /> Pay fee</a> : <a href={res.paymentLink} target="_blank" rel="noopener noreferrer" className="btn-ghost"><Wallet size={16} /> Pay fee</a>)}
           </div>
         </motion.div>
       )}
+
+      {res && mode === 'ppt' && <PptPanel res={res} reason={reason} setReason={setReason} ppt={ppt} setPpt={setPpt} busy={busy} askPpt={askPpt} sendPpt={sendPpt} />}
 
       {res && mode === 'change' && (
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mt-5 space-y-3 rounded-2xl border border-white/10 bg-white/[0.04] p-5">
@@ -436,6 +458,38 @@ function TeamDesk() {
         </motion.div>
       )}
     </div>
+  );
+}
+
+/** One-time PPT change: ask → admin approves → upload the new file once. */
+function PptPanel({ res, reason, setReason, ppt, setPpt, busy, askPpt, sendPpt }: { res: Status; reason: string; setReason: (v: string) => void; ppt: File | null; setPpt: (f: File | null) => void; busy: boolean; askPpt: () => void; sendPpt: () => void }) {
+  const st = res.pptChange || '';
+  const until = res.pptUploadUntil ? new Date(res.pptUploadUntil).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }) : '';
+  return (
+    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mt-5 space-y-3 rounded-2xl border border-white/10 bg-white/[0.04] p-5">
+      <p className="font-display text-lg font-semibold">{res.team} <span className="text-xs font-normal text-slate-400">{res.teamId}</span></p>
+      {!res.leader ? <p className="text-sm text-amber-300">Only the team leader can change the PPT. Use the team leader’s email.</p>
+        : /^Re-uploaded/.test(st) ? <p className="flex items-center gap-2 text-sm text-brand-lime"><CheckCircle2 size={16} /> {st}. The PPT can be changed only once.</p>
+        : /^Rejected/.test(st) ? <p className="text-sm text-red-300">Your PPT change request was not approved. Your earlier PPT stays as the submission.</p>
+        : /^Requested/.test(st) ? <p className="text-sm text-amber-300">Your request is waiting for approval ({st}). You will get an email when the organisers decide.</p>
+        : /^Approved/.test(st) ? (res.pptUploadOpen ? (
+          <>
+            <p className="text-sm text-brand-lime">Approved. Upload the new PPT <b>once</b>{until ? <> before <b>{until}</b></> : null}. Use the official template. It replaces your current PPT, which is then deleted.</p>
+            <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-white/20 px-4 py-3 text-sm text-slate-300 hover:border-brand-cyan/60">
+              <Upload size={16} /> {ppt ? `${ppt.name} · ${(ppt.size / 1048576).toFixed(1)} MB` : `.pptx, .ppt or .pdf · up to ${MAX_MB} MB`}
+              <input type="file" accept=".ppt,.pptx,.pdf" className="hidden" onChange={(e) => setPpt(e.target.files?.[0] ?? null)} />
+            </label>
+            <button onClick={sendPpt} disabled={busy || !ppt} className="btn-primary w-full disabled:opacity-60">{busy ? <><Loader2 size={16} className="animate-spin" /> Uploading… don’t close</> : <><FileUp size={16} /> Upload new PPT (one time only)</>}</button>
+          </>
+        ) : <p className="text-sm text-slate-400">The time to upload the new PPT is over.</p>)
+        : !res.pptRequestOpen ? <p className="text-sm text-slate-400">PPT change requests are closed.</p> : (
+          <>
+            <textarea className={inputCls} rows={2} placeholder="Why do you want to change the PPT?" value={reason} onChange={(e) => setReason(e.target.value)} />
+            <button onClick={askPpt} disabled={busy} className="btn-primary w-full disabled:opacity-60">{busy ? <Loader2 size={16} className="animate-spin" /> : <Repeat2 size={16} />} Ask to change the PPT (one time only)</button>
+            <p className="text-xs text-slate-500">The organisers approve or reject the request once. Your current PPT stays until a new one is uploaded.</p>
+          </>
+        )}
+    </motion.div>
   );
 }
 

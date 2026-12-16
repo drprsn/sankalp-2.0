@@ -7,8 +7,12 @@
  *  • Team IDs: SANKALP201, SANKALP202, …
  *  • Emails to ALL team members (registration, results, change requests)
  *  • One change request per team (team name OR one member), admin approves
+ *  • One PPT re-upload per team: the leader asks once, admin approves or rejects once, then one new upload
+ *  • Fee payment on the website (manual verification): QR code, Team ID lookup, transaction ID + screenshot,
+ *    admin verifies → marks paid → sends the confirmation email (receipt + WhatsApp link)
  *  • Jury portal: admin creates/removes judges; judges score teams
  *  • Live website settings + admin panel
+ *  • Finance team dashboard (/finance): verify fee payments with their own logins
  *
  *  After pasting a new version: Run setup() once, then
  *  Deploy → Manage deployments → Edit (pencil) → Version: New version → Deploy.
@@ -28,7 +32,7 @@ const MKEYS = ['name', 'roll', 'branch', 'batch', 'year', 'section', 'phone', 'e
 
 const REG_HEADERS = ['Team ID', 'Submitted at', 'Team name', 'Problem ID', 'Problem title', 'Team size']
   .concat([1, 2, 3, 4].flatMap((i) => MF.map((f) => 'M' + i + ' ' + f)))
-  .concat(['All roll numbers', 'Team folder', 'PPT link', 'Status', 'Fee paid', 'Modification', 'Emailed', 'Notes', 'Mentor', 'Mentor dept', 'Dashboard code', 'GitHub check']);
+  .concat(['All roll numbers', 'Team folder', 'PPT link', 'Status', 'Fee paid', 'Modification', 'Emailed', 'Notes', 'Mentor', 'Mentor dept', 'Dashboard code', 'GitHub check', 'PPT change', 'Payment status', 'Transaction ID', 'Payment (JSON)']);
 const JURY_HEADERS = ['Username', 'Name', 'Designation', 'Rounds', 'Salt', 'Hash', 'Active', 'Created', 'Type', 'Locations (JSON)'];
 /** Evaluation venues for Round 2 (admin-editable in Content → Lab locations). Round 1 is online. */
 const DEFAULT_LABS = ['Babbage Lab', 'Codd Lab', 'Panini Lab', 'Turing Lab', 'Lee Lab'];
@@ -53,7 +57,7 @@ const DEFAULT_CHECKPOINTS = [
   { id: 'c5', title: 'Morning progress', opensAt: '2027-01-09T06:00:00+05:30', dueAt: '2027-01-09T11:00:00+05:30' },
   { id: 'final', title: 'Final code push (GitHub link)', opensAt: '2027-01-09T10:00:00+05:30', dueAt: '2027-01-09T14:15:00+05:30', final: true },
 ];
-const PRIVATE_SETTINGS = ['whatsappShortlisted', 'whatsappWaitlisted', 'paymentLink'];
+const PRIVATE_SETTINGS = ['whatsappShortlisted', 'whatsappWaitlisted', 'paymentLink', 'financeCanEmail'];
 
 /* =================================================================== SETUP */
 
@@ -142,7 +146,7 @@ function fullBackup_(why) {
   const t0 = Date.now(); const log = [];
   backup_(why); log.push('sheet copied');
   const folder = backupFolder_(); const stamp = Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd HH-mm');
-  const cfg = getConfig_(); delete cfg.viewers; // no password data in the export
+  const cfg = getConfig_(); delete cfg.viewers; delete cfg.finance; // no password data in the export
   folder.createFile('Backup ' + stamp + ' — website settings and content.json', JSON.stringify(cfg, null, 1), 'application/json'); log.push('settings saved');
   let copied = 0;
   try { copied = backupFiles_(t0); log.push(copied + ' new files copied'); } catch (e) { log.push('files: ' + e); }
@@ -417,7 +421,7 @@ const EMAIL_DEFAULTS = {
     body: 'Dear team,\n\nYour **Round 1 PPT has been submitted successfully** for **SANKALP 2.0**. This email is sent to every team member.\n\n{teamDetails}\n\nScreening problem: **{problemId}** — {problemTitle}\nRound 1 mentor: {mentor}\n\n{members}\n\nKeep your Team ID safe. Shortlisted teams are announced on **{resultsDate}**; the result is emailed to the **team leader**. Any member can check the status on the website with the Team ID and their email.\n\nNeed to change the team name or one member? The team leader can raise **one** change request on the website; it applies only after the organisers approve it.' },
   shortlisted: { label: 'Round 1 result · Shortlisted (to team leader)', title: 'Round 1 result',
     subject: 'SANKALP 2.0 — Round 1 result · {teamId} · {teamName}',
-    body: 'Dear team leader,\n\n{teamDetails}\n\nCongratulations! Your team is **shortlisted** for the 24-hour SANKALP 2.0 hackathon on **8–9 January 2027**.\n\n1. **Pay the fee** ({fee} per member, {teamFee} for your team, one payment by the team leader) by **{payBy}**: {paymentLink}\n2. **Join the official WhatsApp group**: {whatsapp}\n\nYour place is confirmed only after payment. The event-day problem statements are different from the screening problem and are revealed on 8 January.\n\n{dashboardAccess}\n\nPlease share this with your team members.\n\n{members}' },
+    body: 'Dear team leader,\n\n{teamDetails}\n\nCongratulations! Your team is **shortlisted** for the 24-hour SANKALP 2.0 hackathon on **8–9 January 2027**.\n\n1. **Pay the fee** ({fee} per member, {teamFee} for your team, one payment by the team leader) by **{payBy}**: {paymentLink}\n2. After the payment is confirmed, you get the **payment receipt** and the **official WhatsApp group link** by email.\n\nYour place is confirmed only after payment. The event-day problem statements are different from the screening problem and are revealed on 8 January.\n\n{dashboardAccess}\n\nPlease share this with your team members.\n\n{members}' },
   waitlisted: { label: 'Round 1 result · Waitlisted (to team leader)', title: 'Round 1 result',
     subject: 'SANKALP 2.0 — Round 1 result · {teamId} · {teamName}',
     body: 'Dear team leader,\n\n{teamDetails}\n\nYour team is on the **waitlist**. Unpaid places are offered to waitlisted teams from 26 to 28 December 2026.\n\nWaitlist group: {waitlistWhatsapp}\n\nPlease share this with your team members.\n\n{members}' },
@@ -427,8 +431,17 @@ const EMAIL_DEFAULTS = {
   dashboardCode: { label: 'Team dashboard code (resend, to team leader)', title: 'Team dashboard access',
     subject: 'SANKALP 2.0 — Team dashboard access code · {teamId}',
     body: 'Dear team leader,\n\n{teamDetails}\n\n{dashboardAccess}' },
+  paymentPending: { label: 'Fee payment · details received, to be verified (to team leader)', title: 'Payment details received',
+    subject: 'SANKALP 2.0 — Payment details received · {teamId} · {teamName}',
+    body: 'Dear team leader,\n\n{teamDetails}\n\nWe have received your fee payment details and screenshot:\n\n- Amount: **{amount}** ({memberCount} members × {fee})\n- Transaction ID: **{transactionId}**\n\nThe organisers will verify the payment with the account statement. After verification you will get a **confirmation email** with the payment receipt and the **WhatsApp group link**.' },
+  paymentReceipt: { label: 'Fee payment · confirmation + receipt + WhatsApp link (to team leader)', title: 'Payment confirmed',
+    subject: 'SANKALP 2.0 — Payment confirmed · Receipt {receiptNo} · {teamId} · {teamName}',
+    body: 'Dear team leader,\n\nThank you. Your fee payment for **SANKALP 2.0** is received and your team’s place is **confirmed**.\n\n{receipt}\n\n**Join the official WhatsApp group now:** {whatsapp}\n\nPlease share this receipt and the group link with your team members. See you on **8 January 2027, 2 PM**.\n\n{members}' },
+  paymentRejected: { label: 'Fee payment · could not be verified (to team leader)', title: 'Payment not verified',
+    subject: 'SANKALP 2.0 — Payment could not be verified · {teamId} · {teamName}',
+    body: 'Dear team leader,\n\n{teamDetails}\n\nWe could not verify the payment with transaction ID **{transactionId}**.\n\nReason: {adminNote}\n\nPlease check your payment app and submit the correct transaction ID again in the **Fee payment** section of the website: {website}. If you need help, contact the help desk on the website.' },
 };
-const EMAIL_VARS = ['teamId', 'teamName', 'leaderName', 'problemId', 'problemTitle', 'mentor', 'fee', 'teamFee', 'payBy', 'paymentLink', 'whatsapp', 'waitlistWhatsapp', 'resultsDate', 'website', 'teamDetails', 'members', 'dashboardAccess'];
+const EMAIL_VARS = ['teamId', 'teamName', 'leaderName', 'problemId', 'problemTitle', 'mentor', 'fee', 'teamFee', 'payBy', 'paymentLink', 'whatsapp', 'waitlistWhatsapp', 'resultsDate', 'website', 'teamDetails', 'members', 'dashboardAccess', 'amount', 'memberCount', 'transactionId', 'receiptNo', 'paidAt', 'receipt', 'adminNote'];
 function tpl_(key) { const c = (getConfig_().emailTemplates || {})[key] || {}; const d = EMAIL_DEFAULTS[key]; return { title: d.title, subject: c.subject || d.subject, body: c.body || d.body }; }
 function emailVars_(r, extra) {
   const s = settings_(); const n = members_(r).length; const fee = Number(s.feePerParticipant || 600);
@@ -437,9 +450,12 @@ function emailVars_(r, extra) {
     teamId: esc_(r['Team ID']), teamName: esc_(r['Team name']), leaderName: esc_((members_(r)[0] || {}).name || ''),
     problemId: esc_(r['Problem ID']), problemTitle: esc_(r['Problem title']),
     mentor: r['Mentor'] ? '<b>' + esc_(r['Mentor']) + '</b>' + (r['Mentor dept'] ? ' (' + esc_(r['Mentor dept']) + ')' : '') : 'not requested',
-    fee: '₹' + fee, teamFee: '₹' + fee * n, payBy: '25 December 2026, 11:59 PM', paymentLink: link(s.paymentLink, 'payment link'),
+    fee: '₹' + fee, teamFee: '₹' + fee * n, payBy: fmtDateTime_(s.paymentClosesAt, '25 December 2026, 11:59 PM'),
+    paymentLink: link(s.paymentLink || (truthy_(s.paymentEnabled) ? SITE_URL + '/#payment' : ''), s.paymentLink ? 'payment link' : 'Fee payment section on the website'),
     whatsapp: link(s.whatsappShortlisted), waitlistWhatsapp: link(s.whatsappWaitlisted), resultsDate: fmtDate_(s.resultsPublishAt, '21 December 2026'),
     website: link(SITE_URL), teamDetails: teamHead_(r), members: memberTable_(r), dashboardAccess: '',
+    amount: '₹' + fee * n, memberCount: String(n), transactionId: esc_(r['Transaction ID'] || payOf_(r).utr || '—'), receiptNo: receiptNo_(r),
+    paidAt: esc_(fmtDateTime_(payOf_(r).confirmedAt || payOf_(r).at, '—')), receipt: receiptHtml_(r), adminNote: esc_(payOf_(r).note || '—'),
   }, extra || {});
 }
 /** Turns template text into email HTML. */
@@ -448,7 +464,7 @@ function renderTpl_(text, vars) {
   const inline = (t) => esc_(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m)).replace(/\n/g, '<br>');
   return blocks.map((b) => {
     const t = b.trim(); if (!t) return '';
-    if (/^\{(teamDetails|members|dashboardAccess)\}$/.test(t)) return vars[t.slice(1, -1)] || '';
+    if (/^\{(teamDetails|members|dashboardAccess|receipt)\}$/.test(t)) return vars[t.slice(1, -1)] || '';
     const lines = t.split('\n');
     if (lines.every((l) => /^\s*-\s+/.test(l))) return '<ul>' + lines.map((l) => '<li>' + inline(l.replace(/^\s*-\s+/, '')) + '</li>').join('') + '</ul>';
     if (lines.every((l) => /^\s*\d+\.\s+/.test(l))) return '<ol>' + lines.map((l) => '<li>' + inline(l.replace(/^\s*\d+\.\s+/, '')) + '</li>').join('') + '</ol>';
@@ -465,21 +481,42 @@ function buildEmail_(key, r, extra) {
 function emailPreview_(b) {
   const key = EMAIL_DEFAULTS[b.key] ? b.key : 'shortlisted';
   const status = { shortlisted: 'Shortlisted', waitlisted: 'Waitlisted', notShortlisted: 'Not shortlisted' }[key];
-  const all = regs_(); let r = all.find((x) => x['Team ID'] === b.teamId) || (status ? all.find((x) => x['Status'] === status) : null) || all[0];
+  const all = regs_(); let r = all.find((x) => x['Team ID'] === b.teamId) || (status ? all.find((x) => x['Status'] === status) : null) || (b.key === 'paymentReceipt' ? all.find(isPaid_) : null) || all[0];
   if (!r) r = { 'Team ID': 'SANKALP201', 'Team name': 'Sample Team', 'Problem ID': 'SK-CSE-01', 'Problem title': 'Sample problem', 'Mentor': '', 'M1 Name': 'Sample Leader', 'M1 Roll no': '23331A0501', 'M1 Branch': 'CSE', 'M1 Email': 'leader@example.com' };
   if (b.subject !== undefined || b.body !== undefined) { // preview of unsaved text
     const v = emailVars_(r, { dashboardAccess: key === 'shortlisted' || key === 'dashboardCode' ? dashCodeHtml_(r, '123456') : '' });
     const subject = String(b.subject || '').replace(/\{(\w+)\}/g, (m, k) => (k in v ? plain_(v[k]) : m));
-    return { ok: true, teamId: r['Team ID'], subject, html: mailHtml_(EMAIL_DEFAULTS[key].title, renderTpl_(b.body, v)), recipients: recipientsOf_(key) };
+    return { ok: true, teamId: r['Team ID'], team: r['Team name'], to: toOf_(key, r), subject, html: mailHtml_(EMAIL_DEFAULTS[key].title, renderTpl_(b.body, v)), recipients: recipientsOf_(key), list: b.withList ? recipientList_(key, b.teamIds) : undefined };
   }
   const e = buildEmail_(key, r, { dashboardAccess: key === 'shortlisted' || key === 'dashboardCode' ? dashCodeHtml_(r, '123456') : '' });
-  return { ok: true, teamId: r['Team ID'], subject: e.subject, html: mailHtml_(e.title, e.inner), recipients: recipientsOf_(key) };
+  return { ok: true, teamId: r['Team ID'], team: r['Team name'], to: toOf_(key, r), subject: e.subject, html: mailHtml_(e.title, e.inner), recipients: recipientsOf_(key), list: b.withList ? recipientList_(key, b.teamIds) : undefined };
 }
+/** Who gets this email for one team: the registration email goes to every member, the others to the team leader. */
+const toOf_ = (key, r) => (key === 'registration' ? emailsOf_(r) : leaderEmail_(r)).join(', ');
 function recipientsOf_(key) {
+  if (key === 'paymentReceipt') { const l = regs_().filter(isPaid_); return { teams: l.length, notYetEmailed: l.filter((r) => String(r['Emailed']).indexOf('Receipt ✓') < 0).length }; }
   const status = { shortlisted: 'Shortlisted', waitlisted: 'Waitlisted', notShortlisted: 'Not shortlisted' }[key];
   if (!status) return null;
   const l = regs_().filter((r) => r['Status'] === status);
   return { teams: l.length, notYetEmailed: l.filter((r) => String(r['Emailed']).indexOf(status + ' ✓') < 0).length };
+}
+/**
+ * Every team this result email goes to, for the check before sending: Team ID, team name, leader, leader email and
+ * whether it was already emailed (those are skipped). teamIds (optional) = teams about to get this status.
+ */
+function recipientList_(key, teamIds) {
+  if (key === 'paymentReceipt') {
+    const ids = Array.isArray(teamIds) ? teamIds.map(String) : null;
+    return regs_().filter((r) => isPaid_(r) && (!ids || ids.indexOf(String(r['Team ID'])) >= 0)).map((r) => ({ teamId: r['Team ID'], team: r['Team name'], leader: (members_(r)[0] || {}).name || '',
+      email: leaderEmail_(r)[0] || '', members: members_(r).length, emailed: String(r['Emailed']).indexOf('Receipt ✓') >= 0 }));
+  }
+  const status = { shortlisted: 'Shortlisted', waitlisted: 'Waitlisted', notShortlisted: 'Not shortlisted' }[key];
+  if (!status) return [];
+  const ids = Array.isArray(teamIds) ? teamIds.map(String) : null;
+  return regs_().filter((r) => (ids ? ids.indexOf(String(r['Team ID'])) >= 0 : r['Status'] === status)).map((r) => ({
+    teamId: r['Team ID'], team: r['Team name'], leader: (members_(r)[0] || {}).name || '', email: leaderEmail_(r)[0] || '', members: members_(r).length,
+    emailed: String(r['Emailed']).indexOf(status + ' ✓') >= 0,
+  }));
 }
 function emailTemplates_() {
   const saved = getConfig_().emailTemplates || {};
@@ -520,6 +557,7 @@ function doGet(e) {
     if (a === 'status') return out_(status_(e.parameter.teamId, e.parameter.email));
     if (a === 'mentors') return out_(mentorInfo_());
     if (a === 'checkName') return out_({ ok: true, taken: nameTaken_(clean_(e.parameter.name, 60)) });
+    if (a === 'payLookup') return out_(payLookup_(e.parameter.teamId));
     return out_({ ok: false, error: 'Unknown action' });
   } catch (err) { return out_({ ok: false, error: String(err.message || err) }); }
 }
@@ -540,8 +578,9 @@ function publicConfig_() {
   const cfg = getConfig_();
   const s = cfg.settings || {};
   const pub = {}; Object.keys(s).forEach((k) => { if (PRIVATE_SETTINGS.indexOf(k) < 0) pub[k] = s[k]; });
+  if (s.paymentShowQr === false || String(s.paymentShowQr) === 'false') { delete pub.paymentQr; delete pub.paymentUpiId; } // QR hidden by the admin
   const res = { ok: true, config: { settings: pub } };
-  const hidden = ['settings', 'dayProblems', 'judgeAssign', 'finalOverride', 'viewers', 'helpdesk', 'studentShow', 'emailTemplates']; // judge assignments stay private
+  const hidden = ['settings', 'dayProblems', 'judgeAssign', 'finalOverride', 'viewers', 'finance', 'helpdesk', 'studentShow', 'emailTemplates']; // judge assignments stay private
   Object.keys(cfg).forEach((k) => { if (hidden.indexOf(k) < 0) res.config[k] = cfg[k]; });
   if (cfg.dayProblems && now_() >= ms_(s.dayRevealAt, Infinity)) res.config.dayProblems = cfg.dayProblems;
   // student contact numbers are public only when the student agreed (showPhone)
@@ -597,10 +636,15 @@ function status_(teamId, email) {
   const s = settings_();
   const published = !!s.resultsPublished;
   const st = published ? r['Status'] : 'Submitted';
-  const res = { ok: true, team: r['Team name'], teamId: r['Team ID'], problem: r['Problem ID'], status: st, paid: r['Fee paid'] === true, published,
-    members: members_(r).map((m) => ({ index: m.index, name: m.name, roll: m.roll, branch: m.branch })), modification: String(r['Modification'] || '') };
-  if (published && st === 'Shortlisted') { res.whatsapp = s.whatsappShortlisted || ''; res.paymentLink = s.paymentLink || ''; }
-  if (published && st === 'Waitlisted') res.whatsapp = s.whatsappWaitlisted || '';
+  const w = pptWindow_(s); const pay = truthy_(s.paymentEnabled);
+  const res = { ok: true, team: r['Team name'], teamId: r['Team ID'], problem: r['Problem ID'], status: st, paid: isPaid_(r), published,
+    members: members_(r).map((m) => ({ index: m.index, name: m.name, roll: m.roll, branch: m.branch })), modification: String(r['Modification'] || ''),
+    leader: String(r['M1 Email']).toLowerCase() === clean_(email, 120).toLowerCase(), pptChange: pptState_(r), pptRequestOpen: w.enabled && now_() <= w.reqClose,
+    pptUploadOpen: now_() <= w.upClose, pptUploadUntil: new Date(w.upClose).toISOString(), payState: payStateOf_(r), payOnSite: pay && !payOpen_(s) };
+  // With fee payment on the website, the shortlisted WhatsApp group link is given after the payment is confirmed.
+  if (published && st === 'Shortlisted' && (!pay || isPaid_(r))) res.whatsapp = s.whatsappShortlisted || '';
+  if (published && st === 'Shortlisted') res.paymentLink = s.paymentLink || (pay ? SITE_URL + '/#payment' : '');
+  if (published && st === 'Waitlisted') res.whatsapp = isPaid_(r) ? s.whatsappShortlisted || '' : s.whatsappWaitlisted || '';
   return res;
 }
 
@@ -614,11 +658,18 @@ function doPost(e) {
     // public
     if (a === 'register') { lock.waitLock(25000); return out_(register_(b)); }
     if (a === 'requestChange') { lock.waitLock(25000); return out_(requestChange_(b)); }
+    if (a === 'requestPpt') { lock.waitLock(25000); return out_(requestPpt_(b)); }
+    if (a === 'uploadPpt') { lock.waitLock(25000); return out_(uploadPpt_(b)); }
+    if (a === 'paySubmit') { lock.waitLock(25000); return out_(paySubmit_(b)); }
     if (a === 'login') return out_(adminLogin_(b));
     if (a === 'judgeLogin') return out_(judgeLogin_(b));
     if (a === 'teamLogin') return out_(teamLogin_(b));
     if (a === 'viewerLogin') return out_(viewerLogin_(b));
     if (a === 'viewerData') return out_(viewerData_(b));
+    if (a === 'financeLogin') return out_(financeLogin_(b));
+    if (a === 'financeData') return out_(financeData_(b));
+    if (a === 'financeDecide') { lock.waitLock(20000); return out_(financeDecide_(b)); }
+    if (a === 'financeSend') { lock.waitLock(25000); return out_(financeSend_(b)); }
     if (a === 'teamData') return out_(teamData_(b));
     if (a === 'teamUpdate') { lock.waitLock(20000); return out_(teamUpdate_(b)); }
     // jury
@@ -640,6 +691,12 @@ function doPost(e) {
     if (a === 'nextTeamId') return out_({ ok: true, next: 'SANKALP' + nextTeamNo_(regs_()), count: regs_().length });
     if (a === 'listRequests') return out_({ ok: true, rows: table_(SH.REQ, REQ_HEADERS) });
     if (a === 'decideRequest') { lock.waitLock(20000); return out_(decideRequest_(b)); }
+    if (a === 'listPayments') return out_(listPayments_());
+    if (a === 'decidePayment') { lock.waitLock(20000); return out_(decidePayment_(b)); }
+    if (a === 'sendPayConfirm') { lock.waitLock(25000); return out_(sendPayConfirm_(b)); }
+    if (a === 'listFinance') return out_(listFinance_());
+    if (a === 'saveFinance') { lock.waitLock(20000); return out_(saveFinance_(b)); }
+    if (a === 'deleteFinance') { lock.waitLock(20000); return out_(deleteFinance_(b)); }
     if (a === 'listJudges') return out_({ ok: true, rows: table_(SH.JURY, JURY_HEADERS).map((j) => ({ username: j['Username'], name: j['Name'], designation: j['Designation'], rounds: String(j['Rounds']).split(',').filter(Boolean), active: j['Active'] === true, type: jType_(j), locations: jLoc_(j) })) });
     if (a === 'saveJudge') { lock.waitLock(20000); return out_(saveJudge_(b)); }
     if (a === 'listViewers') return out_(listViewers_());
@@ -760,7 +817,7 @@ function requestChange_(b) {
   const r = findTeam_(b.teamId, b.email);
   if (!r) return { ok: false, error: 'No team found with this Team ID and email.' };
   if (String(r['M1 Email']).toLowerCase() !== clean_(b.email, 120).toLowerCase()) return { ok: false, error: 'Only the team leader can raise a change request (use the leader’s email).' };
-  if (r['Modification'] || table_(SH.REQ, REQ_HEADERS).some((q) => q['Team ID'] === r['Team ID'])) return { ok: false, error: 'Your team has already used its one change request.' };
+  if (r['Modification'] || table_(SH.REQ, REQ_HEADERS).some((q) => q['Team ID'] === r['Team ID'] && q['Type'] !== PPT_TYPE)) return { ok: false, error: 'Your team has already used its one change request.' };
   const reason = clean_(b.reason, 300);
   if (!reason) return { ok: false, error: 'Please give a reason.' };
   let details;
@@ -800,6 +857,7 @@ function decideRequest_(b) {
   if (!r) return { ok: false, error: 'Team not found.' };
   const d = JSON.parse(q['Details (JSON)']);
   const note = clean_(b.note, 300);
+  if (q['Type'] === PPT_TYPE) return decidePpt_(q, r, !!b.approve, note);
   if (b.approve) {
     if (q['Type'] === 'Team name') {
       if (nameTaken_(d.newName, r['Team ID'])) return { ok: false, error: 'That team name is now taken by another team.' };
@@ -822,6 +880,209 @@ function decideRequest_(b) {
   mail_(to, 'SANKALP 2.0 — Change request ' + (b.approve ? 'approved' : 'rejected') + ' · ' + r['Team ID'], 'Change request ' + (b.approve ? 'approved' : 'rejected'),
     '<p>Dear team,</p>' + teamHead_(fresh) + '<p>Your change request <b>' + q['Request ID'] + '</b> is <b>' + (b.approve ? 'approved — the change is applied' : 'rejected — no change was made') + '</b>.' + (note ? '<br>Note: ' + esc_(note) : '') + '</p>' +
     (b.approve ? memberTable_(fresh) : '') + '<p>No further change requests are possible for this team.</p>');
+  return { ok: true };
+}
+
+/* ======================================================== PPT RE-UPLOAD (one time)
+ * After submitting Round 1, the team leader may ask ONCE to replace the PPT (website → Team status → Change PPT).
+ * Admin approves or rejects the request ONCE (Change requests tab). If approved, the leader can upload a new PPT ONCE.
+ * The new file REPLACES the old one: it gets the same file name, the sheet's "PPT link" points to it, and the old PPT is
+ * deleted automatically (moved to Drive trash — the organisers can restore it for 30 days; the daily backup also keeps
+ * a copy of files it saw earlier). Nothing else in the team's row changes.
+ * Column "PPT change": Requested (REQ-…) → Approved / Rejected → Re-uploaded …
+ * Settings: pptChangeEnabled (default on), pptChangeCloseAt (requests; default = registration close),
+ *           pptUploadCloseAt (uploads after approval; default 20 Dec 2026, 9 AM — before screening).
+ */
+const PPT_TYPE = 'PPT re-upload';
+const pptState_ = (r) => String(r['PPT change'] || '');
+function pptWindow_(s) {
+  // never earlier than registration close: if the admin extends registration, PPT changes stay open as long
+  const regClose = ms_(s.registrationCloses, ms_('2026-12-19T23:59:59+05:30', 0));
+  const reqClose = Math.max(ms_(s.pptChangeCloseAt, regClose), regClose);
+  const upClose = Math.max(ms_(s.pptUploadCloseAt, ms_('2026-12-20T09:00:00+05:30', 0)), reqClose);
+  return { enabled: !(s.pptChangeEnabled === false || String(s.pptChangeEnabled) === 'false'), reqClose, upClose };
+}
+function requestPpt_(b) {
+  const s = settings_(); const w = pptWindow_(s);
+  if (!w.enabled) return { ok: false, error: 'PPT change requests are not open.' };
+  if (now_() > w.reqClose) return { ok: false, error: 'PPT change requests are closed.' };
+  const r = findTeam_(b.teamId, b.email);
+  if (!r) return { ok: false, error: 'No team found with this Team ID and email.' };
+  if (String(r['M1 Email']).toLowerCase() !== clean_(b.email, 120).toLowerCase()) return { ok: false, error: 'Only the team leader can ask to change the PPT (use the leader’s email).' };
+  if (pptState_(r) || table_(SH.REQ, REQ_HEADERS).some((q) => q['Team ID'] === r['Team ID'] && q['Type'] === PPT_TYPE)) return { ok: false, error: 'Your team has already used its one PPT change request (' + (pptState_(r) || 'requested') + ').' };
+  const reason = clean_(b.reason, 300);
+  if (!reason) return { ok: false, error: 'Please give a reason for changing the PPT.' };
+  const id = 'REQ-' + r['Team ID'] + '-P' + Utilities.getUuid().slice(0, 3).toUpperCase();
+  addRow_(SH.REQ, [id, r['Team ID'], r['Team name'], PPT_TYPE, JSON.stringify({ oldPpt: String(r['PPT link'] || '') }), reason, 'Pending', new Date(), '', '']);
+  setCell_(SH.REG, REG_HEADERS, r._row, 'PPT change', 'Requested (' + id + ')');
+  mail_(emailsOf_(r), 'SANKALP 2.0 — PPT change request received · ' + r['Team ID'], 'PPT change request received',
+    '<p>Dear team,</p>' + teamHead_(r) + '<p>Your request <b>' + id + '</b> to replace the Round 1 PPT is waiting for approval. If it is approved, the team leader can upload the new PPT <b>once</b> on the website. Until then, the PPT you submitted stays as it is.</p>');
+  return { ok: true, requestId: id };
+}
+function decidePpt_(q, r, approve, note) {
+  const w = pptWindow_(settings_());
+  const row = table_(SH.REQ, REQ_HEADERS).find((x) => x['Request ID'] === q['Request ID'])._row;
+  [['Status', approve ? 'Approved' : 'Rejected'], ['Decided at', new Date()], ['Admin note', note]].forEach(([h, v]) => setCell_(SH.REQ, REQ_HEADERS, row, h, v));
+  setCell_(SH.REG, REG_HEADERS, r._row, 'PPT change', approve ? 'Approved — waiting for the new PPT' : 'Rejected');
+  const until = Utilities.formatDate(new Date(w.upClose), 'Asia/Kolkata', 'd MMMM yyyy, h:mm a');
+  mail_(emailsOf_(r), 'SANKALP 2.0 — PPT change request ' + (approve ? 'approved' : 'rejected') + ' · ' + r['Team ID'], 'PPT change request ' + (approve ? 'approved' : 'rejected'),
+    '<p>Dear team,</p>' + teamHead_(r) + (approve
+      ? '<p>Your request <b>' + q['Request ID'] + '</b> is <b>approved</b>. The team leader can now upload the new PPT <b>once</b>: website → <b>Team status → Change PPT</b> → Team ID + leader email → upload (.pptx, .ppt or .pdf, up to ' + MAX_PPT_MB + ' MB). Use the official template. The new file replaces your current PPT, and the current PPT is deleted. Last time to upload: <b>' + until + '</b>.</p><p><a href="' + SITE_URL + '/#register">' + SITE_URL + '/#register</a></p>'
+      : '<p>Your request <b>' + q['Request ID'] + '</b> is <b>rejected</b>. The PPT you submitted earlier stays as your Round 1 submission.</p>') +
+    (note ? '<p>Note from the organisers: ' + esc_(note) + '</p>' : '') + '<p>No further PPT change requests are possible for this team.</p>');
+  bust_();
+  return { ok: true };
+}
+function uploadPpt_(b) {
+  const s = settings_(); const w = pptWindow_(s);
+  const r = findTeam_(b.teamId, b.email);
+  if (!r) return { ok: false, error: 'No team found with this Team ID and email.' };
+  if (String(r['M1 Email']).toLowerCase() !== clean_(b.email, 120).toLowerCase()) return { ok: false, error: 'Only the team leader can upload the new PPT.' };
+  if (!/^Approved/.test(pptState_(r))) return { ok: false, error: /^Re-uploaded/.test(pptState_(r)) ? 'The new PPT is already uploaded. It can be changed only once.' : 'A PPT change for your team is not approved.' };
+  if (now_() > w.upClose) return { ok: false, error: 'The time to upload the new PPT is over.' };
+  let file;
+  try {
+    const folder = DriveApp.getFolderById(fileId_(r['Team folder']));
+    file = saveFile_(folder, b.file, r['Team ID'] + '_' + fileSafe_(r['Team name']), ['ppt', 'pptx', 'pdf'], MAX_PPT_MB); // same name as the original
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  } catch (err) { return { ok: false, error: err.message }; }
+  const oldId = fileId_(r['PPT link']);
+  setCell_(SH.REG, REG_HEADERS, r._row, 'PPT link', file.getUrl());
+  const at = Utilities.formatDate(new Date(), 'Asia/Kolkata', 'd MMM yyyy, h:mm a');
+  // the old PPT is deleted only after the new one is saved and linked (Drive trash: restorable for 30 days)
+  let removed = 'old PPT deleted';
+  if (oldId && oldId !== file.getId()) { try { DriveApp.getFileById(oldId).setTrashed(true); } catch (e) { removed = 'old PPT not found'; } }
+  setCell_(SH.REG, REG_HEADERS, r._row, 'PPT change', 'Re-uploaded on ' + at + ' (' + removed + ')');
+  mail_(emailsOf_(r), 'SANKALP 2.0 — New PPT received · ' + r['Team ID'], 'New PPT received',
+    '<p>Dear team,</p>' + teamHead_(r) + '<p>Your <b>new Round 1 PPT</b> was uploaded on ' + at + '. It replaces the earlier PPT, which has been deleted. Only the new file is used for screening. No further PPT changes are possible.</p>');
+  bust_();
+  return { ok: true, at };
+}
+
+/* ======================================================== FEE PAYMENT (website · QR code · manual verification)
+ * Shown on the website ONLY when the admin turns it on (Settings → Fee payment), until the last date the admin sets
+ * (the admin can extend it any time). Nothing opens by itself when a deadline passes.
+ *  1. Team leader enters the Team ID → team name, leader, members and amount appear.
+ *  2. Pays with the QR code (shown only if the admin chose to show it).
+ *  3. Enters the transaction ID (UTR), the leader email and the payment screenshot (required) → "Pending verification".
+ *  4. Admin checks the bank statement → Admin → Payments → Verify (team is marked paid; no email yet).
+ *  5. Admin sends the confirmation email (receipt + WhatsApp group link) — one team or all verified teams at once.
+ */
+const isPaid_ = (r) => r['Fee paid'] === true || String(r['Fee paid']).toUpperCase() === 'TRUE';
+const payOf_ = (r) => { try { return JSON.parse(r['Payment (JSON)'] || '{}') || {}; } catch (e) { return {}; } };
+const receiptNo_ = (r) => 'SK2-RCPT-' + String(r['Team ID'] || '').replace(/\D/g, '');
+function fmtDateTime_(iso, fb) { const t = Date.parse(iso); return isNaN(t) ? fb : Utilities.formatDate(new Date(t), 'Asia/Kolkata', 'd MMMM yyyy, h:mm a'); }
+function feeOf_(r, s) { const fee = Number((s || settings_()).feePerParticipant || 600); const n = members_(r).length; return { fee, n, amount: fee * n }; }
+function receiptHtml_(r) {
+  const p = payOf_(r); const f = feeOf_(r);
+  const row = (k, v) => '<tr><td style="padding:6px 10px;color:#64748b">' + k + '</td><td style="padding:6px 10px"><b>' + v + '</b></td></tr>';
+  return '<table cellpadding="0" style="border-collapse:collapse;font-size:14px;border:1px solid #dde3ee;border-radius:8px">' +
+    row('Receipt no.', receiptNo_(r)) + row('Team', esc_(r['Team name']) + ' (' + esc_(r['Team ID']) + ')') + row('Team leader', esc_((members_(r)[0] || {}).name || '')) +
+    row('Members', f.n + ' × ₹' + f.fee) + row('Amount paid', '₹' + (p.amount || f.amount)) + row('Transaction ID', esc_(p.utr || r['Transaction ID'] || '—')) +
+    row('Paid on', esc_(fmtDateTime_(p.at, '—'))) + row('Confirmed on', esc_(fmtDateTime_(p.confirmedAt, '—'))) + '</table>';
+}
+function payOpen_(s) {
+  if (!truthy_(s.paymentEnabled)) return 'Fee payment is not open now.';
+  if (now_() > ms_(s.paymentClosesAt, ms_('2026-12-28T23:59:59+05:30', 0))) return 'Fee payment is closed.';
+  return '';
+}
+function payEligible_(r, s) {
+  if (!s.resultsPublished) return 'Results are not out yet. Only shortlisted teams pay the fee.';
+  if (r['Status'] === 'Shortlisted') return '';
+  if (r['Status'] === 'Waitlisted' && truthy_(s.paymentAllowWaitlisted)) return '';
+  return r['Status'] === 'Waitlisted' ? 'Your team is on the waitlist. Payment opens for waitlisted teams only if places become free.' : 'Only shortlisted teams pay the fee.';
+}
+const payStateOf_ = (r) => (isPaid_(r) ? 'paid' : /^Pending/.test(String(r['Payment status'])) ? 'pending' : /^Rejected/.test(String(r['Payment status'])) ? 'rejected' : 'unpaid');
+/** Public: Team ID → name, leader, members, amount and payment state. No phone numbers or emails are returned. */
+function payLookup_(teamId) {
+  const s = settings_(); const closed = payOpen_(s); if (closed) return { ok: false, error: closed };
+  const id = clean_(teamId, 20).toUpperCase().replace(/\s+/g, '');
+  const r = regs_().find((x) => String(x['Team ID']).toUpperCase() === id);
+  if (!r) return { ok: false, error: 'No team found with this Team ID.' };
+  const el = payEligible_(r, s); if (el) return { ok: false, error: el };
+  const f = feeOf_(r, s); const st = payStateOf_(r);
+  return { ok: true, teamId: r['Team ID'], team: r['Team name'], leader: (members_(r)[0] || {}).name || '', members: f.n, fee: f.fee, amount: f.amount, state: st,
+    note: st === 'rejected' ? String(r['Payment status']).replace(/^Rejected:?\s*/, '') : '' };
+}
+/** Public: the leader submits the transaction ID after paying. */
+function paySubmit_(b) {
+  const s = settings_(); const closed = payOpen_(s); if (closed) return { ok: false, error: closed };
+  const id = clean_(b.teamId, 20).toUpperCase().replace(/\s+/g, '');
+  const r = regs_().find((x) => String(x['Team ID']).toUpperCase() === id);
+  if (!r) return { ok: false, error: 'No team found with this Team ID.' };
+  const el = payEligible_(r, s); if (el) return { ok: false, error: el };
+  if ((leaderEmail_(r)[0] || '') !== clean_(b.email, 120).toLowerCase()) return { ok: false, error: 'Enter the team leader’s email (the one given at registration). The confirmation email is sent there.' };
+  if (isPaid_(r)) return { ok: true, state: 'paid', receiptNo: receiptNo_(r) };
+  if (payStateOf_(r) === 'pending') return { ok: false, error: 'Your payment details are already waiting for verification. After verification the team leader gets the confirmation email.' };
+  const utr = clean_(b.utr, 30).toUpperCase().replace(/[\s-]+/g, '');
+  if (!/^[A-Z0-9]{10,22}$/.test(utr)) return { ok: false, error: 'Enter the transaction ID / UTR exactly as shown in your payment app (usually 12 digits).' };
+  if (regs_().some((x) => x['Team ID'] !== r['Team ID'] && String(x['Transaction ID']).toUpperCase() === utr)) return { ok: false, error: 'This transaction ID is already used by another team. Please check it.' };
+  if (!b.shot || !b.shot.data) return { ok: false, error: 'Upload the payment screenshot (image or PDF).' };
+  const f = feeOf_(r, s);
+  const prev = payOf_(r);
+  const pay = { utr, amount: f.amount, members: f.n, fee: f.fee, payer: clean_(b.payer, 80), at: new Date().toISOString(), history: (prev.history || []).concat(prev.utr ? [{ utr: prev.utr, at: prev.at, note: prev.note || '' }] : []) };
+  try { pay.shot = saveFile_(DriveApp.getFolderById(fileId_(r['Team folder'])), b.shot, r['Team ID'] + '_PAYMENT_' + utr, ['jpg', 'jpeg', 'png', 'webp', 'pdf'], 3).getUrl(); }
+  catch (err) { return { ok: false, error: 'Screenshot: ' + err.message }; }
+  setCell_(SH.REG, REG_HEADERS, r._row, 'Transaction ID', "'" + utr);
+  r['Transaction ID'] = utr;
+  setCell_(SH.REG, REG_HEADERS, r._row, 'Payment (JSON)', JSON.stringify(pay)); r['Payment (JSON)'] = JSON.stringify(pay);
+  setCell_(SH.REG, REG_HEADERS, r._row, 'Payment status', 'Pending verification'); r['Payment status'] = 'Pending verification';
+  const em = buildEmail_('paymentPending', r); mail_(leaderEmail_(r), em.subject, em.title, em.inner);
+  bust_();
+  return { ok: true, state: 'pending' };
+}
+/** Marks the fee paid (no email). A paying waitlisted team becomes Shortlisted. The admin sends the confirmation email next. */
+function confirmPay_(r, pay, how, by) {
+  pay.confirmedAt = new Date().toISOString(); pay.how = how; pay.by = by || 'Admin'; pay.receipt = receiptNo_(r); delete pay.note; delete pay.rejectedBy;
+  setCell_(SH.REG, REG_HEADERS, r._row, 'Payment (JSON)', JSON.stringify(pay)); r['Payment (JSON)'] = JSON.stringify(pay);
+  setCell_(SH.REG, REG_HEADERS, r._row, 'Fee paid', true); r['Fee paid'] = true;
+  setCell_(SH.REG, REG_HEADERS, r._row, 'Payment status', how === 'manual tick' ? 'Paid (marked by admin)' : 'Paid (verified)');
+  if (r['Status'] === 'Waitlisted') { setCell_(SH.REG, REG_HEADERS, r._row, 'Status', 'Shortlisted'); r['Status'] = 'Shortlisted'; }
+  bust_();
+}
+/** Admin: email the payment confirmation (receipt + WhatsApp link). teamIds = these teams (sent again if already sent);
+ *  no teamIds = every paid team that has not received it yet. */
+function sendPayConfirm_(b) {
+  const ids = Array.isArray(b.teamIds) && b.teamIds.length ? b.teamIds.map(String) : null;
+  let sent = 0, failed = 0, skipped = 0;
+  regs_().filter((r) => isPaid_(r) && (ids ? ids.indexOf(String(r['Team ID'])) >= 0 : true)).forEach((r) => {
+    const done = String(r['Emailed']).indexOf('Receipt ✓') >= 0;
+    if (done && !ids) { skipped++; return; }
+    const em = buildEmail_('paymentReceipt', r);
+    if (mail_(leaderEmail_(r), em.subject, em.title, em.inner)) { if (!done) addEmailed_(r, 'Receipt ✓'); sent++; } else failed++;
+  });
+  return { ok: true, sent, skipped, failed, quotaLeft: MailApp.getRemainingDailyQuota() };
+}
+/** Admin: every team that may pay, with the payment details. */
+function listPayments_() {
+  const s = settings_();
+  const rows = regs_().filter((r) => r['Status'] === 'Shortlisted' || r['Status'] === 'Waitlisted' || r['Transaction ID'] || r['Payment status'] || isPaid_(r)).map((r) => {
+    const p = payOf_(r); const f = feeOf_(r, s);
+    return { teamId: r['Team ID'], team: r['Team name'], status: r['Status'], leader: (members_(r)[0] || {}).name || '', email: leaderEmail_(r)[0] || '', phone: String((members_(r)[0] || {}).phone || '').replace(/^'/, ''),
+      members: f.n, amount: f.amount, paid: isPaid_(r), state: payStateOf_(r), payStatus: String(r['Payment status'] || ''), utr: String(r['Transaction ID'] || p.utr || ''),
+      payer: p.payer || '', at: p.at || '', confirmedAt: p.confirmedAt || '', by: p.by || '', rejectedBy: p.rejectedBy || '', shot: p.shot || '', receipt: String(r['Emailed']).indexOf('Receipt ✓') >= 0, history: p.history || [] };
+  });
+  return { ok: true, rows, open: !payOpen_(s), closedWhy: payOpen_(s), closesAt: s.paymentClosesAt || '2026-12-28T23:59:59+05:30', enabled: truthy_(s.paymentEnabled) };
+}
+/** Admin: verify (mark paid, no email) or reject (team is emailed and can submit again). Rejecting a paid team un-marks the fee. */
+function decidePayment_(b) {
+  const r = regs_().find((x) => x['Team ID'] === clean_(b.teamId, 20));
+  if (!r) return { ok: false, error: 'Team not found.' };
+  const p = payOf_(r);
+  if (b.approve) {
+    if (isPaid_(r)) return { ok: false, error: 'This team is already marked paid.' };
+    if (!p.utr && !r['Transaction ID']) { p.utr = ''; p.amount = feeOf_(r).amount; p.at = new Date().toISOString(); }
+    confirmPay_(r, p, p.utr || r['Transaction ID'] ? 'verified' : 'manual tick', b.by || 'Admin');
+    return { ok: true };
+  }
+  const note = clean_(b.note, 300) || 'The transaction could not be found.';
+  p.note = note; p.rejectedAt = new Date().toISOString(); p.rejectedBy = b.by || 'Admin'; delete p.by; delete p.confirmedAt;
+  setCell_(SH.REG, REG_HEADERS, r._row, 'Payment (JSON)', JSON.stringify(p)); r['Payment (JSON)'] = JSON.stringify(p);
+  setCell_(SH.REG, REG_HEADERS, r._row, 'Payment status', 'Rejected: ' + note);
+  setCell_(SH.REG, REG_HEADERS, r._row, 'Fee paid', false);
+  const em = buildEmail_('paymentRejected', r); mail_(leaderEmail_(r), em.subject, em.title, em.inner);
+  setCell_(SH.REG, REG_HEADERS, r._row, 'Transaction ID', ''); // the team can submit a correct ID again
+  bust_();
   return { ok: true };
 }
 
@@ -1291,4 +1552,56 @@ function viewerData_(b) {
     members: members_(r).map((m) => ({ name: m.name, roll: m.roll, branch: m.branch, batch: m.batch, year: m.year, section: m.section, phone: m.phone.replace(/^'/, ''), email: m.email, idCard: m.idCard })),
   }));
   return { ok: true, name: (viewers_().find((v) => v.username === u) || {}).name || u, teams, at: new Date().toISOString() };
+}
+
+/* ======================================================================== FINANCE TEAM DASHBOARD (/finance)
+ * Admin creates logins for the finance team (Admin → Payments → Finance team logins; config "finance", private,
+ * passwords stored only as salted hashes). Finance members see every team that can pay, check the transaction ID and
+ * screenshot with the account statement, and Verify (mark paid) or Reject. Their decision is the same as the admin's:
+ * "Fee paid" is ticked in the sheet, so it shows at once in Admin → Payments, the shortlist on the website (✓) and the
+ * help desk view. Confirmation emails are sent by the admin, unless the admin allows the finance team to send them too.
+ */
+const finUsers_ = () => (getConfig_().finance || []);
+function listFinance_() {
+  return { ok: true, users: finUsers_().map((v) => ({ username: v.username, name: v.name, active: v.active !== false, created: v.created })), canEmail: truthy_(settings_().financeCanEmail) };
+}
+function saveFinance_(b) {
+  const u = clean_(b.username, 40).toLowerCase().replace(/[^a-z0-9._-]/g, '');
+  if (u.length < 3) return { ok: false, error: 'Username: at least 3 letters or numbers.' };
+  const list = finUsers_(); const ex = list.find((v) => v.username === u);
+  if (!ex && String(b.password || '').length < 6) return { ok: false, error: 'Password: at least 6 characters.' };
+  const v = ex || { username: u, created: new Date().toISOString() };
+  v.name = clean_(b.name, 80) || v.name || u; v.active = b.active !== false;
+  if (b.password) { if (String(b.password).length < 6) return { ok: false, error: 'Password: at least 6 characters.' }; v.salt = Utilities.getUuid().slice(0, 8); v.hash = hash_(v.salt, String(b.password)); }
+  if (!ex) list.push(v);
+  setConfigKey_('finance', list);
+  return { ok: true };
+}
+function deleteFinance_(b) { setConfigKey_('finance', finUsers_().filter((v) => v.username !== String(b.username))); return { ok: true }; }
+function financeLogin_(b) {
+  const c = CacheService.getScriptCache(); const fails = Number(c.get('ffails') || 0);
+  if (fails >= 20) return { ok: false, error: 'Too many attempts. Try again in 10 minutes.' };
+  const v = finUsers_().find((x) => x.username === String(b.username || '').trim().toLowerCase() && x.active !== false);
+  if (!v || hash_(v.salt, String(b.password || '')) !== v.hash) { c.put('ffails', String(fails + 1), 600); Utilities.sleep(700); return { ok: false, error: 'Wrong username or password, or access removed.' }; }
+  const token = Utilities.getUuid(); c.put('ftok_' + token, v.username, 10 * 3600);
+  return { ok: true, token, name: v.name };
+}
+function finUser_(token) {
+  const u = CacheService.getScriptCache().get('ftok_' + String(token || ''));
+  const v = u && finUsers_().find((x) => x.username === u && x.active !== false);
+  if (!v) { const e = new Error('Session expired. Please log in again.'); e.expired = true; throw e; }
+  return v;
+}
+function financeData_(b) {
+  let v; try { v = finUser_(b.token); } catch (e) { return { ok: false, error: e.message, expired: true }; }
+  return Object.assign(listPayments_(), { name: v.name, canEmail: truthy_(settings_().financeCanEmail), at: new Date().toISOString() });
+}
+function financeDecide_(b) {
+  let v; try { v = finUser_(b.token); } catch (e) { return { ok: false, error: e.message, expired: true }; }
+  return decidePayment_(Object.assign({}, b, { by: v.name + ' (finance)' }));
+}
+function financeSend_(b) {
+  let v; try { v = finUser_(b.token); } catch (e) { return { ok: false, error: e.message, expired: true }; }
+  if (!truthy_(settings_().financeCanEmail)) return { ok: false, error: 'Confirmation emails are sent by the admin.' };
+  return sendPayConfirm_(b);
 }

@@ -14,6 +14,7 @@ import { Mentors } from './sections/Mentors';
 import { Problems } from './sections/Problems';
 import { Register } from './sections/Register';
 import { Results } from './sections/Results';
+import { Payment } from './sections/Payment';
 import { Cta, Footer } from './sections/Footer';
 import { Hero } from './sections/Hero';
 import { Prizes } from './sections/Prizes';
@@ -46,6 +47,7 @@ export default function App() {
         <Problems now={now} />
         <Register now={now} />
         <Results now={now} />
+        <Payment now={now} />
         <Rounds />
         <PixelDivider id="d2" />
         <Schedule now={now} />

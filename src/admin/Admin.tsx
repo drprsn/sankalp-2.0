@@ -1,4 +1,4 @@
-import { Activity, Headset, ListChecks, CheckCircle2, Download, Gavel, KeyRound, Repeat2, UserCog, ExternalLink, Eye, EyeOff, FileJson, Image as ImageIcon, Loader2, LogOut, Mail, Megaphone, Plus, RefreshCw, Save, Settings, Trash2, Upload, Users } from 'lucide-react';
+import { Activity, Wallet, Headset, ListChecks, CheckCircle2, Download, Gavel, KeyRound, Repeat2, UserCog, ExternalLink, Eye, EyeOff, FileJson, Image as ImageIcon, Loader2, LogOut, Mail, Megaphone, Plus, RefreshCw, Save, Settings, Trash2, Upload, Users } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { API_URL, EVENT } from '../config/event';
@@ -10,6 +10,8 @@ import { BUILTIN, normFields, type FieldDef as MField } from '../data/fields';
 import { isStudentLevel, roleOf, type TeamGroup } from '../data/team';
 import { LevelsPanel } from './LevelsPanel';
 import { EmailsTab, SendPreviewModal } from './EmailsTab';
+import { PaymentsTab } from './PaymentsTab';
+import { DeadlineEdit } from './DeadlineEdit';
 
 type Row = Record<string, string | number | boolean> & { 'Team ID': string };
 type Cfg = Record<string, unknown> & { settings?: Record<string, unknown> };
@@ -139,7 +141,7 @@ function ShortlistPanel({ call, onDone, saveKey }: { call: Call; onDone: () => v
         </motion.div>
       )}</AnimatePresence>
       {pv && <SendPreviewModal fresh call={call} saveKey={saveKey} note={`Shortlisted: ${sl.length} · Waitlisted: ${wlList.length} · Not shortlisted: ${ns.length}. Statuses are set and these emails go to the team leaders.${publish ? ' The shortlist will also be shown on the website.' : ''}`}
-        items={[{ key: 'shortlisted', count: sl.length }, { key: 'waitlisted', count: wlList.length }, { key: 'notShortlisted', count: ns.length }].filter((x) => x.count > 0)}
+        items={[{ key: 'shortlisted', count: sl.length, teamIds: [...inSl] }, { key: 'waitlisted', count: wlList.length, teamIds: [...inWl] }, { key: 'notShortlisted', count: ns.length, teamIds: ns.map((x) => x.teamId) }].filter((x) => x.count > 0)}
         onClose={(go) => { setPv(false); if (go) apply(true); }} />}
     </div>
   );
@@ -217,6 +219,8 @@ function Registrations({ call, cfg, saveSettings, saveKey }: { call: Call; cfg: 
         <button onClick={csv} className="btn-ghost !py-2"><Download size={14} /> Export CSV</button>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.03] p-3 text-sm">
+        <DeadlineEdit label="Registration closes" value={String(cfg.settings?.registrationCloses ?? EVENT.registrationCloses)} onSave={(v) => saveSettings({ ...cfg.settings, registrationCloses: v })} />
+        <span className="mx-2 hidden h-5 w-px bg-white/15 sm:block" />
         <span className="mr-2">Results on website: <b className={published ? 'text-brand-lime' : 'text-amber-300'}>{published ? 'PUBLISHED' : 'hidden'}</b></span>
         <button onClick={() => saveSettings({ ...cfg.settings, resultsPublished: !published })} className="btn-ghost !px-3 !py-1.5 text-xs">{published ? 'Hide results' : 'Publish results'}</button>
         <span className="mx-2 hidden h-5 w-px bg-white/15 sm:block" />
@@ -290,7 +294,7 @@ const GROUPS: { title: string; fields: FieldDef[] }[] = [
     { k: 'venue', l: 'Venue', type: 'text' }, { k: 'introEnabled', l: 'Show poster intro before the website', type: 'bool' },
   ] },
   { title: 'Dates and times (IST)', fields: [
-    { k: 'registrationOpens', l: 'Registration opens', type: 'datetime' }, { k: 'registrationCloses', l: 'Registration closes', type: 'datetime' },
+    { k: 'registrationOpens', l: 'Registration opens', type: 'datetime' }, { k: 'registrationCloses', l: 'Registration closes (extend any time)', type: 'datetime' },
     { k: 'resultsPublishAt', l: 'Shortlist shown from', type: 'datetime' }, { k: 'dayRevealAt', l: 'Event-day problems revealed at', type: 'datetime' },
     { k: 'start', l: 'Hackathon starts (hour 0)', type: 'datetime' }, { k: 'end', l: 'Code freeze (hour 24)', type: 'datetime' },
     { k: 'changeRequestsCloseAt', l: 'Change requests close', type: 'datetime' },
@@ -301,9 +305,24 @@ const GROUPS: { title: string; fields: FieldDef[] }[] = [
     { k: 'teamIdStart', l: 'Team IDs start from (number)', type: 'number', hint: 'Default 201 → SANKALP201. After deleting test teams the next ID is the highest remaining + 1, never below this number.' }, { k: 'resultsPublished', l: 'Show shortlisted / waitlisted teams on website', type: 'bool' },
     { k: 'showSubmissions', l: 'Show list of Round 1 submissions on website (team, problem, departments — no marks)', type: 'bool' },
     { k: 'showEventScores', l: 'Show Round 2 marks (2A, 2B, 2C) of shortlisted teams on website — Round 1 screening marks are never shown', type: 'bool' },
-    { k: 'whatsappShortlisted', l: 'WhatsApp group link — shortlisted (private)', type: 'url', hint: 'Shown only to shortlisted teams (status check + email).' },
+    { k: 'whatsappShortlisted', l: 'WhatsApp group link — shortlisted (private)', type: 'url', hint: 'Shown only to shortlisted teams. When Fee payment on the website is on, it is given only after the payment is confirmed (receipt email + website).' },
     { k: 'whatsappWaitlisted', l: 'WhatsApp group link — waitlisted (private)', type: 'url' },
     { k: 'paymentLink', l: 'Fee payment link (private)', type: 'url' },
+  ] },
+  { title: 'Fee payment on the website (QR code)', fields: [
+    { k: 'paymentEnabled', l: 'Show the Fee payment section on the website', type: 'bool', hint: 'Nothing opens by itself: the section appears only when this is on, and accepts payments until the last date below (extend it any time). Only shortlisted teams (and waitlisted teams, if allowed) can pay. Every payment is verified by the admin in Admin → Payments.' },
+    { k: 'paymentShowQr', l: 'Show the QR code', type: 'bool', hint: 'Turn off to hide the QR code (e.g. while changing the account). Teams who already paid can still enter their transaction ID.' },
+    { k: 'paymentQr', l: 'Payment QR code', type: 'image', hint: 'Upload a clear image of the UPI QR code. “Upload new” replaces it on the website at once (after Save settings).' },
+    { k: 'paymentPayee', l: 'Payee name shown under the QR (optional)', type: 'text' },
+    { k: 'paymentUpiId', l: 'UPI ID shown under the QR (optional)', type: 'text' },
+    { k: 'paymentClosesAt', l: 'Last date and time to pay (extend any time)', type: 'datetime' },
+    { k: 'paymentAllowWaitlisted', l: 'Waitlisted teams can also pay now', type: 'bool', hint: 'Turn on when places are offered to the waitlist. A waitlisted team becomes Shortlisted when its payment is confirmed.' },
+    { k: 'paymentNote', l: 'Note under the QR code (optional)', type: 'text' },
+  ] },
+  { title: 'PPT re-upload (one time per team)', fields: [
+    { k: 'pptChangeEnabled', l: 'Team leaders can ask to change the Round 1 PPT', type: 'bool', hint: 'Website → Team status → Change PPT. You approve or reject each request once in Change requests; an approved team can upload a new PPT once.' },
+    { k: 'pptChangeCloseAt', l: 'Last time to ask for a PPT change', type: 'datetime' },
+    { k: 'pptUploadCloseAt', l: 'Last time to upload the approved new PPT', type: 'datetime', hint: 'Keep this before the screening starts.' },
   ] },
   { title: 'Departments', fields: [
     { k: 'deptList', l: 'Departments shown on the website (comma-separated)', type: 'text', hint: 'Used in both department circles, the registration Branch list and the counts. Leave empty for the built-in list: CSE, DE, IECT, ECE, ME, EEE, CHEM, CIVIL, MBA. Removing a department does not change existing registrations.' },
@@ -367,7 +386,7 @@ function SettingsTab({ cfg, saveSettings, call }: { cfg: Cfg; saveSettings: (s: 
       <BackupCard call={call} />
       <PasswordCard call={call} />
       <div className="sticky bottom-4 flex flex-wrap items-center gap-3">
-        <button onClick={async () => { if (!confirm('Reset dates, texts and numbers to the website defaults? WhatsApp links, payment link, results and pause switches are kept.')) return; const keep = ['whatsappShortlisted', 'whatsappWaitlisted', 'paymentLink', 'resultsPublished', 'registrationPaused', 'registrationForceOpen', 'showSubmissions', 'showEventScores', 'mentorChoiceEnabled', 'mentorCap']; const k: Record<string, unknown> = { ...DEFAULTS.settings }; keep.forEach((x) => { if (s[x] !== undefined) k[x] = s[x]; }); setS(k); setBusy('save'); await saveSettings(k); setBusy(''); setMsg('Reset to website defaults.'); }} className="btn-ghost">Reset to website defaults</button>
+        <button onClick={async () => { if (!confirm('Reset dates, texts and numbers to the website defaults? WhatsApp links, payment link, results and pause switches are kept.')) return; const keep = ['whatsappShortlisted', 'whatsappWaitlisted', 'paymentLink', 'paymentEnabled', 'paymentShowQr', 'paymentQr', 'paymentPayee', 'paymentUpiId', 'paymentClosesAt', 'paymentAllowWaitlisted', 'resultsPublished', 'registrationPaused', 'registrationForceOpen', 'showSubmissions', 'showEventScores', 'mentorChoiceEnabled', 'mentorCap']; const k: Record<string, unknown> = { ...DEFAULTS.settings }; keep.forEach((x) => { if (s[x] !== undefined) k[x] = s[x]; }); setS(k); setBusy('save'); await saveSettings(k); setBusy(''); setMsg('Reset to website defaults.'); }} className="btn-ghost">Reset to website defaults</button>
         <button onClick={async () => { setBusy('save'); await saveSettings(s); setBusy(''); setMsg('Saved. The website shows the change on the next page load.'); }} className="btn-primary">{busy === 'save' ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />} Save settings</button>
         {msg && <span className="text-sm text-brand-lime">{msg}</span>}
       </div>
@@ -628,14 +647,14 @@ function RequestsTab({ call }: { call: Call }) {
     const note = prompt(approve ? 'Approve — optional note to the team:' : 'Reject — reason for the team:') ?? null;
     if (note === null) return;
     setBusy(true); const r = await call({ action: 'decideRequest', requestId: q['Request ID'], approve, note });
-    if (r) setMsg(`${q['Request ID']} ${approve ? 'approved and applied' : 'rejected'}. The team has been emailed.`); await load();
+    if (r) setMsg(`${q['Request ID']} ${approve ? (q['Type'] === 'PPT re-upload' ? 'approved — the leader can now upload the new PPT once' : 'approved and applied') : 'rejected'}. The team has been emailed.`); await load();
   };
   const pending = rows.filter((q) => q['Status'] === 'Pending').length;
   return (
     <div>
       <div className="flex items-center gap-3"><p className="font-display text-xl font-semibold">Change requests</p><span className="rounded-full bg-amber-300/15 px-3 py-1 text-xs text-amber-300">{pending} pending</span>
         <button onClick={load} className="btn-ghost !py-1.5 text-xs"><RefreshCw size={12} className={busy ? 'animate-spin' : ''} /> Refresh</button></div>
-      <p className="mt-1 text-sm text-slate-400">Each team can raise only one request (team name or one member). Approving applies the change to the Sheet and emails all members.</p>
+      <p className="mt-1 text-sm text-slate-400">Each team can raise one change request (team name or one member) and, separately, one PPT re-upload request. Each request is decided once. Approving a change applies it to the Sheet; approving a PPT request lets the leader upload a new PPT once. All members are emailed.</p>
       {msg && <p className="mt-3 text-sm text-brand-cyan">{msg}</p>}
       <div className="mt-5 space-y-3">
         {rows.map((q) => {
@@ -645,9 +664,9 @@ function RequestsTab({ call }: { call: Call }) {
               <div className="flex flex-wrap items-center gap-2 text-xs"><span className="font-mono">{q['Request ID']}</span><span className="rounded-full bg-white/10 px-2 py-0.5">{q['Type']}</span>
                 <span className={q['Status'] === 'Pending' ? 'text-amber-300' : q['Status'] === 'Approved' ? 'text-brand-lime' : 'text-red-300'}>{q['Status']}</span><span className="text-slate-500">{new Date(q['Requested at']).toLocaleString('en-IN')}</span></div>
               <p className="mt-2 font-semibold">{q['Team ID']} · {q['Team name']}</p>
-              <p className="mt-1 text-sm text-slate-300">{q['Type'] === 'Team name' ? <>Rename to <b>{d.newName}</b></> : <>Replace <b>{d.oldMember?.name}</b> ({d.oldMember?.roll}) with <b>{d.newMember?.name}</b> ({d.newMember?.roll} · {d.newMember?.branch} · {d.newMember?.batch} · {d.newMember?.phone} · {d.newMember?.email}) {d.newMember?.idCard && <a href={d.newMember.idCard} target="_blank" rel="noopener noreferrer" className="text-brand-cyan underline">ID card</a>}</>}</p>
+              <p className="mt-1 text-sm text-slate-300">{q['Type'] === 'PPT re-upload' ? <>Replace the Round 1 PPT. {d.oldPpt && <a href={d.oldPpt} target="_blank" rel="noopener noreferrer" className="text-brand-cyan underline">Current PPT</a>} <span className="text-xs text-slate-400">· Approve = the leader can upload a new PPT once; it replaces the current PPT, which is then deleted automatically.</span></> : q['Type'] === 'Team name' ? <>Rename to <b>{d.newName}</b></> : <>Replace <b>{d.oldMember?.name}</b> ({d.oldMember?.roll}) with <b>{d.newMember?.name}</b> ({d.newMember?.roll} · {d.newMember?.branch} · {d.newMember?.batch} · {d.newMember?.phone} · {d.newMember?.email}) {d.newMember?.idCard && <a href={d.newMember.idCard} target="_blank" rel="noopener noreferrer" className="text-brand-cyan underline">ID card</a>}</>}</p>
               <p className="mt-1 text-xs text-slate-400">Reason: {q['Reason']}{q['Admin note'] ? ` · Note: ${q['Admin note']}` : ''}</p>
-              {q['Status'] === 'Pending' && <div className="mt-3 flex gap-2"><button onClick={() => decide(q, true)} className="btn-primary !px-4 !py-1.5 text-xs">Approve & apply</button><button onClick={() => decide(q, false)} className="btn-ghost !px-4 !py-1.5 text-xs">Reject</button></div>}
+              {q['Status'] === 'Pending' && <div className="mt-3 flex gap-2"><button onClick={() => decide(q, true)} className="btn-primary !px-4 !py-1.5 text-xs">{q['Type'] === 'PPT re-upload' ? 'Approve (allow one upload)' : 'Approve & apply'}</button><button onClick={() => decide(q, false)} className="btn-ghost !px-4 !py-1.5 text-xs">Reject</button></div>}
             </div>
           );
         })}
@@ -1191,7 +1210,7 @@ function TeamTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Cal
 type Call = <T = Record<string, unknown>>(body: Record<string, unknown>) => Promise<(T & { ok: boolean }) | null>;
 type SaveKey = (key: string, value: unknown) => Promise<boolean>;
 const TABS = [
-  { id: 'regs', l: 'Registrations', i: Users }, { id: 'requests', l: 'Change requests', i: Repeat2 }, { id: 'jury', l: 'Jury', i: Gavel }, { id: 'progress', l: 'Progress', i: Activity }, { id: 'team', l: 'Team & faculty', i: UserCog }, { id: 'helpdesk', l: 'Help desk', i: Headset }, { id: 'emails', l: 'Emails', i: Mail }, { id: 'settings', l: 'Settings', i: Settings },
+  { id: 'regs', l: 'Registrations', i: Users }, { id: 'requests', l: 'Change requests', i: Repeat2 }, { id: 'payments', l: 'Payments', i: Wallet }, { id: 'jury', l: 'Jury', i: Gavel }, { id: 'progress', l: 'Progress', i: Activity }, { id: 'team', l: 'Team & faculty', i: UserCog }, { id: 'helpdesk', l: 'Help desk', i: Headset }, { id: 'emails', l: 'Emails', i: Mail }, { id: 'settings', l: 'Settings', i: Settings },
   { id: 'updates', l: 'Announcements', i: Megaphone }, { id: 'content', l: 'Content', i: FileJson },
 ] as const;
 
@@ -1248,6 +1267,7 @@ export default function Admin() {
             {tab === 'regs' && <Registrations call={call} cfg={cfg} saveSettings={saveSettings} saveKey={saveKey} />}
             {tab === 'emails' && <EmailsTab call={call} saveKey={saveKey} />}
             {tab === 'requests' && <RequestsTab call={call} />}
+            {tab === 'payments' && <PaymentsTab call={call} cfg={cfg} saveSettings={saveSettings} saveKey={saveKey} />}
             {tab === 'jury' && <JuryTab call={call} cfg={cfg} saveKey={saveKey} />}
             {tab === 'progress' && <ProgressTab call={call} saveKey={saveKey} cfg={cfg} />}
             {tab === 'team' && <TeamTab cfg={cfg} saveKey={saveKey} call={call} />}

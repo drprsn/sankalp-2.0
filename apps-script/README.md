@@ -1,5 +1,79 @@
 # SANKALP 2.0 — Google backend setup
 
+## ⚡ Update 32 (approved PPT change replaces and deletes the old PPT · safety notes)
+
+1. Script → paste `Code.gs` → Ctrl + S → Deploy → Manage deployments → Edit → New version → Deploy.
+   (If Updates 29–31 were not installed yet, run **setup** once first.)
+2. Website: copy the zip → `git add .` → `git commit -m "Update 32"` → `git push`.
+
+- **PPT change:** after the admin approves a request, the leader uploads the new PPT once. The new file gets the same
+  name as the original, the sheet's PPT link points to it, and the **old PPT is deleted automatically** (moved to
+  Drive trash — restorable for 30 days if ever needed). Judges and the admin see only the new PPT.
+- **Access is given by the admin only:** judge, mentor, help desk (/desk) and finance (/finance) logins and team
+  dashboard codes can be created, turned off or removed only from the admin panel. There is no self sign-up.
+- **Existing registrations are never disturbed:** setup only adds missing columns at the END of the sheet and never
+  moves, rewrites or reorders team rows or existing columns (columns are found by their header name, so a column
+  inserted by hand is also safe). A full backup copy of the sheet is saved before setup runs. Tested on a sheet with
+  existing teams: 0 existing cells changed.
+
+## ⚡ Update 31 (finance team dashboard · /finance)
+
+1. Script → paste `Code.gs` → Ctrl + S → Deploy → Manage deployments → Edit → New version → Deploy.
+   (If Updates 29–30 were not installed yet, run **setup** once first.)
+2. Website: copy the zip → `git add .` → `git commit -m "Update 31"` → `git push`.
+3. Admin → Payments → **Finance team logins**: add a login (name, username, password) for each finance team member.
+   Optional: tick “Finance team can also send the confirmation emails”.
+4. Share the link **https://sankalp2027.vercel.app/finance** and each member’s login.
+
+What the finance team sees: every shortlisted team (and waitlisted teams that can pay) with amount, transaction ID,
+payment screenshot and status; counts; total confirmed vs expected; CSV export. They **Verify · mark paid** or **Reject**.
+A verified team is marked paid at once everywhere: Admin → Registrations / Payments, the website shortlist (✓ = fee
+paid, place confirmed), the help desk view and the team’s own status check. Every decision records who made it
+(e.g. “by Dr. N. Gopi Chand (finance)”). Logins can be turned off, reset or removed any time; passwords are stored only
+as salted hashes and are never shown on the website.
+
+## ⚡ Update 30 (fee payment: manual verification only · quick deadline controls)
+
+1. Script → paste `Code.gs` → Ctrl + S → Deploy → Manage deployments → Edit → New version → Deploy (if Update 29 was not
+   installed yet, run **setup** once first — see below).
+2. Website: copy the zip → `git add .` → `git commit -m "Update 30"` → `git push`.
+
+How fee payment works now:
+- The Fee payment section appears on the website **only when the admin switches it on** (Admin → Payments → *Show on
+  website*, or Settings → Fee payment). It does not open by itself when registration closes. It closes after the
+  **last date to pay**, which the admin can extend any time (Admin → Payments → *Last date to pay*).
+- Team leader: Team ID → team, leader, members, amount → pays with the QR code → enters the transaction ID and
+  uploads the payment **screenshot (required)** → "Pending verification" (an acknowledgement email is sent).
+- Admin → Payments: check the transaction ID and screenshot with the account statement → **Verify · mark paid**
+  (no email yet) → **Send confirmation email** (receipt + WhatsApp group link) for one team, or
+  **Send confirmation to N paid teams** at once (preview with every recipient first). Reject = the leader is emailed to
+  submit again. There is no automatic confirmation.
+- Registration closing date: extend it in Admin → Registrations (*Registration closes* → Save date) or Settings.
+  PPT change requests stay open at least until registration closes.
+
+## ⚡ Update 29 (one-time PPT re-upload · email check with every recipient · fee payment with QR code)
+
+1. Script → paste `Code.gs` → Ctrl + S → run **setup** (backup first; adds 4 columns at the END of Registrations:
+   PPT change, Payment status, Transaction ID, Payment (JSON) — no existing data moves). Deploy → Manage deployments →
+   Edit → New version → Deploy.
+2. Website: copy the zip → `git add .` → `git commit -m "Update 29"` → `git push`.
+3. Admin → Settings → **Fee payment on the website (QR code)**: upload the QR, set payee / UPI ID, last date, choose
+   automatic or manual confirmation → Save. Turn on **Show the Fee payment section** when payment should start (it works
+   only after registration closes). Set the WhatsApp link (shortlisted) — it is now given after the payment.
+4. Admin → Settings → **PPT re-upload**: check the two last times (asking / uploading). Requests appear in Change requests.
+5. If you edited the "Shortlisted" email before, open Admin → Emails → Shortlisted and check the payment step.
+
+What is new:
+- **PPT re-upload (one time):** website → Team status → Change PPT. Leader asks once → admin approves/rejects once →
+  leader uploads a new PPT once. The old file stays in the team folder; "PPT link" points to the new file.
+- **Email check before sending:** "Email shortlisted / waitlisted / not shortlisted" (and the shortlist panel) show every
+  team that will receive the email — Team ID, team, leader, email, already-emailed — and the exact email for any team.
+- **Fee payment:** Team ID → team, leader, members, amount → QR code → transaction ID (+ optional screenshot) →
+  automatic: receipt + WhatsApp link at once; manual: Admin → **Payments** → Verify & send receipt / Reject.
+  Payments tab: counts, total received, CSV export to match with the bank statement, resend receipt, mark paid.
+  Note: a UPI QR code cannot confirm a payment by itself, so automatic mode trusts the transaction ID entered
+  (repeats are blocked). Manual verification is safer.
+
 ## ⚡ Update 23 (registration data protection · backups · editable section texts · MVGR-only notice)
 
 1. Script → paste `Code.gs` → Ctrl + S → run **setup** (it first saves a full backup copy of the sheet, then installs a

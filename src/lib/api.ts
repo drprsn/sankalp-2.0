@@ -31,7 +31,11 @@ export const SETTING_KEYS = [
   'prizePool', 'feePerParticipant', 'prizeNote', 'tagline', 'logo', 'logoSmall',
   'heroLead', 'aboutLead', 'footerTagline', 'changeRequestsCloseAt', 'introEnabled', 'registrationPaused', 'registrationForceOpen', 'venue', 'datesLabel',
   'mentorChoiceEnabled', 'mentorCap', 'showSubmissions', 'showEventScores', 'missionLead', 'deptList',
+  'pptChangeEnabled', 'pptChangeCloseAt', 'pptUploadCloseAt',
 ] as const;
+/** Fee payment settings: always taken from the latest server copy (an empty or hidden value goes back to the default). */
+export const PAY_KEYS = ['paymentEnabled', 'paymentShowQr', 'paymentQr', 'paymentUpiId', 'paymentPayee', 'paymentNote', 'paymentClosesAt', 'paymentAllowWaitlisted'] as const;
+export const on = (v: unknown) => v === true || String(v) === 'true';
 export const LINK_KEYS = ['email', 'instagram', 'rulebook', 'consentLetter', 'pptTemplate', 'problemStatements'] as const;
 
 /** Lists the admin panel can replace, with the built-in defaults. */
@@ -42,6 +46,7 @@ export const LISTS = {
   posters: POSTERS, missionBadges: MISSION_BADGES, roundSteps: ROUND_STEPS, checklist: CHECKLIST, marquee: MARQUEE, editions: EDITIONS, partnerPerks: PARTNER_PERKS, rules: RULE_GROUPS, facilities: FACILITIES, bring: BRING_LIST, pptStructure: PPT_STRUCTURE, functionalities: FUNCTIONS, aboutStats: ABOUT_STATS, whyCards: WHY_CARDS, domains: DOMAINS, dayFlow: DAY_FLOW, guidelines: GUIDELINES, labs: ['Babbage Lab', 'Codd Lab', 'Panini Lab', 'Turing Lab', 'Lee Lab'],
 } as const;
 export const DEFAULTS = JSON.parse(JSON.stringify({ ...LISTS, criteria: CRITERIA, settings: { ...EVENT, ...LINKS } }));
+const PAY_DEFAULTS = Object.fromEntries(PAY_KEYS.map((k) => [k, (EVENT as Record<string, unknown>)[k]])) as Record<(typeof PAY_KEYS)[number], unknown>;
 
 /** Help desk shown on the website: people and details chosen by the admin (sent by the server already filtered). */
 export type HelpPerson = { name: string; phone?: string; role?: string; func?: string; dept?: string; roll?: string; email?: string };
@@ -128,6 +133,10 @@ export function applyRemote(c: RemoteConfig) {
   const ev = EVENT as Record<string, unknown>;
   const ln = LINKS as Record<string, unknown>;
   for (const k of SETTING_KEYS) if (s[k] !== undefined && s[k] !== '') ev[k] = k === 'prizePool' || k === 'feePerParticipant' || k === 'mentorCap' ? Number(s[k]) : s[k];
+  for (const k of PAY_KEYS) ev[k] = s[k] !== undefined && s[k] !== '' ? s[k] : PAY_DEFAULTS[k];
+  const pi = NAV.findIndex((n) => n.href === '#payment');
+  if (on(ev.paymentEnabled) && pi < 0) NAV.splice(Math.max(0, NAV.findIndex((n) => n.href === '#faq')), 0, { label: 'Pay fee', href: '#payment' });
+  if (!on(ev.paymentEnabled) && pi >= 0) NAV.splice(pi, 1);
   MENTOR_STATE.enabled = ev.mentorChoiceEnabled === undefined ? true : String(ev.mentorChoiceEnabled) !== 'false';
   MENTOR_STATE.cap = Number(ev.mentorCap) > 0 ? Number(ev.mentorCap) : 2;
   if (c.mentorLoad) MENTOR_STATE.load = c.mentorLoad;

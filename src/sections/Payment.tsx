@@ -1,0 +1,149 @@
+import { AnimatePresence, motion } from 'framer-motion';
+import { AlertCircle, Check, CheckCircle2, Clock, Loader2, QrCode, Receipt, Search, Upload, Wallet } from 'lucide-react';
+import { useState } from 'react';
+import { EVENT } from '../config/event';
+import { api, apiGet, apiReady, on, prepareIdCard } from '../lib/api';
+import { head } from '../lib/texts';
+import { t } from '../lib/time';
+import { Reveal, SectionHead } from '../components/ui';
+import { inputCls } from './Register';
+
+type Team = { teamId: string; team: string; leader: string; members: number; fee: number; amount: number; state: 'paid' | 'pending' | 'rejected' | 'unpaid'; note: string };
+type Done = { state: 'paid' | 'pending'; receiptNo?: string };
+
+const rupee = (n: number) => '₹' + Number(n).toLocaleString('en-IN');
+const when = (iso: string) => { const d = new Date(iso); return isNaN(+d) ? iso : d.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }); };
+
+/**
+ * Fee payment for shortlisted teams. Shown ONLY when the admin turns it on (Settings → Fee payment or Admin → Payments).
+ * 1. Team ID → team name, leader, members, amount. 2. Pay with the QR code. 3. Transaction ID + screenshot →
+ * the admin verifies, marks the team paid and sends the confirmation email (receipt + WhatsApp group link).
+ */
+export function Payment({ now }: { now: number }) {
+  const ev = EVENT as Record<string, unknown>;
+  if (!on(ev.paymentEnabled)) return null;
+  const closesAt = t(String(ev.paymentClosesAt || ''));
+  const state = closesAt && now > closesAt ? 'closed' : 'open';
+  return (
+    <section id="payment" className="section">
+      <div className="container-x max-w-5xl">
+        <SectionHead center {...head('payment')} />
+        <Reveal className="mt-10">
+          {state === 'open' ? <PayDesk /> : (
+            <div className="card text-center">
+              <Clock className="mx-auto text-brand-cyan" />
+              <p className="mt-3 font-display text-lg font-semibold">Fee payment is closed</p>
+              <p className="mt-1 text-sm text-slate-400">Contact the help desk if you have a question about your payment.</p>
+            </div>
+          )}
+        </Reveal>
+      </div>
+    </section>
+  );
+}
+
+function PayDesk() {
+  const ev = EVENT as Record<string, unknown>;
+  const qr = on(ev.paymentShowQr) && String(ev.paymentQr || '') ? String(ev.paymentQr) : '';
+  const [id, setId] = useState(''); const [team, setTeam] = useState<Team | null>(null);
+  const [email, setEmail] = useState(''); const [utr, setUtr] = useState(''); const [payer, setPayer] = useState(''); const [shot, setShot] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [done, setDone] = useState<Done | null>(null);
+
+  const find = async () => {
+    setErr(''); setTeam(null); setDone(null); setBusy(true);
+    try { const r = await apiGet<Team>({ action: 'payLookup', teamId: id.trim() }); if (!r.ok) throw new Error(r.error); setTeam(r); }
+    catch (e) { setErr(e instanceof Error && e.message ? e.message : 'Could not find the team. Try again.'); } finally { setBusy(false); }
+  };
+  const submit = async () => {
+    setErr('');
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) { setErr('Enter the team leader’s email.'); return; }
+    if (!/^[A-Za-z0-9\s-]{10,26}$/.test(utr.trim())) { setErr('Enter the transaction ID / UTR from your payment app (usually 12 digits).'); return; }
+    if (!shot) { setErr('Upload the payment screenshot (image or PDF).'); return; }
+    if (shot.size > 3 * 1048576 && shot.type === 'application/pdf') { setErr('The screenshot PDF must be under 3 MB.'); return; }
+    setBusy(true);
+    try {
+      const r = await api<Done>({ action: 'paySubmit', teamId: team!.teamId, email: email.trim(), utr: utr.trim(), payer: payer.trim(), shot: await prepareIdCard(shot) });
+      if (!r.ok) throw new Error(r.error);
+      setDone(r);
+    } catch (e) { setErr(e instanceof Error && e.message ? e.message : 'Could not submit. Try again.'); } finally { setBusy(false); }
+  };
+
+  return (
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_1.1fr]">
+      {/* step 1: team */}
+      <div className="card">
+        <div className="flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-yellow text-ink"><Search size={18} /></span><p className="font-display text-lg font-semibold">1 · Find your team</p></div>
+        <p className="mt-2 text-sm text-slate-400">Team leader: enter your Team ID. One payment for the whole team.</p>
+        <div className="mt-4 flex gap-2">
+          <input className={inputCls + ' uppercase'} placeholder="Team ID (e.g. SANKALP214)" value={id} onChange={(e) => setId(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && id && find()} />
+          <button onClick={find} disabled={busy || !id.trim() || !apiReady()} className="btn-primary shrink-0 disabled:opacity-50">{busy && !team ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />} Find</button>
+        </div>
+        <AnimatePresence>{team && (
+          <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="mt-5 rounded-2xl border border-white/10 bg-white/[0.04] p-5">
+            <p className="text-xs uppercase tracking-wider text-slate-400">{team.teamId}</p>
+            <p className="mt-1 font-display text-xl font-semibold">{team.team}</p>
+            <dl className="mt-3 grid grid-cols-2 gap-y-2 text-sm">
+              <dt className="text-slate-400">Team leader</dt><dd className="font-semibold">{team.leader}</dd>
+              <dt className="text-slate-400">Members</dt><dd className="font-semibold">{team.members} × {rupee(team.fee)}</dd>
+              <dt className="text-slate-400">Amount to pay</dt><dd className="font-display text-2xl font-bold text-brand-lime">{rupee(team.amount)}</dd>
+            </dl>
+            {team.state === 'paid' && <p className="mt-4 flex items-center gap-2 rounded-xl bg-brand-lime/10 p-3 text-sm text-brand-lime"><CheckCircle2 size={16} /> Payment verified — your team is marked paid. The confirmation email (receipt + WhatsApp group link) is sent to the team leader.</p>}
+            {team.state === 'pending' && <p className="mt-4 flex items-center gap-2 rounded-xl bg-amber-300/10 p-3 text-sm text-amber-200"><Clock size={16} /> Payment details received — waiting for verification by the organisers. The confirmation email comes after verification.</p>}
+            {team.state === 'rejected' && <p className="mt-4 flex items-start gap-2 rounded-xl bg-red-400/10 p-3 text-sm text-red-200"><AlertCircle size={16} className="mt-0.5 shrink-0" /> The last payment could not be verified{team.note ? `: ${team.note}` : ''}. Check your payment app and submit the correct transaction ID below.</p>}
+          </motion.div>
+        )}</AnimatePresence>
+        {err && <p className="mt-4 flex items-center gap-2 rounded-xl border border-red-400/30 bg-red-400/10 px-4 py-3 text-sm text-red-200"><AlertCircle size={16} className="shrink-0" />{err}</p>}
+      </div>
+
+      {/* steps 2–3: pay and confirm */}
+      <div className="card">
+        {done ? (
+          <motion.div initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} className="text-center">
+            {done.state === 'paid' ? <>
+              <CheckCircle2 size={44} className="mx-auto text-brand-lime" />
+              <p className="mt-3 font-display text-2xl font-bold">Already marked paid</p>
+              <p className="mt-1 text-sm text-slate-300">Your team’s payment is verified (receipt <b className="font-mono">{done.receiptNo}</b>). The confirmation email with the WhatsApp group link is sent to the team leader.</p>
+            </> : <>
+              <Clock size={44} className="mx-auto text-amber-300" />
+              <p className="mt-3 font-display text-2xl font-bold">Submitted for verification</p>
+              <p className="mt-1 text-sm text-slate-300">Thank you. The organisers will check your transaction ID and screenshot with the account statement. After verification your team is marked <b>paid</b> and the team leader gets a <b>confirmation email</b> with the receipt and the <b>WhatsApp group link</b>. You can check here again with your Team ID.</p>
+            </>}
+          </motion.div>
+        ) : (
+          <>
+            <div className="flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-yellow text-ink"><QrCode size={18} /></span><p className="font-display text-lg font-semibold">2 · Pay with the QR code</p></div>
+            {qr ? (
+              <div className="mt-4 flex flex-col items-center gap-3 sm:flex-row sm:items-start">
+                <span className="rounded-2xl border-2 border-ink p-3" style={{ background: '#ffffff' }}><img src={qr} alt="Payment QR code" className="h-56 w-56 object-contain" /></span>
+                <div className="text-sm text-slate-300">
+                  {team ? <p>Pay exactly <b className="font-display text-2xl text-brand-lime">{rupee(team.amount)}</b></p> : <p className="text-slate-400">Find your team first to see the exact amount.</p>}
+                  {String(ev.paymentPayee || '') && <p className="mt-2">Payee: <b>{String(ev.paymentPayee)}</b></p>}
+                  {String(ev.paymentUpiId || '') && <p className="mt-1">UPI ID: <b className="font-mono">{String(ev.paymentUpiId)}</b></p>}
+                  <p className="mt-2 text-xs text-slate-400">Scan with any UPI app (GPay, PhonePe, Paytm, bank app). One payment by the team leader for the whole team.</p>
+                </div>
+              </div>
+            ) : <p className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-4 text-sm text-slate-400">The payment QR code is not shown right now. Please check again later or contact the help desk.</p>}
+            {String(ev.paymentNote || '') && <p className="mt-3 text-xs text-slate-400">{String(ev.paymentNote)}</p>}
+            {String(ev.paymentClosesAt || '') && <p className="mt-2 text-xs text-slate-500">Last date to pay: <b className="text-slate-300">{when(String(ev.paymentClosesAt))}</b></p>}
+
+            <div className="mt-6 flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-yellow text-ink"><Receipt size={18} /></span><p className="font-display text-lg font-semibold">3 · Enter the transaction ID</p></div>
+            {!team ? <p className="mt-3 text-sm text-slate-400">Find your team in step 1 first.</p>
+              : team.state === 'paid' || team.state === 'pending' ? <p className="mt-3 text-sm text-slate-400">Nothing more to do here for {team.teamId}.</p> : (
+              <div className="mt-4 space-y-3">
+                <input className={inputCls} type="email" placeholder="Team leader email (receipt is sent here)" value={email} onChange={(e) => setEmail(e.target.value)} />
+                <input className={inputCls + ' font-mono uppercase tracking-wider'} placeholder="Transaction ID / UTR (12 digits)" value={utr} onChange={(e) => setUtr(e.target.value)} />
+                <input className={inputCls} placeholder="Name of the person who paid (optional)" value={payer} onChange={(e) => setPayer(e.target.value)} />
+                <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-white/20 px-4 py-3 text-sm text-slate-300 hover:border-brand-cyan/60">
+                  <Upload size={16} /> {shot ? shot.name : 'Payment screenshot (required · image or PDF)'}
+                  <input type="file" accept="image/*,.pdf" className="hidden" onChange={(e) => setShot(e.target.files?.[0] ?? null)} />
+                </label>
+                <button onClick={submit} disabled={busy} className="btn-primary w-full disabled:opacity-60">{busy ? <Loader2 size={16} className="animate-spin" /> : <Wallet size={16} />} Submit payment details</button>
+                <p className="flex items-start gap-1.5 text-xs text-slate-500"><Check size={12} className="mt-0.5 shrink-0" /> The organisers verify every payment with the account statement. After verification your team is marked paid and the confirmation email (receipt + WhatsApp group link) is sent to the team leader.</p>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
