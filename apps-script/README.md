@@ -351,3 +351,10 @@ Existing registrations are safe: new columns are added at the right end of the R
 - Admin username and password live only in Script properties `ADMIN_USER` / `ADMIN_PASS`. No password or contact number is in the website code.
 - All login passwords are stored as hashes; no list returns them. Password boxes are masked.
 - Admin, finance, desk, jury, consent, crew and team pages are not indexed by search engines and cannot be framed.
+
+## Update 35 — team sizes, criteria-wise score tabs, Evaluation tab, crew team list
+- **Dashboard:** cards for 2-, 3- and 4-member teams; click one to see those teams with a status filter and search. Registrations and the help desk page have a team-size filter too.
+- **Sheet tabs:** "Round 1 Scores" and "Round 2 Scores" (2A, 2B, 2C) with one column per criterion. They are rebuilt from the "Scores" tab automatically after every judge saves, and by `setup()` or Admin → Jury → **Update sheet tabs**. Do not edit them by hand.
+- **Jury → Scores:** criteria-wise averages per team, and each judge's criteria marks in brackets. The CSV export includes the criteria.
+- **Evaluation tab:** assigning teams to judges moved here from the Jury tab.
+- **Crew page:** Admin → Crew & duties → "Shortlisted teams & venues" Show/Hide. Crew see shortlisted teams (names and branches only, no phones or emails) with their Round 2 lab, filtered by round, venue and team size. The lab comes from the judge each team is assigned to in the Evaluation tab.

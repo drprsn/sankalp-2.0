@@ -36,6 +36,9 @@ export function CrewTab({ call, cfg, saveKey, saveSettings }: { call: Call; cfg:
           <span>Crew login: <b className={on ? 'text-brand-lime' : 'text-amber-300'}>{on ? 'OPEN' : 'closed'}</b></span>
           <button onClick={() => saveSettings({ ...st, crewEnabled: !on })} className="btn-ghost !px-3 !py-1.5 text-xs">{on ? 'Close' : 'Open'}</button>
           <span className="hidden h-5 w-px bg-white/15 sm:block" />
+          <span>Shortlisted teams &amp; venues on /crew: <b className={st.crewTeams === true || String(st.crewTeams) === 'true' ? 'text-brand-lime' : 'text-amber-300'}>{st.crewTeams === true || String(st.crewTeams) === 'true' ? 'SHOWN' : 'hidden'}</b></span>
+          <button onClick={() => saveSettings({ ...st, crewTeams: !(st.crewTeams === true || String(st.crewTeams) === 'true') })} className="btn-ghost !px-3 !py-1.5 text-xs">{st.crewTeams === true || String(st.crewTeams) === 'true' ? 'Hide' : 'Show'}</button>
+          <span className="hidden h-5 w-px bg-white/15 sm:block" />
           <label className="flex flex-1 items-center gap-2 text-xs">Notice for the crew<input className={inp + ' !w-auto flex-1'} defaultValue={String(st.crewNotice ?? '')} onBlur={(e) => { if (e.target.value !== String(st.crewNotice ?? '')) saveSettings({ ...st, crewNotice: e.target.value }); }} placeholder="e.g. Report at the seminar hall at 12 noon on 8 Jan" /></label>
         </div>
       </div>

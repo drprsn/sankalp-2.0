@@ -7,7 +7,45 @@ import { api } from '../lib/api';
 type Duty = { duty?: string; place?: string; shift?: string; note?: string };
 type Me = { roll: string; name: string; dept: string; phone: string; level: string; duty: Duty };
 type P = { roll: string; name: string; dept: string; phone: string; level: string; duty: string; place: string };
-type Data = { me: Me; notice: string; people: P[] };
+type Team = { teamId: string; team: string; problemId: string; problemTitle: string; size: number; paid: boolean; members: { name: string; branch: string; year: string }[]; venues: { day1: string; day2: string; final: string } };
+type Data = { me: Me; notice: string; people: P[]; teams: Team[] | null };
+const VR = [['day1', '2A Concept Review'], ['day2', '2B Build Review'], ['final', '2C Grand Finale']] as const;
+
+/** Shortlisted teams with their Round 2 venues (shown when the admin turns it on). View only: names, no contacts. */
+function Teams({ teams }: { teams: Team[] }) {
+  const [rd, setRd] = useState<'day1' | 'day2' | 'final'>('day1'); const [venue, setVenue] = useState('All'); const [q, setQ] = useState(''); const [size, setSize] = useState(0);
+  const venues = ['All', ...[...new Set(teams.flatMap((t) => t.venues[rd].split(', ')).filter(Boolean))].sort(), 'Not assigned'];
+  const shown = teams.filter((t) => (venue === 'All' || (venue === 'Not assigned' ? !t.venues[rd] : t.venues[rd].split(', ').includes(venue))) && (!size || t.size === size)
+    && (!q || `${t.teamId} ${t.team} ${t.problemId} ${t.members.map((m) => m.name).join(' ')}`.toLowerCase().includes(q.toLowerCase())));
+  return (
+    <div className="mt-8">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="mr-auto font-head text-xl font-bold">Shortlisted teams ({shown.length} of {teams.length})</p>
+        <select className={inp + ' !w-auto'} value={rd} onChange={(e) => { setRd(e.target.value as typeof rd); setVenue('All'); }} aria-label="Round">{VR.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+        <select className={inp + ' !w-auto'} value={venue} onChange={(e) => setVenue(e.target.value)} aria-label="Venue">{venues.map((v) => <option key={v}>{v === 'All' ? 'All venues' : v}</option>)}</select>
+        <select className={inp + ' !w-auto'} value={size} onChange={(e) => setSize(Number(e.target.value))} aria-label="Team size"><option value={0}>All sizes</option>{[2, 3, 4].map((n) => <option key={n} value={n}>{n} members</option>)}</select>
+        <label className="relative"><Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" /><input className={inp + ' !w-56 pl-8'} placeholder="Team, ID, member" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+      </div>
+      <div className="mt-3 overflow-x-auto rounded-2xl border-2 border-ink bg-snow">
+        <table className="w-full min-w-[720px] text-left text-sm">
+          <thead className="border-b-2 border-ink text-xs uppercase text-slate-500"><tr>{['Team ID', 'Team', 'Problem', 'Members', `Venue · ${VR.find((v) => v[0] === rd)?.[1]}`].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr></thead>
+          <tbody className="divide-y divide-ink/10">
+            {shown.map((t) => (
+              <tr key={t.teamId}>
+                <td className="px-3 py-2 font-mono text-xs">{t.teamId}</td>
+                <td className="px-3 py-2 font-semibold">{t.team}<div className="text-xs font-normal text-slate-500">{t.size} members{t.paid ? ' · seat confirmed' : ''}</div></td>
+                <td className="px-3 py-2 text-xs">{t.problemId}</td>
+                <td className="px-3 py-2 text-xs">{t.members.map((m) => `${m.name}${m.branch ? ` (${m.branch})` : ''}`).join(', ')}</td>
+                <td className="px-3 py-2 text-xs font-semibold">{t.venues[rd] || <span className="font-normal text-slate-400">not assigned yet</span>}</td>
+              </tr>
+            ))}
+            {!shown.length && <tr><td colSpan={5} className="px-3 py-6 text-center text-slate-500">No teams match.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
 const KEY = 'sankalp2-crew';
 const inp = 'w-full rounded-lg border-2 border-ink/20 bg-snow px-3 py-2 text-sm text-ink focus:border-ink focus:outline-none';
 
@@ -83,6 +121,7 @@ export default function Crew() {
               </tbody>
             </table>
           </div>
+          {d.teams && <Teams teams={d.teams} />}
           <p className="mt-6 text-center text-xs text-slate-500">View only. Please keep these phone numbers inside the organising team.</p>
         </>}
       </main>

@@ -179,7 +179,7 @@ function ShortlistPanel({ call, onDone, saveKey }: { call: Call; onDone: () => v
 function Registrations({ call, cfg, saveSettings, saveKey }: { call: Call; cfg: Cfg; saveSettings: (s: Record<string, unknown>) => Promise<void>; saveKey: SaveKey }) {
   const [pvStatus, setPvStatus] = useState('');
   const [rows, setRows] = useState<Row[]>([]); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');
-  const [q, setQ] = useState(''); const [f, setF] = useState('All');
+  const [q, setQ] = useState(''); const [f, setF] = useState('All'); const [size, setSize] = useState('all');
   const [edits, setEdits] = useState<Record<string, { status?: string; paid?: boolean; mentor?: string; mentorDept?: string }>>({});
   const faculty = useMemo(() => (Array.isArray(cfg.faculty) ? mergeFaculty(DEF.faculty as F[], cfg.faculty as F[]) : (DEF.faculty as F[])) as F[], [cfg.faculty]);
   const mentorOf = (r: Row) => String(edits[r['Team ID']]?.mentor ?? r['Mentor'] ?? '');
@@ -211,7 +211,8 @@ function Registrations({ call, cfg, saveSettings, saveKey }: { call: Call; cfg: 
     setBusy(false);
   };
   const val = (r: Row, k: 'status' | 'paid') => (edits[r['Team ID']]?.[k] ?? (k === 'status' ? r['Status'] : r['Fee paid'] === true)) as never;
-  const list = rows.filter((r) => (f === 'All' || val(r, 'status') === f) && (!q || JSON.stringify(r).toLowerCase().includes(q.toLowerCase())));
+  const sizeOf = (r: Row) => [1, 2, 3, 4].filter((n) => String(r[`M${n} Name`] ?? '').trim()).length || Number(r['Team size']) || 0;
+  const list = rows.filter((r) => (f === 'All' || val(r, 'status') === f) && (size === 'all' || sizeOf(r) === Number(size)) && (!q || JSON.stringify(r).toLowerCase().includes(q.toLowerCase())));
   const count = (s: string) => rows.filter((r) => val(r, 'status') === s).length;
   const published = !!cfg.settings?.resultsPublished;
 
@@ -245,6 +246,9 @@ function Registrations({ call, cfg, saveSettings, saveKey }: { call: Call; cfg: 
 
       <div className="mt-5 flex flex-wrap items-center gap-2">
         <input className={inp + ' max-w-xs'} placeholder="Search team, name, roll, phone…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <select className={inp + ' !w-auto'} value={size} onChange={(e) => setSize(e.target.value)} aria-label="Team size">
+          <option value="all">All team sizes</option>{[2, 3, 4].map((n) => <option key={n} value={n}>{n}-member teams ({rows.filter((r) => sizeOf(r) === n).length})</option>)}
+        </select>
         <button onClick={load} className="btn-ghost !py-2"><RefreshCw size={14} className={busy ? 'animate-spin' : ''} /> Refresh</button>
         <button onClick={save} disabled={!Object.keys(edits).length || busy} className="btn-primary !py-2 disabled:opacity-40"><Save size={14} /> Save {Object.keys(edits).length || ''} change(s)</button>
         <button onClick={csv} className="btn-ghost !py-2"><Download size={14} /> Export CSV</button>
@@ -744,7 +748,7 @@ const ROUNDS = [
 ] as const;
 type Judge = { username: string; name: string; designation: string; rounds: string[]; active: boolean; type?: 'judge' | 'mentor'; locations?: Record<string, string> };
 const slugUser = (n: string) => n.toLowerCase().replace(/^(dr|mr|mrs|ms|prof|sri|smt)\.?\s+/g, '').replace(/[^a-z0-9]+/g, '.').replace(/^\.|\.$/g, '').split('.').filter((x) => x.length > 1).slice(-2).join('.');
-type Sum = { teamId: string; team: string; problemId: string; status: string; count: number; average: number | null; parts?: (number | null)[]; judges: { judge: string; total: number; comment: string }[] };
+type Sum = { teamId: string; team: string; problemId: string; status: string; size?: number; count: number; average: number | null; parts?: (number | null)[]; crit?: Record<string, number>; judges: { judge: string; total: number; comment: string; scores?: Record<string, number> }[] };
 /* Admin decides which teams each judge evaluates, round by round. Judges see and score only their teams. */
 type Assign = Record<string, Record<string, string[]>>;
 function AssignPanel({ judges, round, teams, cfg, saveKey }: { judges: Judge[]; round: string; teams: { teamId: string; team: string }[]; cfg: Cfg; saveKey: SaveKey }) {
@@ -796,7 +800,26 @@ function AssignPanel({ judges, round, teams, cfg, saveKey }: { judges: Judge[]; 
   );
 }
 
-function JuryTab({ call, cfg, saveKey }: { call: Call; cfg: Cfg; saveKey: SaveKey }) {
+/** Admin → Evaluation: which judge evaluates which team, round by round (moved out of the Jury tab). */
+const shortCrit = (l: string) => { const w = l.replace(/[^A-Za-z ]/g, ' ').split(' ').find((x) => x.length > 4 && !/^(using|their)$/i.test(x)) ?? l.split(' ')[0]; return w[0].toUpperCase() + w.slice(1); };
+function EvaluationTab({ call, cfg, saveKey }: { call: Call; cfg: Cfg; saveKey: SaveKey }) {
+  const [judges, setJudges] = useState<Judge[]>([]); const [round, setRound] = useState<string>('round1'); const [teams, setTeams] = useState<{ teamId: string; team: string }[] | null>(null);
+  useEffect(() => { call<{ rows: Judge[] }>({ action: 'listJudges' }).then((r) => r && setJudges(r.rows)); }, [call]);
+  useEffect(() => { setTeams(null); call<{ rows: Sum[] }>({ action: 'scoreSummary', round }).then((r) => r && setTeams(r.rows.map((x) => ({ teamId: x.teamId, team: x.team })).sort((a, b) => a.teamId.localeCompare(b.teamId)))); }, [call, round]);
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="mr-2 font-display text-xl font-semibold">Evaluation · assign teams to judges</p>
+        {ROUNDS.map((r) => <button key={r.k} onClick={() => setRound(r.k)} className={`rounded-full px-3 py-1.5 text-xs font-semibold ${round === r.k ? 'bg-ink text-snow' : 'border border-white/15 text-slate-300'}`}>{r.l}</button>)}
+      </div>
+      <p className="mt-2 text-xs text-slate-500">Round 1 lists every registered team. Rounds 2A, 2B and 2C list only shortlisted teams. Judges and their lab locations are managed in the Jury tab; marks are in Jury → Scores.</p>
+      {teams === null ? <p className="mt-6 flex items-center gap-2 text-sm text-slate-400"><Loader2 size={14} className="animate-spin" /> Loading teams…</p>
+        : <AssignPanel key={round + teams.length} judges={judges} round={round} teams={teams} cfg={cfg} saveKey={saveKey} />}
+    </div>
+  );
+}
+
+function JuryTab({ call, cfg }: { call: Call; cfg: Cfg; saveKey?: SaveKey }) {
   const blank = { username: '', name: '', designation: '', password: '', type: 'judge' as 'judge' | 'mentor', rounds: ['round1', 'final'] as string[], locations: {} as Record<string, string> };
   const labs = ((cfg.labs as string[]) ?? (DEF.labs as string[])).filter(Boolean);
   const experts = ((cfg.judges as M[]) ?? (DEF.judges as M[])).filter((p) => p.name);
@@ -810,20 +833,22 @@ function JuryTab({ call, cfg, saveKey }: { call: Call; cfg: Cfg; saveKey: SaveKe
   const [judges, setJudges] = useState<Judge[]>([]); const [msg, setMsg] = useState(''); const [f, setF] = useState(blank);
   const [round, setRound] = useState<string>('round1'); const [sum, setSum] = useState<Sum[]>([]); const [max, setMax] = useState(100); const [busy, setBusy] = useState(false);
   const loadJ = useCallback(async () => { const r = await call<{ rows: Judge[] }>({ action: 'listJudges' }); if (r) setJudges(r.rows); }, [call]);
-  const loadS = useCallback(async () => { setBusy(true); const r = await call<{ rows: Sum[]; max: number }>({ action: 'scoreSummary', round }); if (r) { setSum(r.rows); setMax(r.max ?? 100); } setBusy(false); }, [call, round]);
+  const [items, setItems] = useState<[string, number][]>([]); const [sync, setSync] = useState('');
+  const loadS = useCallback(async () => { setBusy(true); const r = await call<{ rows: Sum[]; max: number; items?: [string, number][] }>({ action: 'scoreSummary', round }); if (r) { setSum(r.rows); setMax(r.max ?? 100); setItems(r.items ?? []); } setBusy(false); }, [call, round]);
+  const syncTabs = async () => { setSync('Updating the sheet tabs…'); const r = await call<{ rows: Record<string, number> }>({ action: 'syncScoreTabs' }); setSync(r ? `Sheet updated: ${Object.entries(r.rows).map(([k, v]) => `${k} ${v} rows`).join(' · ')}` : ''); };
   useEffect(() => { loadJ(); }, [loadJ]);
   useEffect(() => { loadS(); }, [loadS]);
   const save = async () => { const r = await call({ action: 'saveJudge', ...f }); if (r) { setMsg(`Saved ${f.username}. Share the username and password privately: ${location.origin}/jury`); setF(blank); loadJ(); } };
   const remove = async (u: string) => { if (!confirm(`Remove ${u}? They lose access immediately (their scores are kept).`)) return; if (await call({ action: 'removeJudge', username: u })) loadJ(); };
   const csv = () => {
-    const head = round === 'overall' ? ['Rank', 'Team ID', 'Team', 'Problem', '2A (15)', '2B (5)', '2C (80)', 'Total (100)'] : ['Rank', 'Team ID', 'Team', 'Problem', 'Status', 'Judges', `Average /${max}`];
-    const body = sum.map((x, i) => round === 'overall' ? [i + 1, x.teamId, x.team, x.problemId, ...(x.parts ?? []).map((v) => v ?? ''), x.average ?? ''] : [i + 1, x.teamId, x.team, x.problemId, x.status, x.count, x.average ?? '']);
+    const head = round === 'overall' ? ['Rank', 'Team ID', 'Team', 'Problem', '2A (15)', '2B (5)', '2C (80)', 'Total (100)'] : ['Rank', 'Team ID', 'Team', 'Problem', 'Status', 'Judges', ...items.map(([l, m]) => `${l} /${m}`), `Average /${max}`];
+    const body = sum.map((x, i) => round === 'overall' ? [i + 1, x.teamId, x.team, x.problemId, ...(x.parts ?? []).map((v) => v ?? ''), x.average ?? ''] : [i + 1, x.teamId, x.team, x.problemId, x.status, x.count, ...items.map(([l]) => x.crit?.[l] ?? ''), x.average ?? '']);
     const text = [head, ...body].map((l) => l.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
     Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv' })), download: `scores-${round}.csv` }).click();
   };
   const toggle = (k: string) => setF((x) => ({ ...x, rounds: x.rounds.includes(k) ? x.rounds.filter((r) => r !== k) : [...x.rounds, k] }));
   return (
-    <div className="grid grid-cols-1 gap-6 xl:grid-cols-[380px_1fr]">
+    <div className="grid grid-cols-1 gap-6 2xl:grid-cols-[360px_1fr]">
       <div className="space-y-4">
         <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
           <p className="font-display text-lg font-semibold">Add or update an evaluator</p>
@@ -880,30 +905,32 @@ function JuryTab({ call, cfg, saveKey }: { call: Call; cfg: Cfg; saveKey: SaveKe
           {[...ROUNDS, { k: 'overall', l: 'Round 2 total (100)' }].map((r) => <button key={r.k} onClick={() => setRound(r.k)} className={`rounded-full px-3 py-1.5 text-xs font-semibold ${round === r.k ? 'bg-ink text-snow' : 'border border-white/15 text-slate-300'}`}>{r.l}</button>)}
           <button onClick={loadS} className="btn-ghost !py-1.5 text-xs"><RefreshCw size={12} className={busy ? 'animate-spin' : ''} /> Refresh</button>
           <button onClick={csv} className="btn-ghost !py-1.5 text-xs"><Download size={12} /> CSV</button>
+          <button onClick={syncTabs} className="btn-ghost !py-1.5 text-xs" title="Rewrite the Round 1 Scores and Round 2 Scores tabs in the Google Sheet"><RefreshCw size={12} /> Update sheet tabs</button>
         </div>
+        {sync && <p className="mt-2 text-xs text-brand-cyan">{sync}</p>}
         <div className="mt-4 overflow-x-auto rounded-2xl border border-white/10">
           <table className="w-full min-w-[700px] text-left text-sm">
-            <thead className="bg-white/5 text-xs uppercase tracking-wider text-slate-400"><tr>{(round === 'overall' ? ['#', 'Team', 'Problem', '2A /15', '2B /5', '2C /80', 'Total /100'] : ['#', 'Team', 'Problem', 'Status', 'Judges', `Average /${max}`, 'Per judge']).map((h) => <th key={h} className="px-3 py-3">{h}</th>)}</tr></thead>
+            <thead className="bg-white/5 text-xs uppercase tracking-wider text-slate-400"><tr>{(round === 'overall' ? ['#', 'Team', 'Problem', '2A /15', '2B /5', '2C /80', 'Total /100'] : ['#', 'Team', 'Problem', 'Status', 'Judges', ...items.map(([l, m]) => `${shortCrit(l)} /${m}`), `Average /${max}`, 'Per judge']).map((h, k) => <th key={h + k} className="px-3 py-3" title={k >= 5 && k < 5 + items.length ? items[k - 5][0] : undefined}>{h}</th>)}</tr></thead>
             <tbody className="divide-y divide-white/5">
               {sum.map((x, i) => (
                 <tr key={x.teamId}>
                   <td className="px-3 py-2 font-mono text-xs">{x.average == null ? '—' : i + 1}</td>
-                  <td className="px-3 py-2"><b>{x.team}</b><div className="font-mono text-xs text-slate-400">{x.teamId}</div></td>
-                  <td className="px-3 py-2 font-mono text-xs">{x.problemId}</td>
+                  <td className="min-w-[140px] px-3 py-2"><b>{x.team}</b><div className="font-mono text-xs text-slate-400">{x.teamId}</div></td>
+                  <td className="whitespace-nowrap px-3 py-2 font-mono text-xs">{x.problemId}</td>
                   {round === 'overall' ? (x.parts ?? []).map((v, k) => <td key={k} className="px-3 py-2">{v ?? '—'}</td>) : <>
                     <td className={`px-3 py-2 text-xs ${tone[x.status] ?? ''}`}>{x.status}</td>
                     <td className="px-3 py-2">{x.count}</td>
+                    {items.map(([l]) => <td key={l} className="px-3 py-2 font-mono text-xs">{x.crit?.[l] ?? '—'}</td>)}
                   </>}
                   <td className="px-3 py-2 font-display text-lg font-bold text-brand-cyan">{x.average ?? '—'}</td>
-                  {round !== 'overall' && <td className="px-3 py-2 text-xs text-slate-400">{x.judges.map((j) => <div key={j.judge} title={j.comment}>{j.judge}: <b className="text-white">{j.total}</b></div>)}</td>}
+                  {round !== 'overall' && <td className="whitespace-nowrap px-3 py-2 text-xs text-slate-400">{x.judges.map((j) => <div key={j.judge} title={j.comment}>{j.judge}: <b className="text-white">{j.total}</b>{j.scores && items.length > 0 && <span className="ml-1 font-mono text-[10px] text-slate-500">({items.map(([l]) => j.scores?.[l] ?? '-').join(' · ')})</span>}</div>)}</td>}
                 </tr>
               ))}
-              {!sum.length && <tr><td colSpan={7} className="px-3 py-10 text-center text-slate-400">{busy ? 'Loading…' : 'No teams yet.'}</td></tr>}
+              {!sum.length && <tr><td colSpan={8 + items.length} className="px-3 py-10 text-center text-slate-400">{busy ? 'Loading…' : 'No teams yet.'}</td></tr>}
             </tbody>
           </table>
         </div>
-        <p className="mt-3 text-xs text-slate-500">Round 2 total = average marks in 2A Concept Review (15) + 2B Build Review (5) + 2C Grand Finale (80). Round 1 ranks all teams; Round 2 lists only shortlisted teams.</p>
-        {round !== 'overall' && <AssignPanel key={round} judges={judges} round={round} teams={sum.map((x) => ({ teamId: x.teamId, team: x.team }))} cfg={cfg} saveKey={saveKey} />}
+        <p className="mt-3 text-xs text-slate-500">Criteria columns show the average of all judges for that criterion; “Per judge” shows each judge's total with the criteria marks in brackets (same order). Round 2 total = average marks in 2A (15) + 2B (5) + 2C (80). Round 1 ranks all teams; Round 2 lists only shortlisted teams. The sheet has the same marks in the “Round 1 Scores” and “Round 2 Scores” tabs. Assign teams to judges in the Evaluation tab.</p>
       </div>
     </div>
   );
@@ -1298,7 +1325,7 @@ function TeamTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Cal
 type Call = <T = Record<string, unknown>>(body: Record<string, unknown>) => Promise<(T & { ok: boolean }) | null>;
 type SaveKey = (key: string, value: unknown) => Promise<boolean>;
 const TABS = [
-  { id: 'overview', l: 'Dashboard', i: LayoutDashboard }, { id: 'regs', l: 'Registrations', i: Users }, { id: 'requests', l: 'Change requests', i: Repeat2 }, { id: 'payments', l: 'Payments', i: Wallet }, { id: 'jury', l: 'Jury', i: Gavel }, { id: 'progress', l: 'Progress', i: Activity }, { id: 'survivathon', l: 'Survivathon', i: Gamepad2 }, { id: 'team', l: 'Team & faculty', i: UserCog }, { id: 'helpdesk', l: 'Help desk', i: Headset }, { id: 'consent', l: 'Consent forms', i: FileSignature }, { id: 'crew', l: 'Crew & duties', i: ClipboardList }, { id: 'certs', l: 'Certificates', i: Award }, { id: 'emails', l: 'Emails', i: Mail }, { id: 'settings', l: 'Settings', i: Settings },
+  { id: 'overview', l: 'Dashboard', i: LayoutDashboard }, { id: 'regs', l: 'Registrations', i: Users }, { id: 'requests', l: 'Change requests', i: Repeat2 }, { id: 'payments', l: 'Payments', i: Wallet }, { id: 'jury', l: 'Jury', i: Gavel }, { id: 'evaluation', l: 'Evaluation', i: ListChecks }, { id: 'progress', l: 'Progress', i: Activity }, { id: 'survivathon', l: 'Survivathon', i: Gamepad2 }, { id: 'team', l: 'Team & faculty', i: UserCog }, { id: 'helpdesk', l: 'Help desk', i: Headset }, { id: 'consent', l: 'Consent forms', i: FileSignature }, { id: 'crew', l: 'Crew & duties', i: ClipboardList }, { id: 'certs', l: 'Certificates', i: Award }, { id: 'emails', l: 'Emails', i: Mail }, { id: 'settings', l: 'Settings', i: Settings },
   { id: 'updates', l: 'Announcements', i: Megaphone }, { id: 'content', l: 'Content', i: FileJson },
 ] as const;
 
@@ -1361,6 +1388,7 @@ export default function Admin() {
             {tab === 'requests' && <RequestsTab call={call} cfg={cfg} saveSettings={saveSettings} />}
             {tab === 'payments' && <PaymentsTab call={call} cfg={cfg} saveSettings={saveSettings} saveKey={saveKey} />}
             {tab === 'jury' && <JuryTab call={call} cfg={cfg} saveKey={saveKey} />}
+            {tab === 'evaluation' && <EvaluationTab call={call} cfg={cfg} saveKey={saveKey} />}
             {tab === 'progress' && <ProgressTab call={call} saveKey={saveKey} cfg={cfg} saveSettings={saveSettings} />}
             {tab === 'survivathon' && <SurvivathonTab call={call} saveKey={saveKey} />}
             {tab === 'team' && <TeamTab cfg={cfg} saveKey={saveKey} call={call} />}

@@ -4,10 +4,12 @@ import { useCallback, useEffect, useState } from 'react';
 type Call = <T = Record<string, unknown>>(body: Record<string, unknown>) => Promise<(T & { ok: boolean }) | null>;
 type JRow = { judge: string; username: string; active: boolean; assigned: number; scored: number; viewed: number };
 type Round = { round: string; label: string; teams: number; assigned: number; scored: number; judges: JRow[] };
+type SizeTeam = { teamId: string; team: string; problemId: string; status: string; paid: boolean; leader: string };
+type SizeRow = { size: number; teams: number; students?: number; shortlisted?: number; list?: SizeTeam[] };
 export type Overview = {
   at: string; teams: number; students: number; statuses: Record<string, { teams: number; students: number }>;
   dept: { registered: Record<string, number>; shortlisted: Record<string, number>; paid: Record<string, number> };
-  year: { registered: Record<string, number>; shortlisted: Record<string, number> }; sizes: { size: number; teams: number }[];
+  year: { registered: Record<string, number>; shortlisted: Record<string, number> }; sizes: SizeRow[];
   rounds: Round[]; pays: { paid: number; paidStudents: number; pending: number; rejected: number; unpaidShortlisted: number; checked: number; receipts: number; amount: number; deadline: string; deadlinePassed: boolean };
   requests: Record<string, number>; ids: Record<string, number>; idCheckEnabled: boolean; resultsPublished: boolean;
   consent: { students: number; mailed: number; submitted: number; verified: number; redo: number; notYet: number; hostel: number; day: number; called: number };
@@ -62,6 +64,8 @@ export function OverviewTab({ call, onGo }: { call: Call; onGo: (tab: string) =>
         ))}
       </div>
 
+      <TeamSizes sizes={d.sizes} />
+
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <div className={card}>
           <p className="font-semibold">Students by department</p>
@@ -76,7 +80,6 @@ export function OverviewTab({ call, onGo }: { call: Call; onGo: (tab: string) =>
             </tbody>
           </table>
           <p className="mt-3 text-xs text-slate-500">By year (registered / shortlisted): {years.map((y) => `${y}: ${d.year.registered[y] ?? 0} / ${d.year.shortlisted[y] ?? 0}`).join(' · ') || '—'}</p>
-          <p className="mt-1 text-xs text-slate-500">Team sizes: {d.sizes.map((x) => `${x.size} members: ${x.teams}`).join(' · ')}</p>
         </div>
 
         <div className={card}>
@@ -121,6 +124,50 @@ export function OverviewTab({ call, onGo }: { call: Call; onGo: (tab: string) =>
           <button onClick={() => onGo('consent')} className="btn-ghost mt-3 !px-3 !py-1 text-xs">Open consent forms</button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Teams of 2, 3 and 4 members: click a card to see those teams, then filter by status or search. */
+function TeamSizes({ sizes }: { sizes: SizeRow[] }) {
+  const [open, setOpen] = useState<number | null>(null); const [st, setSt] = useState('all'); const [q, setQ] = useState('');
+  const row = sizes.find((x) => x.size === open);
+  const list = (row?.list ?? []).filter((t) => (st === 'all' || (st === 'paid' ? t.paid : t.status === st)) && (!q || `${t.teamId} ${t.team} ${t.leader} ${t.problemId}`.toLowerCase().includes(q.toLowerCase())));
+  const tone: Record<string, string> = { Shortlisted: 'text-green-700', Waitlisted: 'text-amber-700', 'Not shortlisted': 'text-slate-500', 'Seat released': 'text-red-700' };
+  return (
+    <div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {sizes.map((x) => (
+          <button key={x.size} onClick={() => setOpen(open === x.size ? null : x.size)} className={`${card} text-left hover:bg-brand-yellow/40 ${open === x.size ? '!bg-brand-yellow' : ''}`}>
+            <p className="font-display text-3xl font-bold">{x.teams}</p>
+            <p className="text-sm font-semibold">{x.size}-member teams</p>
+            <p className="mt-1 text-xs text-slate-600">{x.students ?? x.teams * x.size} students{x.shortlisted !== undefined ? ` · ${x.shortlisted} shortlisted` : ''} · {open === x.size ? 'click to close' : 'click to see teams'}</p>
+          </button>
+        ))}
+      </div>
+      {row && (
+        <div className={`${card} mt-3`}>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="mr-auto font-semibold">{row.size}-member teams ({list.length} of {row.teams})</p>
+            <select value={st} onChange={(e) => setSt(e.target.value)} className="rounded-lg border border-black/15 bg-snow px-2 py-1.5 text-sm">
+              <option value="all">All statuses</option><option>Submitted</option><option>Shortlisted</option><option value="paid">Paid · seat confirmed</option><option>Waitlisted</option><option>Not shortlisted</option><option>Seat released</option>
+            </select>
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search team, ID, leader" className="rounded-lg border border-black/15 bg-snow px-2 py-1.5 text-sm" />
+          </div>
+          <div className="mt-3 max-h-80 overflow-auto">
+            <table className="w-full text-sm">
+              <thead className="sticky top-0 bg-snow text-xs uppercase text-slate-500"><tr><th className="py-1 text-left">Team ID</th><th className="text-left">Team</th><th className="text-left">Leader</th><th className="text-left">Problem</th><th className="text-left">Status</th></tr></thead>
+              <tbody className="divide-y divide-black/10">
+                {list.map((t) => (
+                  <tr key={t.teamId}><td className="py-1.5 font-mono text-xs">{t.teamId}</td><td className="font-semibold">{t.team}</td><td>{t.leader}</td><td className="font-mono text-xs">{t.problemId}</td>
+                    <td className={`text-xs font-semibold ${tone[t.status] ?? ''}`}>{t.status}{t.paid ? ' · paid' : ''}</td></tr>
+                ))}
+                {!list.length && <tr><td colSpan={5} className="py-6 text-center text-slate-500">No teams match.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

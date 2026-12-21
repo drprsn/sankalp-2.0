@@ -52,7 +52,7 @@ export default function Desk() {
   const [token, setToken] = useState(() => sessionStorage.getItem(KEY) ?? '');
   const [d, setD] = useState<Data | null>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const [q, setQ] = useState(''); const [status, setStatus] = useState('All'); const [open, setOpen] = useState<string | null>(null);
-  const [view, setView] = useState<{ t: T; m: Mem } | null>(null); const [idf, setIdf] = useState('all');
+  const [view, setView] = useState<{ t: T; m: Mem } | null>(null); const [idf, setIdf] = useState('all'); const [size, setSize] = useState(0);
   const mark = async (t: T, m: Mem, state: 'ok' | 'resubmit' | '') => {
     let note = '';
     if (state === 'resubmit') { const n = prompt(`Ask ${m.name} (${m.roll}) to upload the ID card again?\nThe email is sent by the admin after a check.\n\nReason (shown to the student):`, 'The photo is not clear — name and roll number must be readable.'); if (n === null) return; note = n; }
@@ -71,8 +71,8 @@ export default function Desk() {
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
     const idOk = (t: T) => { if (idf === 'all') return true; const st = t.members.map((m) => t.idCheck?.['M' + m.index]?.state ?? 'none'); return idf === 'todo' ? st.some((x) => x === 'none' || x === 'resubmitted') : st.some((x) => x === idf); };
-    return (d?.teams ?? []).filter((t) => (status === 'All' || t.status === status || (status === 'Paid (seat confirmed)' && t.status === 'Shortlisted' && t.feePaid)) && idOk(t) && (!s || [t.teamId, t.team, t.problemId, t.problemTitle, ...t.members.flatMap((m) => [m.name, m.roll, m.phone, m.email])].join(' ').toLowerCase().includes(s)));
-  }, [d, q, status, idf]);
+    return (d?.teams ?? []).filter((t) => (status === 'All' || t.status === status || (status === 'Paid (seat confirmed)' && t.status === 'Shortlisted' && t.feePaid)) && idOk(t) && (!size || t.members.length === size) && (!s || [t.teamId, t.team, t.problemId, t.problemTitle, ...t.members.flatMap((m) => [m.name, m.roll, m.phone, m.email])].join(' ').toLowerCase().includes(s)));
+  }, [d, q, status, idf, size]);
   if (!token) return <Login onIn={setToken} />;
   const statuses = ['All', ...Array.from(new Set((d?.teams ?? []).map((t) => t.status))), 'Paid (seat confirmed)'];
   const people = (d?.teams ?? []).reduce((a, t) => a + t.members.length, 0);
@@ -97,9 +97,18 @@ export default function Desk() {
             <div key={l as string} className="rounded-2xl border-2 border-ink bg-snow p-4"><p className="text-xs font-semibold text-slate-500">{l}</p><p className="font-head text-3xl font-bold">{v}</p></div>
           ))}
         </div>
+        <div className="mt-3 grid grid-cols-3 gap-3">
+          {[2, 3, 4].map((n) => { const ts = (d?.teams ?? []).filter((t) => t.members.length === n); return (
+            <button key={n} onClick={() => setSize(size === n ? 0 : n)} className={`rounded-2xl border-2 border-ink p-3 text-left ${size === n ? 'bg-brand-yellow' : 'bg-snow hover:bg-paper'}`}>
+              <p className="text-xs font-semibold text-slate-500">{n}-member teams</p>
+              <p className="font-head text-2xl font-bold">{d ? ts.length : '–'}</p>
+              <p className="text-xs text-slate-500">{d ? `${ts.filter((t) => t.status === 'Shortlisted').length} shortlisted · ${size === n ? 'showing · click to clear' : 'click to show'}` : ''}</p>
+            </button>); })}
+        </div>
         <div className="mt-5 flex flex-wrap gap-2">
           <label className="relative min-w-[240px] flex-1"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search team, ID, name, roll no, phone, email…" className={inp + ' pl-9'} /></label>
           <select value={status} onChange={(e) => setStatus(e.target.value)} className={inp + ' !w-auto'}>{statuses.map((s) => <option key={s}>{s}</option>)}</select>
+          <select value={size} onChange={(e) => setSize(Number(e.target.value))} className={inp + ' !w-auto'} aria-label="Team size"><option value={0}>All team sizes</option>{[2, 3, 4].map((n) => <option key={n} value={n}>{n}-member teams</option>)}</select>
           {d?.idCheckEnabled && <select value={idf} onChange={(e) => setIdf(e.target.value)} className={inp + ' !w-auto'} aria-label="ID card check filter"><option value="all">All ID cards</option><option value="todo">Not checked / uploaded again</option><option value="resubmit">Asked to upload again</option><option value="ok">Checked OK</option></select>}
         </div>
         {d?.idCheckEnabled ? (

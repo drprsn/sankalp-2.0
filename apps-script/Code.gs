@@ -86,6 +86,7 @@ function setup() {
   const rowsTotal = Math.max(reg.getMaxRows() - 1, 1);
   reg.getRange(2, col('Status'), rowsTotal, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(STATUSES, true).build());
   tidyRegistrations_(reg);
+  try { syncScoreTabs_(); } catch (e) { Logger.log('Score tabs: ' + e); }
   installBackupTrigger_();
   ensure(SH.CFG, ['Key', 'Value (JSON)']);
   ensure(SH.JURY, JURY_HEADERS);
@@ -779,6 +780,7 @@ function doPost(e) {
     if (a === 'deleteViewer') { lock.waitLock(20000); return out_(deleteViewer_(b)); }
     if (a === 'removeJudge') { lock.waitLock(20000); return out_(removeJudge_(b)); }
     if (a === 'scoreSummary') return out_(scoreSummary_(b.round));
+    if (a === 'syncScoreTabs') { lock.waitLock(25000); return out_(syncScoreTabs_()); }
     if (a === 'listProgress') return out_(listProgress_());
     if (a === 'sendDashCodes') { lock.waitLock(25000); return out_(sendDashCodes_(b)); }
     if (a === 'reverifyRepos') { lock.waitLock(25000); return out_(reverifyRepos_(b)); }
@@ -1280,6 +1282,7 @@ function deleteTeam_(teamId) {
   [[SH.SCORES, SCORE_HEADERS], [SH.PROG, PROG_HEADERS]].forEach(([name, headers]) => {
     table_(name, headers).filter((x) => x['Team ID'] === id).reverse().forEach((x) => sheet_(name).deleteRow(x._row));
   });
+  try { syncScoreTabs_(); } catch (e) { Logger.log('Score tab sync: ' + e); }
   bust_();
   return { ok: true, deleted: id, team: r['Team name'], files, next: 'SANKALP' + nextTeamNo_(regs_()) };
 }
@@ -1398,6 +1401,7 @@ function judgeScore_(b) {
   const row = [key, round, b.teamId, j.username, JSON.stringify(scores), total, clean_(b.comment, 500), new Date()];
   const ex = table_(SH.SCORES, SCORE_HEADERS).find((s) => s['Key'] === key);
   if (ex) writeRow_(SH.SCORES, ex._row, row); else addRow_(SH.SCORES, row);
+  try { syncScoreTab_(SCORE_TABS[round]); } catch (e) { Logger.log('Score tab sync: ' + e); }
   return { ok: true, total };
 }
 
@@ -1416,14 +1420,63 @@ function scoreSummary_(round) {
   }
   round = roundOk_(round) ? round : 'round1';
   const max = criteria_()[round].items.reduce((a, x) => a + Number(x[1]), 0);
-  const by = {};
-  scores.filter((s) => s['Round'] === round).forEach((s) => { (by[s['Team ID']] = by[s['Team ID']] || []).push({ judge: judges[s['Judge']] || s['Judge'] + ' (removed)', total: Number(s['Total']), comment: s['Comment'] }); });
+  const by = {}; const items = criteria_()[round].items;
+  const parse = (j) => { try { return JSON.parse(j || '{}'); } catch (e) { return {}; } };
+  scores.filter((s) => s['Round'] === round).forEach((s) => { (by[s['Team ID']] = by[s['Team ID']] || []).push({ judge: judges[s['Judge']] || s['Judge'] + ' (removed)', total: Number(s['Total']), comment: s['Comment'], scores: parse(s['Scores (JSON)']) }); });
   const rows = regs_().filter((r) => (round === 'round1' ? true : r['Status'] === 'Shortlisted')).map((r) => {
     const list = by[r['Team ID']] || [];
     const avg = list.length ? list.reduce((a, x) => a + x.total, 0) / list.length : null;
-    return { teamId: r['Team ID'], team: r['Team name'], problemId: r['Problem ID'], status: r['Status'], count: list.length, average: r2(avg), judges: list };
+    const crit = {}; items.forEach(([l]) => { const v = list.map((x) => x.scores[l]).filter((n) => n !== undefined && n !== '' && !isNaN(Number(n))).map(Number); if (v.length) crit[l] = r2(v.reduce((a, n) => a + n, 0) / v.length); });
+    return { teamId: r['Team ID'], team: r['Team name'], problemId: r['Problem ID'], status: r['Status'], size: members_(r).length, count: list.length, average: r2(avg), crit, judges: list };
   }).sort((a, b2) => (b2.average || -1) - (a.average || -1));
-  return { ok: true, round, rows, max, judgeCount: Object.keys(judges).length };
+  return { ok: true, round, rows, max, items, judgeCount: Object.keys(judges).length };
+}
+
+/* ---------- Criteria-wise score tabs in the sheet: "Round 1 Scores" and "Round 2 Scores" (2A, 2B and 2C).
+ * The "Scores" tab stays the master record (judges write there); these tabs are rebuilt from it after every save,
+ * one row per team and judge, with one column per criterion. Do not edit them by hand: edits are replaced. */
+const SCORE_TABS = { round1: 'Round 1 Scores', day1: 'Round 2 Scores', day2: 'Round 2 Scores', final: 'Round 2 Scores' };
+const RD_TAG = { round1: 'Round 1', day1: '2A Concept Review', day2: '2B Build Review', final: '2C Grand Finale' };
+function syncScoreTab_(tab) {
+  const rounds = Object.keys(SCORE_TABS).filter((r) => SCORE_TABS[r] === tab); if (!rounds.length) return 0;
+  const crit = criteria_(); const multi = rounds.length > 1; const cols = [];
+  rounds.forEach((rd) => ((crit[rd] || {}).items || []).forEach((it) => cols.push({ rd: rd, label: it[0], h: (multi ? RD_TAG[rd].slice(0, 2) + ' · ' : '') + it[0] + ' (/' + it[1] + ')' })));
+  const head = ['Team ID', 'Team name', 'Problem ID', 'Status', 'Round', 'Judge', 'Judge name'].concat(cols.map((c) => c.h)).concat(['Total', 'Out of', 'Comment', 'Updated']);
+  const names = {}; table_(SH.JURY, JURY_HEADERS).forEach((j) => { names[j['Username']] = j['Name']; });
+  const teams = {}; regs_().forEach((r) => { teams[r['Team ID']] = r; });
+  const max = {}; rounds.forEach((rd) => { max[rd] = ((crit[rd] || {}).items || []).reduce((a, x) => a + Number(x[1]), 0); });
+  const rows = table_(SH.SCORES, SCORE_HEADERS).filter((x) => rounds.indexOf(x['Round']) >= 0 && teams[x['Team ID']])
+    .sort((a, b) => String(a['Team ID']).localeCompare(String(b['Team ID'])) || rounds.indexOf(a['Round']) - rounds.indexOf(b['Round']) || String(a['Judge']).localeCompare(String(b['Judge'])))
+    .map((x) => {
+      let sc = {}; try { sc = JSON.parse(x['Scores (JSON)'] || '{}'); } catch (e) { /* bad JSON */ }
+      const t = teams[x['Team ID']];
+      return [x['Team ID'], t['Team name'], t['Problem ID'], t['Status'] || 'Submitted', RD_TAG[x['Round']], x['Judge'], names[x['Judge']] || x['Judge']]
+        .concat(cols.map((c) => (c.rd === x['Round'] && sc[c.label] !== undefined ? Number(sc[c.label]) : '')))
+        .concat([Number(x['Total']) || 0, max[x['Round']], String(x['Comment'] || ''), x['Updated'] || '']);
+    });
+  const ss = ss_(); const sh = ss.getSheetByName(tab) || ss.insertSheet(tab);
+  sh.clearContents();
+  sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#1B3A6B').setFontColor('#ffffff').setWrap(true);
+  if (rows.length) sh.getRange(2, 1, rows.length, head.length).setValues(rows);
+  sh.setFrozenRows(1); sh.setFrozenColumns(2);
+  return rows.length;
+}
+function syncScoreTabs_() { const o = {}; ['Round 1 Scores', 'Round 2 Scores'].forEach((t) => { o[t] = syncScoreTab_(t); }); return { ok: true, rows: o }; }
+
+/* ---------- Shortlisted teams with their Round 2 venues, for the crew dashboard (names only, no phones or emails). */
+function crewTeams_() {
+  const asg = getConfig_().judgeAssign || {}; const loc = {};
+  table_(SH.JURY, JURY_HEADERS).forEach((j) => { loc[j['Username']] = jLoc_(j); });
+  const venue = {}; // teamId -> round -> [labs]
+  Object.keys(asg).forEach((u) => EVENT_ROUNDS.forEach((rd) => ((asg[u] || {})[rd] || []).forEach((t) => {
+    const l = (loc[u] || {})[rd]; if (!l) return;
+    venue[t] = venue[t] || {}; venue[t][rd] = venue[t][rd] || []; if (venue[t][rd].indexOf(l) < 0) venue[t][rd].push(l);
+  })));
+  return regs_().filter((r) => r['Status'] === 'Shortlisted').map((r) => ({
+    teamId: r['Team ID'], team: r['Team name'], problemId: r['Problem ID'], problemTitle: r['Problem title'], size: members_(r).length, paid: isPaid_(r),
+    members: members_(r).map((m) => ({ name: m.name, branch: m.branch, year: m.year })),
+    venues: { day1: ((venue[r['Team ID']] || {}).day1 || []).join(', '), day2: ((venue[r['Team ID']] || {}).day2 || []).join(', '), final: ((venue[r['Team ID']] || {}).final || []).join(', ') },
+  })).sort((a, b) => String(a.teamId).localeCompare(String(b.teamId)));
 }
 
 /* ======================================================= TEAM DASHBOARD */
@@ -2423,7 +2476,9 @@ function overview_() {
   sl.forEach((r) => { const c = idChecks_(r); members_(r).forEach((m) => { const x = (c['M' + m.index] || {}).state; ids[x || 'unchecked'] = (ids[x || 'unchecked'] || 0) + 1; }); });
   return { ok: true, at: new Date().toISOString(), teams: all.length, students: students(all), statuses,
     dept: { registered: by(all), shortlisted: by(sl), paid: by(paid) }, year: { registered: byYear(all), shortlisted: byYear(sl) },
-    sizes: [2, 3, 4].map((n) => ({ size: n, teams: all.filter((r) => members_(r).length === n).length })),
+    sizes: [2, 3, 4].map((n) => { const l = all.filter((r) => members_(r).length === n); return { size: n, teams: l.length, students: l.length * n,
+      shortlisted: l.filter((r) => r['Status'] === 'Shortlisted').length,
+      list: l.map((r) => ({ teamId: r['Team ID'], team: r['Team name'], problemId: r['Problem ID'], status: r['Status'] || 'Submitted', paid: isPaid_(r), leader: (members_(r)[0] || {}).name || '' })) }; }),
     rounds, pays, requests: reqs, ids, idCheckEnabled: truthy_(s.idCheckEnabled), consent: consentSummary_(), resultsPublished: !!s.resultsPublished };
 }
 
@@ -2595,7 +2650,8 @@ function crewData_(b) {
   const all = crewList_(); const me = roll && all.find((x) => x.roll === roll);
   if (!me || (crewAuth_()[roll] || {}).blocked) return { ok: false, error: 'Session expired. Please log in again.', expired: true };
   const d = crewDuty_(); const s = settings_();
-  return { ok: true, me: Object.assign({}, me, { duty: d[roll] || {} }), notice: s.crewNotice || '', people: all.map((x) => ({ roll: x.roll, name: x.name, dept: x.dept, phone: x.phone, level: x.level, duty: (d[x.roll] || {}).duty || '', place: (d[x.roll] || {}).place || '' })) };
+  const teams = truthy_(s.crewTeams) ? crewTeams_() : null;
+  return { ok: true, me: Object.assign({}, me, { duty: d[roll] || {} }), notice: s.crewNotice || '', teams, people: all.map((x) => ({ roll: x.roll, name: x.name, dept: x.dept, phone: x.phone, level: x.level, duty: (d[x.roll] || {}).duty || '', place: (d[x.roll] || {}).place || '' })) };
 }
 function crewAdmin_() { const a = crewAuth_(); return { ok: true, people: crewList_().map((x) => Object.assign({}, x, { custom: !!(a[x.roll] && a[x.roll].hash), blocked: !!(a[x.roll] && a[x.roll].blocked) })), duty: crewDuty_() }; }
 function crewSetAuth_(b) {
