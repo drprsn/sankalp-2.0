@@ -14,6 +14,9 @@ const VAR_HELP: Record<string, string> = {
   teamId: 'Team ID', teamName: 'Team name', leaderName: 'Leader name', problemId: 'Screening problem ID', problemTitle: 'Problem title', mentor: 'Round 1 mentor',
   fee: 'Fee per member', teamFee: 'Fee for the whole team', payBy: 'Payment last date', paymentLink: 'Payment link (Settings)', whatsapp: 'WhatsApp link · shortlisted',
   waitlistWhatsapp: 'WhatsApp link · waitlisted', resultsDate: 'Result date', website: 'Website link', teamDetails: 'Team name + ID box', members: 'Member table', dashboardAccess: 'Dashboard code box',
+  payQr: 'UPI QR code with the exact amount', scoreLine: 'Round 1 marks (only if you tick “include marks”)', idList: 'Students whose ID card must be uploaded again', upiId: 'UPI ID',
+  studentName: 'Student name (consent emails)', roll: 'Roll number (consent emails)', consentLink: 'Website link for the consent form', consentDue: 'Last date for the consent form',
+  amount: 'Amount', memberCount: 'Number of members', transactionId: 'Transaction ID', receiptNo: 'Receipt number', paidAt: 'Paid on', receipt: 'Receipt table', adminNote: 'Note from the organisers',
 };
 
 /** Loads all templates once; returns them with a saver. Saved text is kept in Config → emailTemplates (never public). */
@@ -74,7 +77,8 @@ export function TemplateEditor({ t, vars, call, save, compact }: { t: Tpl; vars:
             <iframe title="Email preview" srcDoc={frame(pv.html)} className="h-[460px] w-full bg-white" sandbox="" />
           </div>
         ) : <p className="flex items-center gap-2 text-sm text-slate-400"><Loader2 size={14} className="animate-spin" /> Loading preview…</p>}
-        <p className="text-xs text-slate-500">Preview only — nothing is sent. The dashboard code in the preview is a sample (123456); each team gets its own code.</p>
+        <p className="text-xs text-slate-500">Preview only — nothing is sent to teams. The dashboard code in the preview is a sample (123456); each team gets its own code.</p>
+        <TestSend call={call} emailKey={t.key} teamId={pv?.teamId ?? teamId} />
       </div>
     </div>
   );
@@ -97,6 +101,65 @@ export function EmailsTab({ call, saveKey }: { call: Call; saveKey: SaveKey }) {
         ))}
       </div>
       <div className="mt-5"><TemplateEditor t={t} vars={vars} call={call} save={save} /></div>
+      <SendNow call={call} saveKey={saveKey} list={list} />
+    </div>
+  );
+}
+
+type RegLite = { id: string; name: string; status: string; paid: boolean };
+/** Send any email now — to one team, a few picked teams, or a whole group. Always opens the preview first. */
+function SendNow({ call, saveKey, list }: { call: Call; saveKey: SaveKey; list: Tpl[] }) {
+  const [key, setKey] = useState('shortlisted'); const [rows, setRows] = useState<RegLite[]>([]); const [group, setGroup] = useState('all');
+  const [pick, setPick] = useState<Record<string, boolean>>({}); const [q, setQ] = useState(''); const [open, setOpen] = useState(false); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    call<{ rows: Record<string, unknown>[] }>({ action: 'listRegs' }).then((r) => r && setRows(r.rows.filter((x) => String(x['Team ID'] ?? '').trim()).map((x) => ({
+      id: String(x['Team ID']), name: String(x['Team name'] || ''), status: String(x['Status'] || 'Submitted'), paid: /^(yes|true|paid)$/i.test(String(x['Fee paid'] ?? '')),
+    }))));
+  }, [call]);
+  const groups: Record<string, (r: RegLite) => boolean> = {
+    all: () => true, Shortlisted: (r) => r.status === 'Shortlisted', paid: (r) => r.status === 'Shortlisted' && r.paid, unpaid: (r) => r.status === 'Shortlisted' && !r.paid,
+    Waitlisted: (r) => r.status === 'Waitlisted', 'Not shortlisted': (r) => r.status === 'Not shortlisted', Submitted: (r) => r.status === 'Submitted',
+  };
+  const shown = rows.filter(groups[group] || groups.all).filter((r) => !q || (r.id + ' ' + r.name).toLowerCase().includes(q.toLowerCase()));
+  const chosen = rows.filter((r) => pick[r.id]).map((r) => r.id);
+  const setAll = (v: boolean) => setPick((p) => { const n = { ...p }; shown.forEach((r) => { n[r.id] = v; }); return n; });
+  const done = async (send: boolean) => {
+    setOpen(false); if (!send) return; setBusy(true); setMsg('');
+    const r = await call<{ sent: number; failed: number; notChecked?: number }>({ action: 'sendAny', key, teamIds: chosen });
+    setBusy(false); if (r) { setMsg(`Sent ${r.sent}${r.failed ? ` · ${r.failed} not sent` : ''}${r.notChecked ? ` · ${r.notChecked} skipped (payment not cross-checked by you)` : ''}.`); setPick({}); }
+  };
+  return (
+    <div className="mt-8 border-t border-black/10 pt-6">
+      <h4 className="flex items-center gap-2 font-display text-lg font-bold"><Send size={16} /> Send an email now</h4>
+      <p className="mt-1 text-sm text-slate-500">Pick the email, then one team, a few teams or a whole group. You always see the exact email and the list of teams before anything is sent. The WhatsApp link email goes only to paid teams whose payment you cross-checked.</p>
+      <div className="mt-3 grid gap-2 sm:grid-cols-3">
+        <select value={key} onChange={(e) => setKey(e.target.value)} className={inp}>{list.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</select>
+        <select value={group} onChange={(e) => setGroup(e.target.value)} className={inp}>
+          <option value="all">All teams</option><option value="Shortlisted">Shortlisted</option><option value="paid">Shortlisted · paid</option><option value="unpaid">Shortlisted · not paid</option>
+          <option value="Waitlisted">Waitlisted</option><option value="Not shortlisted">Not shortlisted</option><option value="Submitted">Submitted (no result yet)</option>
+        </select>
+        <div className="relative"><Search size={14} className="absolute left-3 top-3 text-slate-500" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Team ID or name" className={inp + ' pl-8'} /></div>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-slate-500">
+        <button onClick={() => setAll(true)} className="underline">Select all shown ({shown.length})</button><button onClick={() => setAll(false)} className="underline">Clear shown</button>
+        <span>Selected: <b>{chosen.length}</b></span>
+      </div>
+      <div className="mt-2 max-h-64 overflow-auto rounded-lg border border-black/10">
+        {shown.map((r) => (
+          <label key={r.id} className="flex cursor-pointer items-center gap-3 border-b border-black/5 px-3 py-1.5 text-sm last:border-0">
+            <input type="checkbox" checked={!!pick[r.id]} onChange={(e) => setPick((p) => ({ ...p, [r.id]: e.target.checked }))} />
+            <span className="font-mono text-xs">{r.id}</span><span className="flex-1">{r.name}</span><span className="text-xs text-slate-500">{r.status}{r.status === 'Shortlisted' ? (r.paid ? ' · paid' : ' · not paid') : ''}</span>
+          </label>
+        ))}
+        {!shown.length && <p className="p-3 text-sm text-slate-500">No teams in this group.</p>}
+      </div>
+      <div className="mt-3 flex items-center gap-3">
+        <button disabled={!chosen.length || busy} onClick={() => setOpen(true)} className="btn-primary !py-2 disabled:opacity-40">
+          {busy ? <Loader2 size={14} className="animate-spin" /> : <Eye size={14} />} Preview and send to {chosen.length} team{chosen.length === 1 ? '' : 's'}
+        </button>
+        {msg && <span className="text-sm text-green-700">{msg}</span>}
+      </div>
+      {open && <SendPreviewModal call={call} saveKey={saveKey} items={[{ key, count: chosen.length, teamIds: chosen }]} onClose={done} />}
     </div>
   );
 }
@@ -105,14 +168,14 @@ export function EmailsTab({ call, saveKey }: { call: Call; saveKey: SaveKey }) {
  * Shown before any result email goes out: for each email type, the list of every team that will receive it
  * (Team ID, team name, leader, email) and the exact email for the selected team. Edit text, then send.
  */
-export function SendPreviewModal({ call, saveKey, items, note, onClose, fresh }: { call: Call; saveKey: SaveKey; items: { key: string; count: number; teamIds?: string[] }[]; note?: string; onClose: (send: boolean) => void; fresh?: boolean }) {
+export function SendPreviewModal({ call, saveKey, items, note, onClose, fresh, extra }: { call: Call; saveKey: SaveKey; items: { key: string; count: number; teamIds?: string[] }[]; note?: string; onClose: (send: boolean) => void; fresh?: boolean; extra?: Record<string, unknown> }) {
   const { list, vars, save } = useTemplates(call, saveKey);
   const [idx, setIdx] = useState(0); const [edit, setEdit] = useState(false); const [pv, setPv] = useState<Preview | null>(null);
   const [who, setWho] = useState(''); const [rec, setRec] = useState<Record<string, Recipient[]>>({}); const [q, setQ] = useState('');
   const cur = items[idx]; const t = list?.find((x) => x.key === cur?.key);
   useEffect(() => {
     if (!cur || edit) return; setPv(null);
-    call<Preview>({ action: 'emailPreview', key: cur.key, teamId: who || cur.teamIds?.[0] || '', withList: !rec[cur.key], teamIds: cur.teamIds }).then((r) => {
+    call<Preview>({ ...(extra ?? {}), action: 'emailPreview', key: cur.key, teamId: who || cur.teamIds?.[0] || '', withList: !rec[cur.key], teamIds: cur.teamIds }).then((r) => {
       if (!r) return; setPv(r); if (r.list) setRec((x) => ({ ...x, [cur.key]: r.list! }));
     });
   }, [idx, edit, list, who]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -170,6 +233,7 @@ export function SendPreviewModal({ call, saveKey, items, note, onClose, fresh }:
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <button onClick={() => setEdit((e) => !e)} className="btn-ghost !py-2">{edit ? <><Eye size={14} /> Back to preview</> : <><Pencil size={14} /> Edit text</>}</button>
+          {cur && <TestSend call={call} emailKey={cur.key} teamId={pv?.teamId ?? cur.teamIds?.[0] ?? ''} extra={extra} />}
           <span className="flex-1" />
           <button onClick={() => onClose(false)} className="btn-ghost !py-2">Cancel</button>
           <button onClick={() => onClose(true)} disabled={!!people && !willGet && !fresh} className="btn-primary !py-2 disabled:opacity-40"><Send size={14} /> Looks good — send</button>
@@ -177,5 +241,22 @@ export function SendPreviewModal({ call, saveKey, items, note, onClose, fresh }:
         <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-500"><CheckCircle2 size={12} /> Save your edits before sending. Teams already emailed are skipped. The dashboard code shown is a sample; each team gets its own.</p>
       </div>
     </div>
+  );
+}
+
+/** Sends one email, exactly as the team will get it (marked TEST), to any address the admin types. Nothing is recorded. */
+export function TestSend({ call, emailKey, teamId, extra }: { call: Call; emailKey: string; teamId: string; extra?: Record<string, unknown> }) {
+  const [to, setTo] = useState(() => localStorage.getItem('sankalp2-test-mail') ?? ''); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true); setMsg(''); localStorage.setItem('sankalp2-test-mail', to);
+    const r = await call<{ sentTo: string[]; teamId: string }>({ ...(extra ?? {}), action: 'emailTest', key: emailKey, teamId, to });
+    if (r) setMsg(`Test sent to ${r.sentTo.join(', ')} (filled with ${r.teamId}).`); setBusy(false);
+  };
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <input className={inp + ' !w-56 !py-1.5 text-xs'} type="email" placeholder="Send a test to (your email)" value={to} onChange={(e) => setTo(e.target.value)} />
+      <button onClick={go} disabled={busy || !/@/.test(to)} className="btn-ghost !py-1.5 text-xs disabled:opacity-40">{busy ? <Loader2 size={12} className="animate-spin" /> : <Send size={12} />} Send test</button>
+      {msg && <span className="text-xs text-brand-lime">{msg}</span>}
+    </span>
   );
 }

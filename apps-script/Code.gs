@@ -26,13 +26,13 @@ const EVENT_START = '2027-01-08T14:00:00+05:30'; // hour 0
 const EVENT_END = '2027-01-09T14:00:00+05:30'; // code freeze
 const SH = { REG: 'Registrations', CFG: 'Config', JURY: 'Jury', SCORES: 'Scores', REQ: 'Requests', PROG: 'Progress', TEAM: 'Team', FAC: 'Faculty associates' };
 const MAX_PPT_MB = 10, MAX_ID_MB = 3, MIN_MEMBERS = 2, MAX_MEMBERS = 4, ID_START = 201;
-const STATUSES = ['Submitted', 'Shortlisted', 'Waitlisted', 'Not shortlisted'];
+const STATUSES = ['Submitted', 'Shortlisted', 'Waitlisted', 'Not shortlisted', 'Seat released'];
 const MF = ['Name', 'Roll no', 'Branch', 'Batch', 'Year', 'Section', 'Phone', 'Email', 'ID card'];
 const MKEYS = ['name', 'roll', 'branch', 'batch', 'year', 'section', 'phone', 'email', 'idCard'];
 
 const REG_HEADERS = ['Team ID', 'Submitted at', 'Team name', 'Problem ID', 'Problem title', 'Team size']
   .concat([1, 2, 3, 4].flatMap((i) => MF.map((f) => 'M' + i + ' ' + f)))
-  .concat(['All roll numbers', 'Team folder', 'PPT link', 'Status', 'Fee paid', 'Modification', 'Emailed', 'Notes', 'Mentor', 'Mentor dept', 'Dashboard code', 'GitHub check', 'PPT change', 'Payment status', 'Transaction ID', 'Payment (JSON)']);
+  .concat(['All roll numbers', 'Team folder', 'PPT link', 'Status', 'Fee paid', 'Modification', 'Emailed', 'Notes', 'Mentor', 'Mentor dept', 'Dashboard code', 'GitHub check', 'PPT change', 'Payment status', 'Transaction ID', 'Payment (JSON)', 'Round 1 rank', 'Round 1 score', 'ID check (JSON)', 'PPT view (PDF)', 'Consent (JSON)']);
 const JURY_HEADERS = ['Username', 'Name', 'Designation', 'Rounds', 'Salt', 'Hash', 'Active', 'Created', 'Type', 'Locations (JSON)'];
 /** Evaluation venues for Round 2 (admin-editable in Content → Lab locations). Round 1 is online. */
 const DEFAULT_LABS = ['Babbage Lab', 'Codd Lab', 'Panini Lab', 'Turing Lab', 'Lee Lab'];
@@ -57,7 +57,7 @@ const DEFAULT_CHECKPOINTS = [
   { id: 'c5', title: 'Morning progress', opensAt: '2027-01-09T06:00:00+05:30', dueAt: '2027-01-09T11:00:00+05:30' },
   { id: 'final', title: 'Final code push (GitHub link)', opensAt: '2027-01-09T10:00:00+05:30', dueAt: '2027-01-09T14:15:00+05:30', final: true },
 ];
-const PRIVATE_SETTINGS = ['whatsappShortlisted', 'whatsappWaitlisted', 'paymentLink', 'financeCanEmail'];
+const PRIVATE_SETTINGS = ['whatsappShortlisted', 'whatsappWaitlisted', 'paymentLink', 'financeCanEmail', 'crewNotice'];
 
 /* =================================================================== SETUP */
 
@@ -402,11 +402,13 @@ const mailHtml_ = (title, inner) => '<div style="font-family:Arial,sans-serif;ma
   '<div style="background:#0B1530;color:#fff;padding:18px 24px"><div style="font-size:20px;font-weight:bold">SANKALP 2.0 · Hackathon 2027</div><div style="opacity:.8">' + esc_(title) + '</div></div>' +
   '<div style="padding:20px 24px;color:#0B1530;line-height:1.55">' + inner + '</div>' +
   '<div style="background:#f3f6fb;padding:12px 24px;font-size:12px;color:#64748b">' + COLLEGE + ', Vizianagaram · sankalp@mvgrce.edu.in</div></div>';
-function mail_(to, subject, title, inner) {
+function mail_(to, subject, title, inner, inline) {
   const list = (Array.isArray(to) ? to : [to]).filter(Boolean);
   if (!list.length) return false;
   if (MailApp.getRemainingDailyQuota() < list.length) return false;
-  MailApp.sendEmail({ to: list.join(','), subject: subject, name: 'SANKALP 2.0 — MVGRCE(A)', htmlBody: mailHtml_(title, inner) });
+  const o = { to: list.join(','), subject: subject, name: 'SANKALP 2.0 — MVGRCE(A)', htmlBody: mailHtml_(title, inner) };
+  if (inline && Object.keys(inline).length) o.inlineImages = inline; // e.g. the payment QR code with the exact amount
+  MailApp.sendEmail(o);
   return true;
 }
 
@@ -420,28 +422,49 @@ const EMAIL_DEFAULTS = {
     subject: 'SANKALP 2.0 — Round 1 PPT submitted successfully · {teamId} · {teamName}',
     body: 'Dear team,\n\nYour **Round 1 PPT has been submitted successfully** for **SANKALP 2.0**. This email is sent to every team member.\n\n{teamDetails}\n\nScreening problem: **{problemId}** — {problemTitle}\nRound 1 mentor: {mentor}\n\n{members}\n\nKeep your Team ID safe. Shortlisted teams are announced on **{resultsDate}**; the result is emailed to the **team leader**. Any member can check the status on the website with the Team ID and their email.\n\nNeed to change the team name or one member? The team leader can raise **one** change request on the website; it applies only after the organisers approve it.' },
   shortlisted: { label: 'Round 1 result · Shortlisted (to team leader)', title: 'Round 1 result',
-    subject: 'SANKALP 2.0 — Round 1 result · {teamId} · {teamName}',
-    body: 'Dear team leader,\n\n{teamDetails}\n\nCongratulations! Your team is **shortlisted** for the 24-hour SANKALP 2.0 hackathon on **8–9 January 2027**.\n\n1. **Pay the fee** ({fee} per member, {teamFee} for your team, one payment by the team leader) by **{payBy}**: {paymentLink}\n2. After the payment is confirmed, you get the **payment receipt** and the **official WhatsApp group link** by email.\n\nYour place is confirmed only after payment. The event-day problem statements are different from the screening problem and are revealed on 8 January.\n\n{dashboardAccess}\n\nPlease share this with your team members.\n\n{members}' },
+    subject: 'SANKALP 2.0 — Round 1 result: Shortlisted · {teamId} · {teamName}',
+    body: 'Dear team leader,\n\n{teamDetails}\n\nCongratulations! Your team is **shortlisted** for the 24-hour SANKALP 2.0 hackathon on **8–9 January 2027** at MVGR College of Engineering.\n\n{scoreLine}\n\n**Your registration and seat are confirmed only after the fee is paid.**\n\n1. Pay **{teamFee}** ({memberCount} members × {fee}) in **one payment by the team leader** by **{payBy}**. Scan the QR code below with any UPI app: the amount is already filled in.\n2. Enter the transaction ID and the payment screenshot in the **Fee payment** section of the website: {paymentLink}\n3. The organisers check every payment with the account statement. After that, the team leader gets the **payment receipt** and the **official WhatsApp group link** by email.\n\n{payQr}\n\nIf the fee is not paid by {payBy}, the seat is offered to the next team on the waitlist. The event-day problem statements are different from the screening problem and are revealed on 8 January.\n\nPlease share this email with your team members.\n\n{members}' },
   waitlisted: { label: 'Round 1 result · Waitlisted (to team leader)', title: 'Round 1 result',
-    subject: 'SANKALP 2.0 — Round 1 result · {teamId} · {teamName}',
-    body: 'Dear team leader,\n\n{teamDetails}\n\nYour team is on the **waitlist**. Unpaid places are offered to waitlisted teams from 26 to 28 December 2026.\n\nWaitlist group: {waitlistWhatsapp}\n\nPlease share this with your team members.\n\n{members}' },
+    subject: 'SANKALP 2.0 — Round 1 result: Waitlisted · {teamId} · {teamName}',
+    body: 'Dear team leader,\n\n{teamDetails}\n\nYour team is on the **waitlist** for SANKALP 2.0.\n\n{scoreLine}\n\nIf a shortlisted team does not pay the fee by **{payBy}**, its seat is offered to the next team on the waitlist, in the order of the Round 1 marks. If your team gets a seat, the team leader gets an email with the payment details. Please keep an eye on your email.\n\nWaitlist WhatsApp group: {waitlistWhatsapp}\n\nPlease share this email with your team members.\n\n{members}' },
   notShortlisted: { label: 'Round 1 result · Not shortlisted (to team leader)', title: 'Round 1 result',
     subject: 'SANKALP 2.0 — Round 1 result · {teamId} · {teamName}',
-    body: 'Dear team leader,\n\n{teamDetails}\n\nThank you for taking part. After review by the judges, your team is not shortlisted this time. Keep building — we hope to see you at future events.\n\nPlease share this with your team members.\n\n{members}' },
+    body: 'Dear team leader,\n\n{teamDetails}\n\nThank you for taking part in SANKALP 2.0. After review by the judges, your team is not shortlisted this time.\n\n{scoreLine}\n\nEvery team that submitted in Round 1 receives a participation certificate by email. Keep building — we hope to see you at future events.\n\nPlease share this email with your team members.\n\n{members}' },
   dashboardCode: { label: 'Team dashboard code (resend, to team leader)', title: 'Team dashboard access',
     subject: 'SANKALP 2.0 — Team dashboard access code · {teamId}',
     body: 'Dear team leader,\n\n{teamDetails}\n\n{dashboardAccess}' },
   paymentPending: { label: 'Fee payment · details received, to be verified (to team leader)', title: 'Payment details received',
     subject: 'SANKALP 2.0 — Payment details received · {teamId} · {teamName}',
     body: 'Dear team leader,\n\n{teamDetails}\n\nWe have received your fee payment details and screenshot:\n\n- Amount: **{amount}** ({memberCount} members × {fee})\n- Transaction ID: **{transactionId}**\n\nThe organisers will verify the payment with the account statement. After verification you will get a **confirmation email** with the payment receipt and the **WhatsApp group link**.' },
-  paymentReceipt: { label: 'Fee payment · confirmation + receipt + WhatsApp link (to team leader)', title: 'Payment confirmed',
-    subject: 'SANKALP 2.0 — Payment confirmed · Receipt {receiptNo} · {teamId} · {teamName}',
-    body: 'Dear team leader,\n\nThank you. Your fee payment for **SANKALP 2.0** is received and your team’s place is **confirmed**.\n\n{receipt}\n\n**Join the official WhatsApp group now:** {whatsapp}\n\nPlease share this receipt and the group link with your team members. See you on **8 January 2027, 2 PM**.\n\n{members}' },
+  paymentReceipt: { label: 'Fee payment · confirmation + receipt + WhatsApp link (to team leader)', title: 'Payment confirmed — seat confirmed',
+    subject: 'SANKALP 2.0 — Payment confirmed, seat confirmed · Receipt {receiptNo} · {teamId} · {teamName}',
+    body: 'Dear team leader,\n\nThank you. Your fee payment is received. **Your registration and seat for SANKALP 2.0 are now confirmed.**\n\n{receipt}\n\n**Join the official WhatsApp group now:** {whatsapp}\n\n**Next steps**\n\n- Every member gets the **parent consent form** by email. Day scholars: a parent signs it. Hostellers: the hostel warden signs it. Upload the signed form on the website before the event.\n- Bring your college ID card, laptop and charger on **8 January 2027, 2 PM**.\n\nPlease share this receipt and the group link with your team members.\n\n{members}' },
   paymentRejected: { label: 'Fee payment · could not be verified (to team leader)', title: 'Payment not verified',
     subject: 'SANKALP 2.0 — Payment could not be verified · {teamId} · {teamName}',
     body: 'Dear team leader,\n\n{teamDetails}\n\nWe could not verify the payment with transaction ID **{transactionId}**.\n\nReason: {adminNote}\n\nPlease check your payment app and submit the correct transaction ID again in the **Fee payment** section of the website: {website}. If you need help, contact the help desk on the website.' },
+  promoted: { label: 'Waitlist → seat offered (to team leader)', title: 'A seat is offered to your team',
+    subject: 'SANKALP 2.0 — A seat is offered to your team · {teamId} · {teamName}',
+    body: 'Dear team leader,\n\n{teamDetails}\n\nGood news! A seat in the 24-hour SANKALP 2.0 hackathon (8–9 January 2027) is now **offered to your team** from the waitlist.\n\n**Your registration and seat are confirmed only after the fee is paid.** Pay **{teamFee}** ({memberCount} members × {fee}) in one payment by the team leader by **{payBy}**. Scan the QR code below with any UPI app: the amount is already filled in. Then enter the transaction ID and the screenshot in the **Fee payment** section of the website: {paymentLink}\n\n{payQr}\n\nIf the fee is not paid by {payBy}, the seat goes to the next team on the waitlist.\n\nPlease share this email with your team members.\n\n{members}' },
+  seatReleased: { label: 'Seat released — fee not paid in time (to team leader)', title: 'Seat released',
+    subject: 'SANKALP 2.0 — Seat released · {teamId} · {teamName}',
+    body: 'Dear team leader,\n\n{teamDetails}\n\nThe last date to pay the fee for SANKALP 2.0 was **{payBy}**. We did not receive the payment from your team, so the seat has been offered to a team on the waitlist.\n\nIf you paid before the last date and this is a mistake, reply to this email with the transaction ID and the screenshot.\n\nThank you for taking part in Round 1.' },
+  latePayApproved: { label: 'Late payment request · approved (to team leader)', title: 'Late payment allowed',
+    subject: 'SANKALP 2.0 — Late payment allowed · {teamId} · {teamName}',
+    body: 'Dear team leader,\n\n{teamDetails}\n\nYour request to pay the fee after the last date is **approved**. Pay **{teamFee}** ({memberCount} members × {fee}) by **{payBy}**. Scan the QR code below with any UPI app: the amount is already filled in. Then enter the transaction ID and the screenshot in the **Fee payment** section of the website: {paymentLink}\n\n{payQr}\n\nYour registration and seat are confirmed only after the payment is checked by the organisers.' },
+  latePayRejected: { label: 'Late payment request · not approved (to team leader)', title: 'Late payment request',
+    subject: 'SANKALP 2.0 — Late payment request · {teamId} · {teamName}',
+    body: 'Dear team leader,\n\n{teamDetails}\n\nWe are sorry: your request to pay the fee after the last date could not be approved.\n\nNote from the organisers: {adminNote}' },
+  consentForm: { label: 'Consent form · to every member of a paid team (one email per student, form attached)', title: 'Consent form for the 24-hour hackathon',
+    subject: 'SANKALP 2.0 — Consent form for {studentName} ({roll}) · {teamId}',
+    body: 'Dear {studentName},\n\nYour seat in the **24-hour SANKALP 2.0 hackathon** (8 January 2027, 2 PM to 9 January 2027, 2 PM, on the MVGR campus, with an overnight stay) is confirmed. A **signed consent form** is needed for every student.\n\nYour personal consent form is **attached** to this email (PDF).\n\n1. Print the form. **Day scholars:** your parent or guardian fills in and signs it. **Hostellers:** write your college hostel and room number; the hostel warden signs it.\n2. Open the website → **Register → Team status** → Team ID + your email → **Consent form**: choose day scholar or hosteller, enter your parent’s name and mobile number, and upload a clear photo or scan of the signed form.\n3. Bring the signed paper form with you on 8 January.\n\nLast date to upload: **{consentDue}**.\n\nWebsite: {consentLink}\n\nOur team may call your parent to inform them about the event.' },
+  consentReminder: { label: 'Consent form · reminder (only students who have not uploaded it)', title: 'Reminder: consent form',
+    subject: 'SANKALP 2.0 — Reminder: upload your signed consent form · {roll} · {teamId}',
+    body: 'Dear {studentName},\n\nWe have not received your **signed consent form** for the 24-hour SANKALP 2.0 hackathon yet.\n\nPlease upload it on the website → **Register → Team status** → Team ID + your email → **Consent form**, by **{consentDue}**: {consentLink}\n\nThe form was emailed to you earlier; you can also download it again from the same place. Without the signed form you cannot stay on the campus for the 24 hours.' },
+  idResubmit: { label: 'Help desk · ID card to upload again (to the members concerned + leader)', title: 'Please upload your college ID card again',
+    subject: 'SANKALP 2.0 — Please upload your college ID card again · {teamId}',
+    body: 'Dear student,\n\n{teamDetails}\n\nThe help desk could not verify the college ID card of:\n\n{idList}\n\nPlease upload a **clear photo of the college ID card** (front side, name and roll number readable) again on the website: **Register → Team status** → Team ID + your email → **Upload ID card again**: {website}\n\nThis is needed to enter the campus for the 24-hour hackathon.' },
 };
-const EMAIL_VARS = ['teamId', 'teamName', 'leaderName', 'problemId', 'problemTitle', 'mentor', 'fee', 'teamFee', 'payBy', 'paymentLink', 'whatsapp', 'waitlistWhatsapp', 'resultsDate', 'website', 'teamDetails', 'members', 'dashboardAccess', 'amount', 'memberCount', 'transactionId', 'receiptNo', 'paidAt', 'receipt', 'adminNote'];
+const EMAIL_VARS = ['teamId', 'teamName', 'leaderName', 'problemId', 'problemTitle', 'mentor', 'fee', 'teamFee', 'payBy', 'paymentLink', 'whatsapp', 'waitlistWhatsapp', 'resultsDate', 'website', 'teamDetails', 'members', 'dashboardAccess', 'amount', 'memberCount', 'transactionId', 'receiptNo', 'paidAt', 'receipt', 'adminNote', 'payQr', 'scoreLine', 'idList', 'upiId', 'studentName', 'roll', 'consentLink', 'consentDue'];
 function tpl_(key) { const c = (getConfig_().emailTemplates || {})[key] || {}; const d = EMAIL_DEFAULTS[key]; return { title: d.title, subject: c.subject || d.subject, body: c.body || d.body }; }
 function emailVars_(r, extra) {
   const s = settings_(); const n = members_(r).length; const fee = Number(s.feePerParticipant || 600);
@@ -450,12 +473,15 @@ function emailVars_(r, extra) {
     teamId: esc_(r['Team ID']), teamName: esc_(r['Team name']), leaderName: esc_((members_(r)[0] || {}).name || ''),
     problemId: esc_(r['Problem ID']), problemTitle: esc_(r['Problem title']),
     mentor: r['Mentor'] ? '<b>' + esc_(r['Mentor']) + '</b>' + (r['Mentor dept'] ? ' (' + esc_(r['Mentor dept']) + ')' : '') : 'not requested',
-    fee: '₹' + fee, teamFee: '₹' + fee * n, payBy: fmtDateTime_(s.paymentClosesAt, '25 December 2026, 11:59 PM'),
-    paymentLink: link(s.paymentLink || (truthy_(s.paymentEnabled) ? SITE_URL + '/#payment' : ''), s.paymentLink ? 'payment link' : 'Fee payment section on the website'),
+    fee: inr_(fee), teamFee: inr_(fee * n), payBy: fmtDateTime_(payOf_(r).payBy || s.paymentClosesAt, '25 December 2026, 11:59 PM'),
+    paymentLink: link(s.paymentLink || SITE_URL + '/#payment', s.paymentLink ? 'payment link' : SITE_URL + '/#payment'),
     whatsapp: link(s.whatsappShortlisted), waitlistWhatsapp: link(s.whatsappWaitlisted), resultsDate: fmtDate_(s.resultsPublishAt, '21 December 2026'),
     website: link(SITE_URL), teamDetails: teamHead_(r), members: memberTable_(r), dashboardAccess: '',
-    amount: '₹' + fee * n, memberCount: String(n), transactionId: esc_(r['Transaction ID'] || payOf_(r).utr || '—'), receiptNo: receiptNo_(r),
+    amount: inr_(fee * n), memberCount: String(n), transactionId: esc_(r['Transaction ID'] || payOf_(r).utr || '—'), receiptNo: receiptNo_(r),
     paidAt: esc_(fmtDateTime_(payOf_(r).confirmedAt || payOf_(r).at, '—')), receipt: receiptHtml_(r), adminNote: esc_(payOf_(r).note || '—'),
+    payQr: payQrHtml_(r, !!(extra && extra._preview)), scoreLine: '', idList: idListHtml_(r), upiId: esc_(s.paymentUpiId || ''),
+    studentName: esc_((members_(r)[0] || {}).name || ''), roll: esc_((members_(r)[0] || {}).roll || ''), consentLink: link(SITE_URL + '/#register', SITE_URL + '/#register'),
+    consentDue: esc_(fmtDateTime_(s.consentDueAt, '6 January 2027, 6 PM')),
   }, extra || {});
 }
 /** Turns template text into email HTML. */
@@ -464,7 +490,7 @@ function renderTpl_(text, vars) {
   const inline = (t) => esc_(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m)).replace(/\n/g, '<br>');
   return blocks.map((b) => {
     const t = b.trim(); if (!t) return '';
-    if (/^\{(teamDetails|members|dashboardAccess|receipt)\}$/.test(t)) return vars[t.slice(1, -1)] || '';
+    if (/^\{(teamDetails|members|dashboardAccess|receipt|payQr|scoreLine|idList)\}$/.test(t)) return vars[t.slice(1, -1)] || '';
     const lines = t.split('\n');
     if (lines.every((l) => /^\s*-\s+/.test(l))) return '<ul>' + lines.map((l) => '<li>' + inline(l.replace(/^\s*-\s+/, '')) + '</li>').join('') + '</ul>';
     if (lines.every((l) => /^\s*\d+\.\s+/.test(l))) return '<ol>' + lines.map((l) => '<li>' + inline(l.replace(/^\s*\d+\.\s+/, '')) + '</li>').join('') + '</ol>';
@@ -475,7 +501,10 @@ const plain_ = (h) => String(h).replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').re
 function buildEmail_(key, r, extra) {
   const t = tpl_(key); const v = emailVars_(r, extra);
   const subject = String(t.subject).replace(/\{(\w+)\}/g, (m, k) => (k in v ? plain_(v[k]) : m));
-  return { subject, title: t.title, inner: renderTpl_(t.body, v) };
+  const inner = renderTpl_(t.body, v);
+  // the QR code travels inside the email (not as a link), so it shows even when images from the web are blocked
+  const inline = inner.indexOf('cid:payqr') >= 0 ? { payqr: payQrBlob_(r) } : null;
+  return { subject, title: t.title, inner, inline: inline && inline.payqr ? inline : null };
 }
 /** Admin: preview a template for one team (or a sample team) without sending anything. */
 function emailPreview_(b) {
@@ -484,15 +513,15 @@ function emailPreview_(b) {
   const all = regs_(); let r = all.find((x) => x['Team ID'] === b.teamId) || (status ? all.find((x) => x['Status'] === status) : null) || (b.key === 'paymentReceipt' ? all.find(isPaid_) : null) || all[0];
   if (!r) r = { 'Team ID': 'SANKALP201', 'Team name': 'Sample Team', 'Problem ID': 'SK-CSE-01', 'Problem title': 'Sample problem', 'Mentor': '', 'M1 Name': 'Sample Leader', 'M1 Roll no': '23331A0501', 'M1 Branch': 'CSE', 'M1 Email': 'leader@example.com' };
   if (b.subject !== undefined || b.body !== undefined) { // preview of unsaved text
-    const v = emailVars_(r, { dashboardAccess: key === 'shortlisted' || key === 'dashboardCode' ? dashCodeHtml_(r, '123456') : '' });
+    const v = emailVars_(r, { _preview: true, scoreLine: b.withScore ? scoreLine_(r, key) : '', dashboardAccess: key === 'dashboardCode' ? dashCodeHtml_(r, '123456') : '' });
     const subject = String(b.subject || '').replace(/\{(\w+)\}/g, (m, k) => (k in v ? plain_(v[k]) : m));
     return { ok: true, teamId: r['Team ID'], team: r['Team name'], to: toOf_(key, r), subject, html: mailHtml_(EMAIL_DEFAULTS[key].title, renderTpl_(b.body, v)), recipients: recipientsOf_(key), list: b.withList ? recipientList_(key, b.teamIds) : undefined };
   }
-  const e = buildEmail_(key, r, { dashboardAccess: key === 'shortlisted' || key === 'dashboardCode' ? dashCodeHtml_(r, '123456') : '' });
+  const e = buildEmail_(key, r, { _preview: true, scoreLine: b.withScore ? scoreLine_(r, key) : '', dashboardAccess: key === 'dashboardCode' ? dashCodeHtml_(r, '123456') : '' });
   return { ok: true, teamId: r['Team ID'], team: r['Team name'], to: toOf_(key, r), subject: e.subject, html: mailHtml_(e.title, e.inner), recipients: recipientsOf_(key), list: b.withList ? recipientList_(key, b.teamIds) : undefined };
 }
 /** Who gets this email for one team: the registration email goes to every member, the others to the team leader. */
-const toOf_ = (key, r) => (key === 'registration' ? emailsOf_(r) : leaderEmail_(r)).join(', ');
+const toOf_ = (key, r) => (key === 'registration' || key === 'consentForm' ? emailsOf_(r) : key === 'consentReminder' ? consentPendingEmails_(r) : key === 'idResubmit' ? idResubmitTo_(r) : leaderEmail_(r)).join(', ');
 function recipientsOf_(key) {
   if (key === 'paymentReceipt') { const l = regs_().filter(isPaid_); return { teams: l.length, notYetEmailed: l.filter((r) => String(r['Emailed']).indexOf('Receipt ✓') < 0).length }; }
   const status = { shortlisted: 'Shortlisted', waitlisted: 'Waitlisted', notShortlisted: 'Not shortlisted' }[key];
@@ -511,7 +540,12 @@ function recipientList_(key, teamIds) {
       email: leaderEmail_(r)[0] || '', members: members_(r).length, emailed: String(r['Emailed']).indexOf('Receipt ✓') >= 0 }));
   }
   const status = { shortlisted: 'Shortlisted', waitlisted: 'Waitlisted', notShortlisted: 'Not shortlisted' }[key];
-  if (!status) return [];
+  if (!status) { // any other email: exactly the teams the admin picked
+    const ids2 = Array.isArray(teamIds) ? teamIds.map(String) : [];
+    const tag = MAIL_TAGS[key] || '';
+    return regs_().filter((r) => ids2.indexOf(String(r['Team ID'])) >= 0).map((r) => ({ teamId: r['Team ID'], team: r['Team name'], leader: (members_(r)[0] || {}).name || '',
+      email: toOf_(key, r), members: members_(r).length, emailed: !!tag && String(r['Emailed']).indexOf(tag) >= 0 }));
+  }
   const ids = Array.isArray(teamIds) ? teamIds.map(String) : null;
   return regs_().filter((r) => (ids ? ids.indexOf(String(r['Team ID'])) >= 0 : r['Status'] === status)).map((r) => ({
     teamId: r['Team ID'], team: r['Team name'], leader: (members_(r)[0] || {}).name || '', email: leaderEmail_(r)[0] || '', members: members_(r).length,
@@ -572,7 +606,7 @@ function cachedPublicConfig_() {
   try { const txt = JSON.stringify(res); if (txt.length < 95000) c.put('pubcfg', txt, 120); } catch (e) { /* too large to cache */ }
   return res;
 }
-function bust_() { try { CacheService.getScriptCache().remove('pubcfg'); } catch (e) { /* ignore */ } }
+function bust_() { try { CacheService.getScriptCache().removeAll(['pubcfg', 'svcfg', 'svboard']); } catch (e) { /* ignore */ } }
 
 function publicConfig_() {
   const cfg = getConfig_();
@@ -580,7 +614,9 @@ function publicConfig_() {
   const pub = {}; Object.keys(s).forEach((k) => { if (PRIVATE_SETTINGS.indexOf(k) < 0) pub[k] = s[k]; });
   if (s.paymentShowQr === false || String(s.paymentShowQr) === 'false') { delete pub.paymentQr; delete pub.paymentUpiId; } // QR hidden by the admin
   const res = { ok: true, config: { settings: pub } };
-  const hidden = ['settings', 'dayProblems', 'judgeAssign', 'finalOverride', 'viewers', 'finance', 'helpdesk', 'studentShow', 'emailTemplates']; // judge assignments stay private
+  // private keys: never sent to the website (logins, password hashes, duties, assignments, templates)
+  const hidden = ['settings', 'dayProblems', 'judgeAssign', 'finalOverride', 'viewers', 'finance', 'helpdesk', 'studentShow', 'emailTemplates', 'survivathon', 'svHosts', 'svBonus', 'svRuns',
+    'consentTeam', 'consentText', 'crewAuth', 'crewDuty', 'certs', 'certSigners', 'certDesigns'];
   Object.keys(cfg).forEach((k) => { if (hidden.indexOf(k) < 0) res.config[k] = cfg[k]; });
   if (cfg.dayProblems && now_() >= ms_(s.dayRevealAt, Infinity)) res.config.dayProblems = cfg.dayProblems;
   // student contact numbers are public only when the student agreed (showPhone)
@@ -640,11 +676,13 @@ function status_(teamId, email) {
   const res = { ok: true, team: r['Team name'], teamId: r['Team ID'], problem: r['Problem ID'], status: st, paid: isPaid_(r), published,
     members: members_(r).map((m) => ({ index: m.index, name: m.name, roll: m.roll, branch: m.branch })), modification: String(r['Modification'] || ''),
     leader: String(r['M1 Email']).toLowerCase() === clean_(email, 120).toLowerCase(), pptChange: pptState_(r), pptRequestOpen: w.enabled && now_() <= w.reqClose,
-    pptUploadOpen: now_() <= w.upClose, pptUploadUntil: new Date(w.upClose).toISOString(), payState: payStateOf_(r), payOnSite: pay && !payOpen_(s) };
-  // With fee payment on the website, the shortlisted WhatsApp group link is given after the payment is confirmed.
-  if (published && st === 'Shortlisted' && (!pay || isPaid_(r))) res.whatsapp = s.whatsappShortlisted || '';
+    pptUploadOpen: now_() <= w.upClose, pptUploadUntil: new Date(w.upClose).toISOString(), payState: payStateOf_(r), payOnSite: pay && !payWindow_(r, s),
+    idResubmit: idResubmitList_(r), memberChangeOpen: !truthy_(s.memberChangeStopped) && now_() <= ms_(s.changeRequestsCloseAt, ms_('2027-01-05T23:59:59+05:30', 0)),
+    consent: published && st === 'Shortlisted' && isPaid_(r) ? consentStatus_(r, clean_(email, 120).toLowerCase()) : null };
+  // The WhatsApp group link is given only after the payment is confirmed AND the admin has cross-checked it.
+  if (published && st === 'Shortlisted' && isPaid_(r) && payOf_(r).adminChecked) res.whatsapp = s.whatsappShortlisted || '';
   if (published && st === 'Shortlisted') res.paymentLink = s.paymentLink || (pay ? SITE_URL + '/#payment' : '');
-  if (published && st === 'Waitlisted') res.whatsapp = isPaid_(r) ? s.whatsappShortlisted || '' : s.whatsappWaitlisted || '';
+  if (published && st === 'Waitlisted') res.whatsapp = s.whatsappWaitlisted || '';
   return res;
 }
 
@@ -670,7 +708,32 @@ function doPost(e) {
     if (a === 'financeData') return out_(financeData_(b));
     if (a === 'financeDecide') { lock.waitLock(20000); return out_(financeDecide_(b)); }
     if (a === 'financeSend') { lock.waitLock(25000); return out_(financeSend_(b)); }
+    if (a === 'financeFile') { let v; try { v = finUser_(b.token); } catch (e) { return out_({ ok: false, error: e.message, expired: true }); } const r = regs_().find((x) => x['Team ID'] === String(b.teamId)); return out_(r ? fileOut_(payOf_(r).shot, 5) : { ok: false, error: 'Team not found.' }); }
+    // Survivathon game (teams, organisers, projector). Answers are written without the global lock so many teams can answer at once.
+    if (a === 'svTeamLogin') return out_(svTeamLogin_(b));
+    if (a === 'svState') return out_(svState_(b));
+    if (a === 'svAnswer') return out_(svAnswer_(b));
+    if (a === 'svHint') return out_(svHint_(b));
+    if (a === 'svBoard') return out_(svPublicBoard_(b));
+    if (a === 'svHostLogin') return out_(svHostLogin_(b));
+    if (a === 'svHostData') return out_(svHostData_(b));
+    if (a === 'svHostControl') { lock.waitLock(20000); return out_(svHostControl_(b)); }
     if (a === 'teamData') return out_(teamData_(b));
+    // Update 34: payments, jury PDF, help desk ID check, consent forms, crew, certificates (public parts)
+    if (a === 'payLateRequest') { lock.waitLock(20000); return out_(payLateRequest_(b)); }
+    if (a === 'judgePpt') return out_(judgePpt_(b));
+    if (a === 'viewerIdCard') return out_(viewerIdCard_(b));
+    if (a === 'viewerIdMark') { lock.waitLock(20000); return out_(viewerIdMark_(b)); }
+    if (a === 'reuploadId') { lock.waitLock(25000); return out_(reuploadId_(b)); }
+    if (a === 'consentDownload') return out_(consentDownload_(b));
+    if (a === 'consentSubmit') { lock.waitLock(25000); return out_(consentSubmit_(b)); }
+    if (a === 'ctLogin') return out_(ctLogin_(b));
+    if (a === 'consentData') return out_(consentData_(b));
+    if (a === 'consentFile') return out_(consentFile_(b));
+    if (a === 'consentUpdate') { let v; try { v = ctUser_(b.token); } catch (e) { return out_({ ok: false, error: e.message, expired: true }); } lock.waitLock(20000); return out_(consentUpdate_(b, v.name + ' (consent team)')); }
+    if (a === 'crewLogin') return out_(crewLogin_(b));
+    if (a === 'crewData') return out_(crewData_(b));
+    if (a === 'certVerify') return out_(certVerify_(b));
     if (a === 'teamUpdate') { lock.waitLock(20000); return out_(teamUpdate_(b)); }
     // jury
     if (a === 'judgeData') return out_(judgeData_(b));
@@ -681,7 +744,7 @@ function doPost(e) {
     if (a === 'getConfig') return out_({ ok: true, config: getConfig_() });
     if (a === 'saveConfig') { lock.waitLock(20000); setConfigKey_(clean_(b.key, 40), b.value); return out_({ ok: true }); }
     if (a === 'setStatus') { lock.waitLock(20000); return out_(setStatus_(b.updates || [])); }
-    if (a === 'notify') return out_(notify_(b.status));
+    if (a === 'notify') return out_(notify_(b.status, { teamIds: b.teamIds, withScore: !!b.withScore }));
     if (a === 'applyShortlist') { lock.waitLock(25000); return out_(applyShortlist_(b)); }
     if (a === 'resendRegEmails') return out_(resendRegEmails_());
     if (a === 'uploadImage') return out_(uploadImage_(b));
@@ -694,6 +757,14 @@ function doPost(e) {
     if (a === 'listPayments') return out_(listPayments_());
     if (a === 'decidePayment') { lock.waitLock(20000); return out_(decidePayment_(b)); }
     if (a === 'sendPayConfirm') { lock.waitLock(25000); return out_(sendPayConfirm_(b)); }
+    if (a === 'svAdminData') return out_(svAdminData_());
+    if (a === 'svSavePuzzles') { lock.waitLock(25000); return out_(svSavePuzzles_(b)); }
+    if (a === 'svSaveHost') { lock.waitLock(20000); return out_(svSaveHost_(b)); }
+    if (a === 'svDeleteHost') { lock.waitLock(20000); setConfigKey_('svHosts', svHosts_().filter((v) => v.username !== String(b.username))); return out_({ ok: true }); }
+    if (a === 'svControl') { lock.waitLock(20000); return out_(svControl_(b, 'Admin')); }
+    if (a === 'svLive') return out_(svLive_());
+    if (a === 'svFullBoard') return out_(svBoard_(true));
+    if (a === 'svReset') { lock.waitLock(25000); return out_(svReset_(b)); }
     if (a === 'listFinance') return out_(listFinance_());
     if (a === 'saveFinance') { lock.waitLock(20000); return out_(saveFinance_(b)); }
     if (a === 'deleteFinance') { lock.waitLock(20000); return out_(deleteFinance_(b)); }
@@ -712,6 +783,29 @@ function doPost(e) {
     if (a === 'sendDashCodes') { lock.waitLock(25000); return out_(sendDashCodes_(b)); }
     if (a === 'reverifyRepos') { lock.waitLock(25000); return out_(reverifyRepos_(b)); }
     if (a === 'passwordOtp') return out_(passwordOtp_(b));
+    if (a === 'overview') return out_(overview_());
+    if (a === 'releaseSeats') { lock.waitLock(25000); return out_(releaseSeats_(b)); }
+    if (a === 'promoteWaitlist') { lock.waitLock(25000); return out_(promoteWaitlist_(b)); }
+    if (a === 'sendTemplate') { lock.waitLock(25000); return out_(sendTemplate_(b)); }
+    if (a === 'sendAny') { lock.waitLock(28000); return out_(sendAny_(b)); }
+    if (a === 'adminCheckPay') { lock.waitLock(20000); return out_(adminCheckPay_(b)); }
+    if (a === 'emailTest') return out_(emailTest_(b));
+    if (a === 'dashTest') return out_(dashTest_(b));
+    if (a === 'adminFile') return out_(adminFile_(b));
+    if (a === 'preparePdfs') return out_(preparePdfs_());
+    if (a === 'consentList') return out_(consentList_());
+    if (a === 'consentAdminUpdate') { lock.waitLock(20000); return out_(consentUpdate_(b, 'Admin')); }
+    if (a === 'consentPreview') { const r = regs_().find((x) => x['Team ID'] === String(b.teamId)) || regs_().find(consentEligible_) || regs_()[0]; if (!r) return out_({ ok: false, error: 'No team yet.' }); const m = members_(r)[0]; return out_({ ok: true, html: consentHtml_(r, m) }); }
+    if (a === 'saveLogin') { lock.waitLock(20000); return out_(saveLogin_(b)); }
+    if (a === 'listLogins') return out_(listLogins_(b.kind));
+    if (a === 'deleteLogin') { lock.waitLock(20000); return out_(deleteLogin_(b)); }
+    if (a === 'crewAdmin') return out_(crewAdmin_());
+    if (a === 'crewSetAuth') { lock.waitLock(20000); return out_(crewSetAuth_(b)); }
+    if (a === 'certAdmin') return out_(certAdmin_());
+    if (a === 'certSigner') { lock.waitLock(20000); return out_(certSigner_(b)); }
+    if (a === 'certPreview') return out_(certPreview_(b));
+    if (a === 'certIssue') { lock.waitLock(28000); return out_(certIssue_(b)); }
+    if (a === 'certSend') { lock.waitLock(28000); return out_(certSend_(b)); }
     if (a === 'changePassword') return out_(changePassword_(b));
     return out_({ ok: false, error: 'Unknown action' });
   } catch (err) {
@@ -813,11 +907,11 @@ function resendRegEmails_() {
 
 function requestChange_(b) {
   const s = settings_();
-  if (now_() > ms_(s.changeRequestsCloseAt, ms_('2027-01-05T23:59:59+05:30', 0))) return { ok: false, error: 'Change requests are closed.' };
+  if (truthy_(s.memberChangeStopped) || now_() > ms_(s.changeRequestsCloseAt, ms_('2027-01-05T23:59:59+05:30', 0))) return { ok: false, error: 'Change requests are closed.' };
   const r = findTeam_(b.teamId, b.email);
   if (!r) return { ok: false, error: 'No team found with this Team ID and email.' };
   if (String(r['M1 Email']).toLowerCase() !== clean_(b.email, 120).toLowerCase()) return { ok: false, error: 'Only the team leader can raise a change request (use the leader’s email).' };
-  if (r['Modification'] || table_(SH.REQ, REQ_HEADERS).some((q) => q['Team ID'] === r['Team ID'] && q['Type'] !== PPT_TYPE)) return { ok: false, error: 'Your team has already used its one change request.' };
+  if (r['Modification'] || table_(SH.REQ, REQ_HEADERS).some((q) => q['Team ID'] === r['Team ID'] && q['Type'] !== PPT_TYPE && q['Type'] !== LATE_TYPE)) return { ok: false, error: 'Your team has already used its one change request.' };
   const reason = clean_(b.reason, 300);
   if (!reason) return { ok: false, error: 'Please give a reason.' };
   let details;
@@ -858,6 +952,7 @@ function decideRequest_(b) {
   const d = JSON.parse(q['Details (JSON)']);
   const note = clean_(b.note, 300);
   if (q['Type'] === PPT_TYPE) return decidePpt_(q, r, !!b.approve, note);
+  if (q['Type'] === LATE_TYPE) return decideLate_(q, r, !!b.approve, note, b.hours);
   if (b.approve) {
     if (q['Type'] === 'Team name') {
       if (nameTaken_(d.newName, r['Team ID'])) return { ok: false, error: 'That team name is now taken by another team.' };
@@ -968,6 +1063,8 @@ function uploadPpt_(b) {
  *  4. Admin checks the bank statement → Admin → Payments → Verify (team is marked paid; no email yet).
  *  5. Admin sends the confirmation email (receipt + WhatsApp group link) — one team or all verified teams at once.
  */
+/** ₹ with Indian digit grouping: 1800 → ₹1,800 · 120000 → ₹1,20,000 */
+const inr_ = (n) => { const x = String(Math.round(Number(n) || 0)); const last = x.slice(-3); const rest = x.slice(0, -3); return '₹' + (rest ? rest.replace(/\B(?=(\d{2})+(?!\d))/g, ',') + ',' + last : last); };
 const isPaid_ = (r) => r['Fee paid'] === true || String(r['Fee paid']).toUpperCase() === 'TRUE';
 const payOf_ = (r) => { try { return JSON.parse(r['Payment (JSON)'] || '{}') || {}; } catch (e) { return {}; } };
 const receiptNo_ = (r) => 'SK2-RCPT-' + String(r['Team ID'] || '').replace(/\D/g, '');
@@ -978,12 +1075,12 @@ function receiptHtml_(r) {
   const row = (k, v) => '<tr><td style="padding:6px 10px;color:#64748b">' + k + '</td><td style="padding:6px 10px"><b>' + v + '</b></td></tr>';
   return '<table cellpadding="0" style="border-collapse:collapse;font-size:14px;border:1px solid #dde3ee;border-radius:8px">' +
     row('Receipt no.', receiptNo_(r)) + row('Team', esc_(r['Team name']) + ' (' + esc_(r['Team ID']) + ')') + row('Team leader', esc_((members_(r)[0] || {}).name || '')) +
-    row('Members', f.n + ' × ₹' + f.fee) + row('Amount paid', '₹' + (p.amount || f.amount)) + row('Transaction ID', esc_(p.utr || r['Transaction ID'] || '—')) +
+    row('Members', f.n + ' × ' + inr_(f.fee)) + row('Amount paid', inr_(p.amount || f.amount)) + row('Transaction ID', esc_(p.utr || r['Transaction ID'] || '—')) +
     row('Paid on', esc_(fmtDateTime_(p.at, '—'))) + row('Confirmed on', esc_(fmtDateTime_(p.confirmedAt, '—'))) + '</table>';
 }
 function payOpen_(s) {
   if (!truthy_(s.paymentEnabled)) return 'Fee payment is not open now.';
-  if (now_() > ms_(s.paymentClosesAt, ms_('2026-12-28T23:59:59+05:30', 0))) return 'Fee payment is closed.';
+  if (now_() > ms_(s.paymentClosesAt, ms_('2026-12-25T23:59:59+05:30', 0))) return 'Fee payment is closed (last date passed).';
   return '';
 }
 function payEligible_(r, s) {
@@ -992,25 +1089,39 @@ function payEligible_(r, s) {
   if (r['Status'] === 'Waitlisted' && truthy_(s.paymentAllowWaitlisted)) return '';
   return r['Status'] === 'Waitlisted' ? 'Your team is on the waitlist. Payment opens for waitlisted teams only if places become free.' : 'Only shortlisted teams pay the fee.';
 }
+/**
+ * Can THIS team pay now? The website section must be on. Before the last date every eligible team can pay. After the
+ * last date payment is closed automatically for teams that have not paid, unless the admin gave the team its own window
+ * (late payment approved, or a seat offered from the waitlist): payment JSON "payBy".
+ */
+function payWindow_(r, s) {
+  if (!truthy_(s.paymentEnabled)) return 'Fee payment is not open now.';
+  const own = ms_(payOf_(r).payBy, 0);
+  if (own && now_() <= own) return '';
+  if (now_() > ms_(s.paymentClosesAt, ms_('2026-12-25T23:59:59+05:30', 0))) return own ? 'The time given to your team to pay is over. Contact the help desk.' : 'The last date to pay is over, so payment is closed for your team. If you have a valid reason, the team leader can ask the organisers for a late payment below.';
+  return '';
+}
 const payStateOf_ = (r) => (isPaid_(r) ? 'paid' : /^Pending/.test(String(r['Payment status'])) ? 'pending' : /^Rejected/.test(String(r['Payment status'])) ? 'rejected' : 'unpaid');
 /** Public: Team ID → name, leader, members, amount and payment state. No phone numbers or emails are returned. */
 function payLookup_(teamId) {
-  const s = settings_(); const closed = payOpen_(s); if (closed) return { ok: false, error: closed };
+  const s = settings_(); if (!truthy_(s.paymentEnabled)) return { ok: false, error: 'Fee payment is not open now.' };
   const id = clean_(teamId, 20).toUpperCase().replace(/\s+/g, '');
   const r = regs_().find((x) => String(x['Team ID']).toUpperCase() === id);
   if (!r) return { ok: false, error: 'No team found with this Team ID.' };
   const el = payEligible_(r, s); if (el) return { ok: false, error: el };
-  const f = feeOf_(r, s); const st = payStateOf_(r);
+  const f = feeOf_(r, s); const st = payStateOf_(r); const w = st === 'paid' || st === 'pending' ? '' : payWindow_(r, s); const p = payOf_(r);
   return { ok: true, teamId: r['Team ID'], team: r['Team name'], leader: (members_(r)[0] || {}).name || '', members: f.n, fee: f.fee, amount: f.amount, state: st,
-    note: st === 'rejected' ? String(r['Payment status']).replace(/^Rejected:?\s*/, '') : '' };
+    note: st === 'rejected' ? String(r['Payment status']).replace(/^Rejected:?\s*/, '') : '', closed: w, payBy: p.payBy || s.paymentClosesAt || '',
+    lateRequest: p.lateRequest ? p.lateRequest.state : '', upi: upiOf_(r, s) };
 }
 /** Public: the leader submits the transaction ID after paying. */
 function paySubmit_(b) {
-  const s = settings_(); const closed = payOpen_(s); if (closed) return { ok: false, error: closed };
+  const s = settings_();
   const id = clean_(b.teamId, 20).toUpperCase().replace(/\s+/g, '');
   const r = regs_().find((x) => String(x['Team ID']).toUpperCase() === id);
   if (!r) return { ok: false, error: 'No team found with this Team ID.' };
   const el = payEligible_(r, s); if (el) return { ok: false, error: el };
+  if (!isPaid_(r)) { const w = payWindow_(r, s); if (w) return { ok: false, error: w }; }
   if ((leaderEmail_(r)[0] || '') !== clean_(b.email, 120).toLowerCase()) return { ok: false, error: 'Enter the team leader’s email (the one given at registration). The confirmation email is sent there.' };
   if (isPaid_(r)) return { ok: true, state: 'paid', receiptNo: receiptNo_(r) };
   if (payStateOf_(r) === 'pending') return { ok: false, error: 'Your payment details are already waiting for verification. After verification the team leader gets the confirmation email.' };
@@ -1021,6 +1132,7 @@ function paySubmit_(b) {
   const f = feeOf_(r, s);
   const prev = payOf_(r);
   const pay = { utr, amount: f.amount, members: f.n, fee: f.fee, payer: clean_(b.payer, 80), at: new Date().toISOString(), history: (prev.history || []).concat(prev.utr ? [{ utr: prev.utr, at: prev.at, note: prev.note || '' }] : []) };
+  ['payBy', 'lateRequest', 'offeredAt'].forEach((k) => { if (prev[k]) pay[k] = prev[k]; }); // keep the team's own payment window
   try { pay.shot = saveFile_(DriveApp.getFolderById(fileId_(r['Team folder'])), b.shot, r['Team ID'] + '_PAYMENT_' + utr, ['jpg', 'jpeg', 'png', 'webp', 'pdf'], 3).getUrl(); }
   catch (err) { return { ok: false, error: 'Screenshot: ' + err.message }; }
   setCell_(SH.REG, REG_HEADERS, r._row, 'Transaction ID', "'" + utr);
@@ -1033,7 +1145,9 @@ function paySubmit_(b) {
 }
 /** Marks the fee paid (no email). A paying waitlisted team becomes Shortlisted. The admin sends the confirmation email next. */
 function confirmPay_(r, pay, how, by) {
-  pay.confirmedAt = new Date().toISOString(); pay.how = how; pay.by = by || 'Admin'; pay.receipt = receiptNo_(r); delete pay.note; delete pay.rejectedBy;
+  pay.confirmedAt = new Date().toISOString(); pay.how = how; pay.by = by || 'Admin'; pay.receipt = receiptNo_(r); delete pay.note; delete pay.rejectedBy; delete pay.rejectMail;
+  // a payment verified by the finance team waits for the admin's cross-check before the WhatsApp link is emailed
+  pay.adminChecked = !/\(finance\)/.test(pay.by); if (pay.adminChecked) pay.checkedAt = pay.confirmedAt;
   setCell_(SH.REG, REG_HEADERS, r._row, 'Payment (JSON)', JSON.stringify(pay)); r['Payment (JSON)'] = JSON.stringify(pay);
   setCell_(SH.REG, REG_HEADERS, r._row, 'Fee paid', true); r['Fee paid'] = true;
   setCell_(SH.REG, REG_HEADERS, r._row, 'Payment status', how === 'manual tick' ? 'Paid (marked by admin)' : 'Paid (verified)');
@@ -1045,13 +1159,15 @@ function confirmPay_(r, pay, how, by) {
 function sendPayConfirm_(b) {
   const ids = Array.isArray(b.teamIds) && b.teamIds.length ? b.teamIds.map(String) : null;
   let sent = 0, failed = 0, skipped = 0;
+  let notChecked = 0;
   regs_().filter((r) => isPaid_(r) && (ids ? ids.indexOf(String(r['Team ID'])) >= 0 : true)).forEach((r) => {
     const done = String(r['Emailed']).indexOf('Receipt ✓') >= 0;
     if (done && !ids) { skipped++; return; }
+    if (!payOf_(r).adminChecked) { notChecked++; return; } // the admin has not cross-checked this payment yet
     const em = buildEmail_('paymentReceipt', r);
-    if (mail_(leaderEmail_(r), em.subject, em.title, em.inner)) { if (!done) addEmailed_(r, 'Receipt ✓'); sent++; } else failed++;
+    if (mail_(leaderEmail_(r), em.subject, em.title, em.inner, em.inline)) { if (!done) addEmailed_(r, 'Receipt ✓'); sent++; } else failed++;
   });
-  return { ok: true, sent, skipped, failed, quotaLeft: MailApp.getRemainingDailyQuota() };
+  return { ok: true, sent, skipped, failed, notChecked, quotaLeft: MailApp.getRemainingDailyQuota() };
 }
 /** Admin: every team that may pay, with the payment details. */
 function listPayments_() {
@@ -1060,15 +1176,19 @@ function listPayments_() {
     const p = payOf_(r); const f = feeOf_(r, s);
     return { teamId: r['Team ID'], team: r['Team name'], status: r['Status'], leader: (members_(r)[0] || {}).name || '', email: leaderEmail_(r)[0] || '', phone: String((members_(r)[0] || {}).phone || '').replace(/^'/, ''),
       members: f.n, amount: f.amount, paid: isPaid_(r), state: payStateOf_(r), payStatus: String(r['Payment status'] || ''), utr: String(r['Transaction ID'] || p.utr || ''),
-      payer: p.payer || '', at: p.at || '', confirmedAt: p.confirmedAt || '', by: p.by || '', rejectedBy: p.rejectedBy || '', shot: p.shot || '', receipt: String(r['Emailed']).indexOf('Receipt ✓') >= 0, history: p.history || [] };
+      payer: p.payer || '', at: p.at || '', confirmedAt: p.confirmedAt || '', by: p.by || '', rejectedBy: p.rejectedBy || '', shot: p.shot || '', receipt: String(r['Emailed']).indexOf('Receipt ✓') >= 0, history: p.history || [],
+      adminChecked: !!p.adminChecked, checkedAt: p.checkedAt || '', payBy: p.payBy || '', rejectMail: p.rejectMail || '', lateRequest: p.lateRequest || null,
+      rank: Number(r['Round 1 rank']) || null, released: r['Status'] === 'Seat released', windowOpen: !isPaid_(r) && !payWindow_(r, s) };
   });
-  return { ok: true, rows, open: !payOpen_(s), closedWhy: payOpen_(s), closesAt: s.paymentClosesAt || '2026-12-28T23:59:59+05:30', enabled: truthy_(s.paymentEnabled) };
+  return { ok: true, rows, open: !payOpen_(s), closedWhy: payOpen_(s), closesAt: s.paymentClosesAt || '2026-12-25T23:59:59+05:30', enabled: truthy_(s.paymentEnabled),
+    deadlinePassed: now_() > ms_(s.paymentClosesAt, ms_('2026-12-25T23:59:59+05:30', 0)) };
 }
 /** Admin: verify (mark paid, no email) or reject (team is emailed and can submit again). Rejecting a paid team un-marks the fee. */
 function decidePayment_(b) {
   const r = regs_().find((x) => x['Team ID'] === clean_(b.teamId, 20));
   if (!r) return { ok: false, error: 'Team not found.' };
-  const p = payOf_(r);
+  const p = payOf_(r); const fin = /\(finance\)/.test(String(b.by || ''));
+  if (!b.approve && isPaid_(r) && fin) return { ok: false, error: 'A confirmed payment cannot be undone by the finance team. Ask the admin.' };
   if (b.approve) {
     if (isPaid_(r)) return { ok: false, error: 'This team is already marked paid.' };
     if (!p.utr && !r['Transaction ID']) { p.utr = ''; p.amount = feeOf_(r).amount; p.at = new Date().toISOString(); }
@@ -1080,7 +1200,9 @@ function decidePayment_(b) {
   setCell_(SH.REG, REG_HEADERS, r._row, 'Payment (JSON)', JSON.stringify(p)); r['Payment (JSON)'] = JSON.stringify(p);
   setCell_(SH.REG, REG_HEADERS, r._row, 'Payment status', 'Rejected: ' + note);
   setCell_(SH.REG, REG_HEADERS, r._row, 'Fee paid', false);
-  const em = buildEmail_('paymentRejected', r); mail_(leaderEmail_(r), em.subject, em.title, em.inner);
+  // the email to the team is sent by the admin after a check (Admin → Payments → Send rejection emails)
+  p.rejectMail = 'pending'; delete p.adminChecked; delete p.checkedAt;
+  setCell_(SH.REG, REG_HEADERS, r._row, 'Payment (JSON)', JSON.stringify(p)); r['Payment (JSON)'] = JSON.stringify(p);
   setCell_(SH.REG, REG_HEADERS, r._row, 'Transaction ID', ''); // the team can submit a correct ID again
   bust_();
   return { ok: true };
@@ -1102,33 +1224,46 @@ function setStatus_(updates) {
   return { ok: true };
 }
 
-function notify_(status) {
-  if (STATUSES.indexOf(status) < 1) return { ok: false, error: 'Choose Shortlisted, Waitlisted or Not shortlisted.' };
-  const s = settings_();
+/**
+ * Result emails to team leaders. opts.teamIds = only these teams; opts.withScore = add each team's Round 1 marks
+ * (the admin decides; marks are never shown on the website). Teams already emailed for this status are skipped.
+ * The team dashboard code is NOT sent here: the admin sends it later (Progress → Send dashboard codes).
+ */
+function notify_(status, opts) {
+  opts = opts || {};
+  if (['Shortlisted', 'Waitlisted', 'Not shortlisted'].indexOf(status) < 0) return { ok: false, error: 'Choose Shortlisted, Waitlisted or Not shortlisted.' };
+  const ids = Array.isArray(opts.teamIds) && opts.teamIds.length ? opts.teamIds.map(String) : null;
   let sent = 0, skipped = 0, failed = 0;
-  regs_().filter((r) => r['Status'] === status).forEach((r) => {
+  regs_().filter((r) => r['Status'] === status && (!ids || ids.indexOf(String(r['Team ID'])) >= 0)).forEach((r) => {
     const tag = status + ' ✓';
     if (String(r['Emailed']).indexOf(tag) >= 0) { skipped++; return; }
     const key = status === 'Shortlisted' ? 'shortlisted' : status === 'Waitlisted' ? 'waitlisted' : 'notShortlisted';
-    const em = buildEmail_(key, r, { dashboardAccess: key === 'shortlisted' ? dashCodeHtml_(r, newDashCode_(r)) : '' });
-    if (mail_(leaderEmail_(r), em.subject, em.title, em.inner)) { addEmailed_(r, tag); sent++; }
+    const em = buildEmail_(key, r, { scoreLine: opts.withScore ? scoreLine_(r, key) : '' });
+    if (mail_(leaderEmail_(r), em.subject, em.title, em.inner, em.inline)) { addEmailed_(r, tag); sent++; }
     else failed++;
   });
   return { ok: true, sent, skipped, failed, quotaLeft: MailApp.getRemainingDailyQuota() };
 }
 
-/** Admin confirmed a shortlist built from Round 1 marks: set statuses, then email the team leaders. */
+/** Admin confirmed a shortlist built from Round 1 marks: set statuses (and keep each team's rank and marks in the
+ *  sheet, for the waitlist order), then email the team leaders if asked. */
 function applyShortlist_(b) {
   const valid = (x) => (Array.isArray(x) ? x.map(String) : []);
   const sl = valid(b.shortlisted), wl = valid(b.waitlisted), ns = valid(b.notShortlisted);
   const updates = [].concat(sl.map((id) => ({ teamId: id, status: 'Shortlisted' })), wl.map((id) => ({ teamId: id, status: 'Waitlisted' })), ns.map((id) => ({ teamId: id, status: 'Not shortlisted' })));
   if (!updates.length) return { ok: false, error: 'Nothing to apply.' };
   setStatus_(updates);
-  const mail = {};
+  if (Array.isArray(b.ranks) && b.ranks.length) {
+    const map = {}; b.ranks.forEach((x) => { map[String(x.teamId)] = x; });
+    regs_().forEach((r) => { const x = map[r['Team ID']]; if (!x) return;
+      setCell_(SH.REG, REG_HEADERS, r._row, 'Round 1 rank', Number(x.rank) || '');
+      setCell_(SH.REG, REG_HEADERS, r._row, 'Round 1 score', x.score == null ? '' : Number(x.score)); });
+  }
+  const mail = {}; const o = { withScore: !!b.withScore };
   if (b.email) {
-    if (sl.length) mail.shortlisted = notify_('Shortlisted');
-    if (wl.length) mail.waitlisted = notify_('Waitlisted');
-    if (ns.length) mail.notShortlisted = notify_('Not shortlisted');
+    if (sl.length) mail.shortlisted = notify_('Shortlisted', Object.assign({ teamIds: sl }, o));
+    if (wl.length) mail.waitlisted = notify_('Waitlisted', Object.assign({ teamIds: wl }, o));
+    if (ns.length) mail.notShortlisted = notify_('Not shortlisted', Object.assign({ teamIds: ns }, o));
   }
   if (b.publish) { const cfg = getConfig_(); const st = cfg.settings || {}; st.resultsPublished = true; setConfigKey_('settings', st); }
   return { ok: true, updated: updates.length, mail };
@@ -1235,10 +1370,11 @@ function judgeData_(b) {
   const teams = regs_().filter((r) => (round === 'round1' ? true : r['Status'] === 'Shortlisted') && mineIds.indexOf(r['Team ID']) >= 0);
   const fin = {}; table_(SH.PROG, PROG_HEADERS).forEach((x) => { if (x['Checkpoint'] === 'final') { try { fin[x['Team ID']] = JSON.parse(x['Data (JSON)']); } catch (e) { /* skip */ } } });
   const mine = {}; table_(SH.SCORES, SCORE_HEADERS).forEach((s) => { if (s['Round'] === round && s['Judge'] === j.username) mine[s['Team ID']] = { scores: JSON.parse(s['Scores (JSON)'] || '{}'), total: s['Total'], comment: s['Comment'] }; });
+  const seen = viewedBy_(j.username, round);
   return {
     ok: true, judge: j, round, criteria: criteria_()[round], assignedCount: mineIds.length,
     teams: teams.map((r) => ({ teamId: r['Team ID'], team: r['Team name'], problemId: r['Problem ID'], problemTitle: r['Problem title'], size: r['Team size'],
-      branches: members_(r).map((m) => m.branch), github: (fin[r['Team ID']] || {}).github || '', demo: (fin[r['Team ID']] || {}).demo || '', githubStatus: ghOf_(r).status || 'none', locked: round === 'final' && !finalOpen_(r), ppt: fileId_(r['PPT link']) ? 'https://drive.google.com/file/d/' + fileId_(r['PPT link']) + '/preview' : '', mine: mine[r['Team ID']] || null })),
+      branches: members_(r).map((m) => m.branch), github: (fin[r['Team ID']] || {}).github || '', demo: (fin[r['Team ID']] || {}).demo || '', githubStatus: ghOf_(r).status || 'none', locked: round === 'final' && !finalOpen_(r), ppt: fileId_(r['PPT link']) ? 'inline' : '', viewed: !!seen[r['Team ID']], mine: mine[r['Team ID']] || null })),
   };
 }
 
@@ -1318,6 +1454,8 @@ function teamLogin_(b) {
   const c = CacheService.getScriptCache(); const fails = Number(c.get('tfails') || 0);
   if (fails >= 30) return { ok: false, error: 'Too many attempts. Try again in 10 minutes.' };
   const email = clean_(b.email, 120).toLowerCase(); const code = String(b.code || '').replace(/\D/g, '');
+  const test = dashTestLogin_(email, code); // admin's test access (any email, 24 hours)
+  if (test) { const tk = Utilities.getUuid(); c.put('ttok_' + tk, 'TEST:' + test, 6 * 3600); return { ok: true, token: tk, test: true }; }
   const r = regs_().find((x) => x['Status'] === 'Shortlisted' && (leaderEmail_(x)[0] || '') === email);
   const stored = r ? String(r['Dashboard code'] || '') : '';
   const [salt, h] = stored.split(':');
@@ -1326,10 +1464,12 @@ function teamLogin_(b) {
   return { ok: true, token };
 }
 function team_(token) {
-  const id = token && CacheService.getScriptCache().get('ttok_' + token);
+  let id = token && CacheService.getScriptCache().get('ttok_' + token);
   if (!id) throw new Error('Session expired. Please log in again.');
+  const test = /^TEST:/.test(id); id = id.replace(/^TEST:/, '');
   const r = regs_().find((x) => x['Team ID'] === id);
-  if (!r || r['Status'] !== 'Shortlisted') throw new Error('Access closed for this team.');
+  if (!r || (!test && r['Status'] !== 'Shortlisted')) throw new Error('Access closed for this team.');
+  if (test) r._test = true; // admin testing: the same view as the team leader
   return r;
 }
 function teamData_(b) {
@@ -1548,10 +1688,12 @@ function viewerData_(b) {
     teamId: r['Team ID'], team: r['Team name'], submittedAt: r['Submitted at'] instanceof Date ? r['Submitted at'].toISOString() : String(r['Submitted at'] || ''),
     problemId: r['Problem ID'], problemTitle: r['Problem title'], size: r['Team size'], status: r['Status'] || 'Submitted',
     feePaid: r['Fee paid'] === true || String(r['Fee paid']).toUpperCase() === 'TRUE', mentor: r['Mentor'] || '', mentorDept: r['Mentor dept'] || '',
-    ppt: r['PPT link'] || '', folder: r['Team folder'] || '',
-    members: members_(r).map((m) => ({ name: m.name, roll: m.roll, branch: m.branch, batch: m.batch, year: m.year, section: m.section, phone: m.phone.replace(/^'/, ''), email: m.email, idCard: m.idCard })),
+    ppt: '', folder: '', paid: isPaid_(r), idCheck: idChecks_(r),
+    members: members_(r).map((m) => ({ index: m.index, name: m.name, roll: m.roll, branch: m.branch, batch: m.batch, year: m.year, section: m.section, phone: m.phone.replace(/^'/, ''), email: m.email, idCard: m.idCard ? 'inline' : '' })),
   }));
-  return { ok: true, name: (viewers_().find((v) => v.username === u) || {}).name || u, teams, at: new Date().toISOString() };
+  const s = settings_();
+  return { ok: true, name: (viewers_().find((v) => v.username === u) || {}).name || u, teams, at: new Date().toISOString(),
+    idCheckEnabled: truthy_(s.idCheckEnabled), resultsPublished: !!s.resultsPublished };
 }
 
 /* ======================================================================== FINANCE TEAM DASHBOARD (/finance)
@@ -1602,6 +1744,1022 @@ function financeDecide_(b) {
 }
 function financeSend_(b) {
   let v; try { v = finUser_(b.token); } catch (e) { return { ok: false, error: e.message, expired: true }; }
-  if (!truthy_(settings_().financeCanEmail)) return { ok: false, error: 'Confirmation emails are sent by the admin.' };
-  return sendPayConfirm_(b);
+  return { ok: false, error: 'Confirmation emails (with the WhatsApp group link) are sent only by the admin, after a cross-check.' };
 }
+
+/* ======================================================================== SURVIVATHON (puzzle game)
+ * A side activity during the 24 hours, the same for every branch: no coding needed. Puzzles live in the new tab
+ * "Survivathon Puzzles" (edited from Admin → Survivathon) and every answer is one row in the new tab "Survivathon Answers".
+ * The Registrations tab is only READ (Team ID + email at login); nothing in it is changed.
+ * Rights: the admin does everything. Organisers (logins made by the admin) can only start, close, reveal and extend a
+ * puzzle; they do not see the answer before it is revealed. Points: the fastest correct teams get the most, in the order
+ * the server received their answers. Answers are written without the global lock, so many teams can answer at once.
+ */
+const SV = { PZ: 'Survivathon Puzzles', ANS: 'Survivathon Answers' };
+const SV_PZ_HEADERS = ['ID', 'Round', 'Order', 'Type', 'Title', 'Question', 'Memorise', 'Image', 'Options', 'Answer', 'Hint', 'Explanation', 'Time (sec)', 'Points', 'Show for (sec)', 'Double', 'Active'];
+const SV_ANS_HEADERS = ['Time', 'At', 'Run', 'Puzzle ID', 'Team ID', 'Team name', 'Kind', 'Answer', 'Correct', 'Attempt'];
+const SV_TYPES = ['text', 'choice', 'flash'];
+const SV_DEFAULTS = { enabled: false, gameName: 'Survivathon', allow: 'shortlisted', maxAttempts: 3, hintPenalty: 30, rankPoints: [100, 80, 65, 55, 50, 45, 40], othersPct: 30, wrongPenalty: 0, showBoard: true, boardTop: 10 };
+const svText_ = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u0009\u000b-\u001f]/g, ' ').trim().slice(0, max || 2000); // keeps line breaks
+
+function svCfg_() {
+  const c = CacheService.getScriptCache(); const hit = c.get('svcfg');
+  if (hit) { try { return JSON.parse(hit); } catch (e) { /* rebuild */ } }
+  const v = Object.assign({}, SV_DEFAULTS, readConfigKey_('survivathon') || {});
+  try { c.put('svcfg', JSON.stringify(v), 300); } catch (e) { /* ignore */ }
+  return v;
+}
+/** Creates a Survivathon tab the first time it is needed (no need to run setup). Other tabs are not touched. */
+function svSheet_(name, headers) {
+  const ss = ss_(); let sh = ss.getSheetByName(name);
+  if (!sh) {
+    sh = ss.insertSheet(name);
+    sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold').setBackground('#1B3A6B').setFontColor('#ffffff');
+    sh.setFrozenRows(1); delete COLS_[name];
+  }
+  return sh;
+}
+
+/* ---------------------------------------------------------------- puzzles */
+function svPz_(r) {
+  const yes = (v) => v === true || /^(true|yes|y|1)$/i.test(String(v).trim());
+  const type = SV_TYPES.indexOf(String(r['Type']).trim()) >= 0 ? String(r['Type']).trim() : 'text';
+  return {
+    id: String(r['ID']).trim(), round: String(r['Round'] || ''), order: Number(r['Order']) || 0, type, title: String(r['Title'] || ''),
+    question: String(r['Question'] || ''), memorise: String(r['Memorise'] || ''), image: String(r['Image'] || ''),
+    options: String(r['Options'] || '').split('\n').map((x) => x.trim()).filter(Boolean), answer: String(r['Answer'] || ''),
+    hint: String(r['Hint'] || ''), explanation: String(r['Explanation'] || ''), time: Math.max(10, Number(r['Time (sec)']) || 60),
+    points: Math.max(0, Number(r['Points']) || 100), showFor: Math.max(0, Number(r['Show for (sec)']) || 0), double: yes(r['Double']),
+    active: !(r['Active'] === false || /^(false|no|n|0)$/i.test(String(r['Active']).trim())),
+  };
+}
+function svPuzzles_() {
+  const c = CacheService.getScriptCache(); const hit = c.get('svpz');
+  if (hit) { try { return JSON.parse(hit); } catch (e) { /* rebuild */ } }
+  svSheet_(SV.PZ, SV_PZ_HEADERS);
+  const list = table_(SV.PZ, SV_PZ_HEADERS).map(svPz_).sort((a, b) => a.order - b.order);
+  try { const t = JSON.stringify(list); if (t.length < 95000) c.put('svpz', t, 600); } catch (e) { /* too large to cache */ }
+  return list;
+}
+function svSavePuzzles_(b) {
+  const list = Array.isArray(b.puzzles) ? b.puzzles.slice(0, 400) : null;
+  if (!list) return { ok: false, error: 'No puzzles sent.' };
+  const used = {}; let n = 0;
+  const rows = list.map((p, i) => {
+    let id = clean_(p.id, 20).replace(/[^\w-]/g, '');
+    if (!id || used[id]) { do { n++; id = 'P' + n; } while (used[id] || list.some((q) => String(q.id) === id)); }
+    used[id] = 1;
+    const type = SV_TYPES.indexOf(String(p.type)) >= 0 ? String(p.type) : 'text';
+    const opts = (Array.isArray(p.options) ? p.options : String(p.options || '').split('\n')).map((x) => clean_(x, 200)).filter(Boolean).slice(0, 8);
+    return [id, clean_(p.round, 40), i + 1, type, clean_(p.title, 120), svText_(p.question, 2000), svText_(p.memorise, 1500), clean_(p.image, 500), opts.join('\n'),
+      clean_(p.answer, 500), clean_(p.hint, 400), svText_(p.explanation, 800), Math.max(10, Math.min(Number(p.time) || 60, 3600)),
+      Math.max(0, Math.min(Number(p.points) || 100, 10000)), Math.max(0, Math.min(Number(p.showFor) || 0, 300)), p.double ? 'Yes' : 'No', p.active === false ? 'No' : 'Yes'];
+  });
+  const bad = rows.find((r) => !r[9] || (r[3] === 'choice' && r[8].split('\n').length < 2));
+  if (bad) return { ok: false, error: 'Puzzle "' + (bad[4] || bad[0]) + '": ' + (!bad[9] ? 'the answer is missing.' : 'a choice puzzle needs at least 2 options.') };
+  const sh = svSheet_(SV.PZ, SV_PZ_HEADERS); const map = cols_(SV.PZ, SV_PZ_HEADERS);
+  const width = Math.max.apply(null, SV_PZ_HEADERS.map((h) => map[h]));
+  const last = sh.getLastRow(); if (last > 1) sh.getRange(2, 1, last - 1, Math.max(width, sh.getLastColumn())).clearContent();
+  if (rows.length) sh.getRange(2, 1, rows.length, width).setValues(rows.map((r) => { const a = new Array(width).fill(''); SV_PZ_HEADERS.forEach((h, i) => { a[map[h] - 1] = r[i]; }); return a; }));
+  CacheService.getScriptCache().remove('svpz');
+  return { ok: true, count: rows.length };
+}
+const svPub_ = (p) => ({ id: p.id, round: p.round, type: p.type, title: p.title, question: p.question, memorise: p.memorise, image: p.image, options: p.options, time: p.time, points: p.points, showFor: p.type === 'flash' ? p.showFor : 0, double: p.double, hasHint: !!p.hint });
+function svDisplayAnswer_(p) {
+  const a = String(p.answer || '').split('|')[0].trim();
+  if (p.type === 'choice' && /^[A-Ha-h]$/.test(a)) return p.options['ABCDEFGH'.indexOf(a.toUpperCase())] || a;
+  return a;
+}
+/** Lower case, no spaces or punctuation, accents removed; Indian scripts are kept. "&" counts as "and". */
+const svNorm_ = (s) => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9\u0900-\u0dff]+/g, '');
+function svCorrect_(p, ans) {
+  const alts = String(p.answer || '').split('|').map((x) => x.trim()).filter(Boolean);
+  if (p.type === 'choice') {
+    const i = Number(ans); const picked = p.options[i]; if (picked == null) return false;
+    return alts.some((a) => (/^[A-Ha-h]$/.test(a) ? 'ABCDEFGH'.indexOf(a.toUpperCase()) === i : svNorm_(a) === svNorm_(picked)));
+  }
+  const g = svNorm_(ans); if (!g) return false;
+  return alts.some((a) => {
+    if (svNorm_(a) === g) return true;
+    const x = Number(String(a).replace(/[₹,\s]/g, '')); const y = parseFloat(String(ans).replace(/[₹,]/g, '').trim());
+    return /^-?[\d.,\s₹]+$/.test(a) && !isNaN(x) && !isNaN(y) && x === y;
+  });
+}
+
+/* ------------------------------------------------------------------ state */
+function svStateGet_() {
+  const c = CacheService.getScriptCache(); const hit = c.get('svstate');
+  if (hit) { try { return JSON.parse(hit); } catch (e) { /* rebuild */ } }
+  let st = null; try { st = JSON.parse(P().getProperty('SV_STATE') || 'null'); } catch (e) { /* none */ }
+  st = st || { status: 'idle', v: 0 };
+  try { c.put('svstate', JSON.stringify(st), 21600); } catch (e) { /* ignore */ }
+  return st;
+}
+function svStateSet_(st) {
+  st.v = (Number(st.v) || 0) + 1; const t = JSON.stringify(st);
+  P().setProperty('SV_STATE', t); CacheService.getScriptCache().put('svstate', t, 21600);
+  return st;
+}
+const svMeKey_ = (run, teamId) => 'svme_' + run + '_' + teamId;
+function svMeRaw_(c, key) { try { return Object.assign({ att: 0, solved: false, hint: false, rank: 0 }, JSON.parse(c.get(key) || '{}')); } catch (e) { return { att: 0, solved: false, hint: false, rank: 0 }; } }
+
+/* ------------------------------------------------------------------ teams */
+function svAllowed_(r, cfg) {
+  if (cfg.allow === 'all') return true;
+  if (cfg.allow === 'paid') return isPaid_(r);
+  return r['Status'] === 'Shortlisted' || isPaid_(r);
+}
+function svTeamLogin_(b) {
+  const cfg = svCfg_();
+  if (!truthy_(cfg.enabled)) return { ok: false, error: (cfg.gameName || 'The game') + ' is not open yet. Wait for the organisers.' };
+  const c = CacheService.getScriptCache(); const k = 'svfail_' + clean_(b.teamId, 20).toUpperCase(); const fails = Number(c.get(k) || 0);
+  if (fails >= 15) return { ok: false, error: 'Too many attempts. Try again in 10 minutes.' };
+  const r = findTeam_(b.teamId, b.email);
+  if (!r) { c.put(k, String(fails + 1), 600); return { ok: false, error: 'No team found with this Team ID and email.' }; }
+  if (!svAllowed_(r, cfg)) return { ok: false, error: 'Only ' + (cfg.allow === 'paid' ? 'teams whose fee is paid' : 'shortlisted teams') + ' can play.' };
+  const token = Utilities.getUuid();
+  c.put('svtok_' + token, JSON.stringify({ teamId: r['Team ID'], team: r['Team name'] }), 14 * 3600);
+  return { ok: true, token, teamId: r['Team ID'], team: r['Team name'] };
+}
+function svTeam_(token) {
+  const t = CacheService.getScriptCache().get('svtok_' + String(token || ''));
+  if (!t) { const e = new Error('Session expired. Please log in again.'); e.expired = true; throw e; }
+  return JSON.parse(t);
+}
+/** Polled by teams (every few seconds) and by the projector screen. Reads only the cache, never the sheet. */
+function svState_(b) {
+  const cfg = svCfg_(); const st = svStateGet_();
+  const res = { ok: true, now: now_(), enabled: truthy_(cfg.enabled), name: cfg.gameName, v: st.v || 0, status: st.status, run: st.run || '',
+    startedAt: st.startedAt || 0, endsAt: st.endsAt || 0, revealed: !!st.revealed, no: st.no || 0, total: st.total || 0,
+    maxAttempts: Number(cfg.maxAttempts) || 0, hintPenalty: Number(cfg.hintPenalty) || 0 };
+  if (st.p && st.status !== 'idle') { res.puzzle = svPub_(st.p); res.solved = Number(CacheService.getScriptCache().get('svcnt_' + st.run) || 0); }
+  if (st.revealed && st.p && st.status !== 'idle') { res.answer = svDisplayAnswer_(st.p); res.explanation = st.p.explanation; res.top = svTop_(st, 5); }
+  if (b && b.token) {
+    let tm; try { tm = svTeam_(b.token); } catch (e) { return { ok: false, error: e.message, expired: true }; }
+    res.teamId = tm.teamId; res.team = tm.team;
+    if (st.run) { const me = svMeRaw_(CacheService.getScriptCache(), svMeKey_(st.run, tm.teamId)); res.me = { attempts: me.att, solved: !!me.solved, rank: me.rank || 0, hint: me.hint && st.p ? st.p.hint : '' }; }
+  }
+  return res;
+}
+function svAnswer_(b) {
+  const t0 = now_();
+  let tm; try { tm = svTeam_(b.token); } catch (e) { return { ok: false, error: e.message, expired: true }; }
+  const cfg = svCfg_(); const st = svStateGet_();
+  if (st.status !== 'open' || !st.p || String(b.run) !== String(st.run)) return { ok: false, error: 'This puzzle is closed.', closed: true };
+  if (t0 < Number(st.startedAt)) return { ok: false, error: 'The puzzle has not started yet.' };
+  if (t0 > Number(st.endsAt) + 1500) return { ok: false, error: "Time's up for this puzzle.", closed: true };
+  const c = CacheService.getScriptCache(); const key = svMeKey_(st.run, tm.teamId); const me = svMeRaw_(c, key);
+  if (me.solved) return { ok: true, correct: true, already: true, rank: me.rank };
+  const max = Number(cfg.maxAttempts) || 0;
+  if (max && me.att >= max) return { ok: false, error: 'No attempts left for this puzzle.', noMore: true };
+  const ans = st.p.type === 'choice' ? String(parseInt(b.answer, 10)) : clean_(b.answer, 200);
+  if (ans === '' || ans === 'NaN') return { ok: false, error: st.p.type === 'choice' ? 'Pick an option.' : 'Type an answer.' };
+  const ok = svCorrect_(st.p, ans); me.att++;
+  if (ok) { me.solved = true; const cnt = Number(c.get('svcnt_' + st.run) || 0) + 1; c.put('svcnt_' + st.run, String(cnt), 21600); me.rank = cnt; }
+  c.put(key, JSON.stringify(me), 21600);
+  svAppend_([t0, new Date(t0).toISOString(), st.run, st.p.id, tm.teamId, tm.team, 'answer', st.p.type === 'choice' ? (st.p.options[Number(ans)] || ans) : ans, ok, me.att]);
+  return { ok: true, correct: ok, rank: me.rank || 0, attemptsLeft: max ? Math.max(0, max - me.att) : null };
+}
+function svHint_(b) {
+  let tm; try { tm = svTeam_(b.token); } catch (e) { return { ok: false, error: e.message, expired: true }; }
+  const st = svStateGet_();
+  if (st.status !== 'open' || !st.p || String(b.run) !== String(st.run) || now_() > Number(st.endsAt)) return { ok: false, error: 'This puzzle is closed.' };
+  if (!st.p.hint) return { ok: false, error: 'No hint for this puzzle.' };
+  const c = CacheService.getScriptCache(); const key = svMeKey_(st.run, tm.teamId); const me = svMeRaw_(c, key);
+  if (me.solved) return { ok: false, error: 'Already solved.' };
+  if (!me.hint) { me.hint = true; c.put(key, JSON.stringify(me), 21600); svAppend_([now_(), new Date().toISOString(), st.run, st.p.id, tm.teamId, tm.team, 'hint', '', '', '']); }
+  return { ok: true, hint: st.p.hint };
+}
+function svAppend_(vals) {
+  const sh = svSheet_(SV.ANS, SV_ANS_HEADERS); const map = cols_(SV.ANS, SV_ANS_HEADERS);
+  const width = Math.max.apply(null, SV_ANS_HEADERS.map((h) => map[h])); const a = new Array(width).fill('');
+  SV_ANS_HEADERS.forEach((h, i) => { a[map[h] - 1] = vals[i]; });
+  sh.appendRow(a); // appendRow is safe when many teams answer at the same moment
+}
+
+/* ---------------------------------------------------------------- scoring
+ * For every puzzle only its latest run counts (a puzzle started again starts fresh). Correct answers are ranked by the
+ * time the server received them: 1st, 2nd, 3rd… get rankPoints % of the puzzle's points, the rest get othersPct %.
+ * Double puzzles count twice. A team that opened the hint loses hintPenalty %. Bonus points from the admin are added.
+ */
+function svScores_() {
+  const cfg = svCfg_(); const conf = getConfig_(); const runs = conf.svRuns || {}; const active = {};
+  Object.keys(runs).forEach((pid) => { active[runs[pid].run] = Object.assign({ pid }, runs[pid]); });
+  svSheet_(SV.ANS, SV_ANS_HEADERS);
+  const byRun = {};
+  table_(SV.ANS, SV_ANS_HEADERS).forEach((r) => { if (active[r['Run']]) (byRun[r['Run']] = byRun[r['Run']] || []).push(r); });
+  const teams = {}; const T = (id, name) => (teams[id] = teams[id] || { teamId: id, team: name || id, points: 0, solved: 0, firsts: 0, hints: 0, wrong: 0, bonus: 0, last: 0 });
+  const rp = (Array.isArray(cfg.rankPoints) ? cfg.rankPoints : SV_DEFAULTS.rankPoints).map(Number);
+  const others = Number(cfg.othersPct) || 0, hp = Number(cfg.hintPenalty) || 0, wp = Number(cfg.wrongPenalty) || 0;
+  const perPuzzle = {};
+  Object.keys(byRun).forEach((run) => {
+    const info = active[run]; const list = byRun[run].sort((a, b) => Number(a['Time']) - Number(b['Time']));
+    const hinted = {}; list.forEach((r) => { if (r['Kind'] === 'hint') hinted[r['Team ID']] = 1; });
+    const done = {}; let rank = 0; const solvers = [];
+    list.forEach((r) => {
+      if (r['Kind'] !== 'answer') return;
+      const id = String(r['Team ID']); const t = T(id, r['Team name']); if (done[id]) return;
+      if (r['Correct'] === true || String(r['Correct']).toUpperCase() === 'TRUE') {
+        done[id] = 1; rank++;
+        const pct = rank <= rp.length ? rp[rank - 1] : others;
+        let pts = Number(info.points || 0) * pct / 100 * (info.double ? 2 : 1);
+        if (hinted[id]) { pts = pts * (100 - hp) / 100; t.hints++; }
+        pts = Math.round(pts); t.points += pts; t.solved++; if (rank === 1) t.firsts++; t.last = Math.max(t.last, Number(r['Time']));
+        solvers.push({ teamId: id, team: String(r['Team name']), rank, points: pts, secs: Math.max(0, Math.round((Number(r['Time']) - Number(info.startedAt || 0)) / 100) / 10), hint: !!hinted[id] });
+      } else { t.wrong++; if (wp) t.points -= wp; }
+    });
+    perPuzzle[info.pid] = solvers;
+  });
+  (conf.svBonus || []).forEach((x) => { const t = T(String(x.teamId), x.team); t.points += Number(x.points) || 0; t.bonus += Number(x.points) || 0; });
+  const rows = Object.keys(teams).map((k) => teams[k]).sort((a, b) => b.points - a.points || b.firsts - a.firsts || b.solved - a.solved || (a.last || 9e15) - (b.last || 9e15));
+  rows.forEach((r, i) => { r.rank = i + 1; });
+  return { rows, perPuzzle, runs };
+}
+function svScoresCached_() {
+  const c = CacheService.getScriptCache(); const hit = c.get('svboard');
+  if (hit) { try { return JSON.parse(hit); } catch (e) { /* rebuild */ } }
+  const s = svScores_();
+  try { const t = JSON.stringify(s); if (t.length < 95000) c.put('svboard', t, 8); } catch (e) { /* too large */ }
+  return s;
+}
+function svTop_(st, n) { const s = svScoresCached_(); const run = (s.runs || {})[st.p.id]; return run && run.run === st.run ? (s.perPuzzle[st.p.id] || []).slice(0, n) : []; }
+function svPublicBoard_(b) {
+  const cfg = svCfg_(); let me = '';
+  if (b && b.token) { try { me = svTeam_(b.token).teamId; } catch (e) { /* public view */ } }
+  const s = svScoresCached_(); const top = Math.max(3, Math.min(Number(cfg.boardTop) || 10, 50));
+  const slim = (r) => ({ rank: r.rank, teamId: r.teamId, team: r.team, points: r.points, solved: r.solved, firsts: r.firsts });
+  return { ok: true, show: cfg.showBoard !== false, rows: cfg.showBoard !== false ? s.rows.slice(0, top).map(slim) : [], me: me ? (s.rows.filter((r) => r.teamId === me).map(slim)[0] || null) : null, teams: s.rows.length };
+}
+function svBoard_() { const s = svScores_(); CacheService.getScriptCache().remove('svboard'); return { ok: true, rows: s.rows, perPuzzle: s.perPuzzle, runs: s.runs }; }
+
+/* -------------------------------------------------------------- control */
+function svControl_(b, by) {
+  const st = svStateGet_(); const cmd = String(b.cmd || '');
+  if (cmd === 'start') {
+    const all = svPuzzles_(); const p = all.find((x) => x.id === String(b.puzzleId));
+    if (!p) return { ok: false, error: 'Puzzle not found.' };
+    const run = Utilities.getUuid().slice(0, 8); const t = now_() + 4000; // 4-second "get ready" on every screen
+    const time = Number(b.time) > 0 ? Math.min(Number(b.time), 3600) : p.time;
+    const live = all.filter((x) => x.active);
+    const ns = { status: 'open', p, run, startedAt: t, endsAt: t + (p.type === 'flash' ? p.showFor * 1000 : 0) + time * 1000, revealed: false, by,
+      no: Math.max(1, live.findIndex((x) => x.id === p.id) + 1), total: live.length, v: st.v };
+    const runs = readConfigKey_('svRuns') || {}; runs[p.id] = { run, points: p.points, double: p.double, startedAt: t, title: p.title, round: p.round, by };
+    setConfigKey_('svRuns', runs);
+    svStateSet_(ns);
+    return { ok: true };
+  }
+  if (!st.p) return { ok: false, error: 'No puzzle is running.' };
+  if (cmd === 'close') { st.status = 'closed'; st.endsAt = Math.min(Number(st.endsAt), now_()); }
+  else if (cmd === 'reveal') { st.status = 'closed'; st.revealed = true; st.endsAt = Math.min(Number(st.endsAt), now_()); }
+  else if (cmd === 'extend') { st.status = 'open'; st.revealed = false; st.endsAt = Math.max(Number(st.endsAt), now_()) + Math.max(10, Math.min(Number(b.sec) || 30, 600)) * 1000; }
+  else if (cmd === 'idle') { st.status = 'idle'; }
+  else return { ok: false, error: 'Unknown command.' };
+  st.by = by; svStateSet_(st); CacheService.getScriptCache().remove('svboard');
+  return { ok: true };
+}
+/** Live view for the admin and organisers. The answer is shown to organisers only after it is revealed. */
+function svLive_(forHost) {
+  const st = svStateGet_(); const s = svScoresCached_();
+  const runs = s.runs || {};
+  const puzzles = svPuzzles_().map((p) => Object.assign(forHost ? svPub_(p) : p, { active: p.active, played: !!runs[p.id] }));
+  const out = { ok: true, now: now_(), state: { status: st.status, run: st.run || '', startedAt: st.startedAt || 0, endsAt: st.endsAt || 0, revealed: !!st.revealed, by: st.by || '', no: st.no || 0, total: st.total || 0, puzzleId: st.p ? st.p.id : '' }, puzzles, board: s.rows.slice(0, 15) };
+  if (st.p) {
+    out.solvers = (runs[st.p.id] && runs[st.p.id].run === st.run ? s.perPuzzle[st.p.id] : []) || [];
+    out.state.puzzle = forHost ? svPub_(st.p) : st.p;
+    if (!forHost || st.revealed) out.state.answer = svDisplayAnswer_(st.p);
+  }
+  return out;
+}
+
+/* ------------------------------------------------------- organiser logins */
+const svHosts_ = () => (getConfig_().svHosts || []);
+function svSaveHost_(b) {
+  const u = clean_(b.username, 40).toLowerCase().replace(/[^a-z0-9._-]/g, '');
+  if (u.length < 3) return { ok: false, error: 'Username: at least 3 letters or numbers.' };
+  const list = svHosts_(); const ex = list.find((v) => v.username === u);
+  if (!ex && String(b.password || '').length < 6) return { ok: false, error: 'Password: at least 6 characters.' };
+  const v = ex || { username: u, created: new Date().toISOString() };
+  v.name = clean_(b.name, 80) || v.name || u; v.active = b.active !== false;
+  if (b.password) { if (String(b.password).length < 6) return { ok: false, error: 'Password: at least 6 characters.' }; v.salt = Utilities.getUuid().slice(0, 8); v.hash = hash_(v.salt, String(b.password)); }
+  if (!ex) list.push(v);
+  setConfigKey_('svHosts', list);
+  return { ok: true };
+}
+function svHostLogin_(b) {
+  const c = CacheService.getScriptCache(); const fails = Number(c.get('svhfails') || 0);
+  if (fails >= 20) return { ok: false, error: 'Too many attempts. Try again in 10 minutes.' };
+  const v = svHosts_().find((x) => x.username === String(b.username || '').trim().toLowerCase() && x.active !== false);
+  if (!v || hash_(v.salt, String(b.password || '')) !== v.hash) { c.put('svhfails', String(fails + 1), 600); Utilities.sleep(700); return { ok: false, error: 'Wrong username or password, or access removed.' }; }
+  const token = Utilities.getUuid(); c.put('svh_' + token, v.username, 14 * 3600);
+  return { ok: true, token, name: v.name };
+}
+function svHost_(token) {
+  const u = CacheService.getScriptCache().get('svh_' + String(token || ''));
+  const v = u && svHosts_().find((x) => x.username === u && x.active !== false);
+  if (!v) { const e = new Error('Session expired. Please log in again.'); e.expired = true; throw e; }
+  return v;
+}
+function svHostData_(b) { let v; try { v = svHost_(b.token); } catch (e) { return { ok: false, error: e.message, expired: true }; } return Object.assign(svLive_(true), { name: v.name }); }
+function svHostControl_(b) { let v; try { v = svHost_(b.token); } catch (e) { return { ok: false, error: e.message, expired: true }; } return svControl_(b, v.name + ' (organiser)'); }
+
+/* ------------------------------------------------------------------ admin */
+function svAdminData_() {
+  return { ok: true, settings: svCfg_(), defaults: SV_DEFAULTS, puzzles: svPuzzles_(), hosts: svHosts_().map((v) => ({ username: v.username, name: v.name, active: v.active !== false, created: v.created })),
+    bonus: getConfig_().svBonus || [] };
+}
+/** Starts a fresh game: the answers tab is kept as a renamed copy (nothing is deleted) and a new empty one is made. */
+function svReset_(b) {
+  if (String(b.confirm) !== 'RESET') return { ok: false, error: 'Type RESET to confirm.' };
+  const sh = sheet_(SV.ANS);
+  if (sh && sh.getLastRow() > 1) sh.setName(SV.ANS + ' (old ' + Utilities.formatDate(new Date(), 'Asia/Kolkata', 'd MMM HH:mm') + ')');
+  else if (sh) ss_().deleteSheet(sh);
+  delete COLS_[SV.ANS]; svSheet_(SV.ANS, SV_ANS_HEADERS);
+  setConfigKey_('svRuns', {}); if (b.bonus) setConfigKey_('svBonus', []);
+  svStateSet_({ status: 'idle', v: svStateGet_().v });
+  CacheService.getScriptCache().remove('svboard');
+  return { ok: true };
+}
+
+/* ======================================================================== UPDATE 34 — results, seats, payments, jury PDF, help desk ID check, overview
+ * Everything below only ADDS to what is above. Existing registrations are never rewritten: new information goes into
+ * new columns at the end of the Registrations tab (Round 1 rank, Round 1 score, ID check, PPT view, Consent) or into
+ * the JSON of the "Payment (JSON)" column.
+ *
+ *  • Seats: after the last date to pay, unpaid shortlisted teams cannot pay any more (automatic). The admin releases
+ *    their seats (status "Seat released") and offers seats to the next waitlisted teams in Round 1 order — every step
+ *    asks the admin first. A team that got a seat from the waitlist has its own time to pay ("payBy").
+ *  • Late payment: after the last date, a team leader can ask once with a reason; only the admin approves (own time to pay).
+ *  • Payment QR with the exact amount (UPI) in the result email and on the website. Settings → Fee payment → UPI ID.
+ *  • Finance team: a verified payment cannot be undone by them; the admin cross-checks before the WhatsApp link is sent.
+ *  • Jury and admin see PPTs as PDF through the backend — no Google Drive permission needed. Each view is recorded.
+ *  • Help desk: ID cards of shortlisted teams, OK / upload again (turned on by the admin after shortlisting).
+ *  • Test emails to any address; test login for the team dashboard; overview numbers for the admin dashboard.
+ */
+const LATE_TYPE = 'Late payment';
+const MAIL_TAGS = { promoted: 'Seat offered ✓', seatReleased: 'Seat released ✓', idResubmit: 'ID resubmit ✓', paymentRejected: 'Payment rejected ✓', latePayApproved: 'Late pay ✓', latePayRejected: 'Late pay no ✓' };
+const SENDABLE = ['promoted', 'seatReleased', 'idResubmit', 'paymentRejected', 'consentForm', 'consentReminder'];
+
+/* ---------- payment QR with the exact amount (UPI) */
+function upiOf_(r, s) {
+  s = s || settings_(); const upi = String(s.paymentUpiId || '').trim();
+  if (!/^[\w.\-]{2,}@[\w.\-]{2,}$/.test(upi)) return '';
+  const f = feeOf_(r, s);
+  return 'upi://pay?pa=' + upi + '&pn=' + encodeURIComponent(String(s.paymentPayee || 'SANKALP 2.0').slice(0, 40)) +
+    '&am=' + f.amount.toFixed(2) + '&cu=INR&tn=' + encodeURIComponent('SANKALP2 ' + r['Team ID']);
+}
+function qrGif_(text) { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createDataURL(6, 8); }
+function payQrBlob_(r) { const u = upiOf_(r); if (!u) return null; return Utilities.newBlob(Utilities.base64Decode(qrGif_(u).split(',')[1]), 'image/gif', 'payment-qr-' + r['Team ID'] + '.gif'); }
+function payQrHtml_(r, preview) {
+  const s = settings_(); const u = upiOf_(r, s); const f = feeOf_(r, s);
+  if (!u) return '<p style="padding:12px;border:1px dashed #94a3b8;border-radius:10px">Pay exactly <b>' + inr_(f.amount) + '</b> with the QR code in the <b>Fee payment</b> section of the website: <a href="' + SITE_URL + '/#payment">' + SITE_URL + '/#payment</a></p>';
+  const img = preview ? qrGif_(u) : 'cid:payqr';
+  return '<table cellpadding="0" style="border-collapse:collapse;border:2px solid #0B1530;border-radius:12px"><tr>' +
+    '<td style="padding:10px;background:#fff"><img src="' + img + '" width="210" height="210" alt="UPI QR code for ' + inr_(f.amount) + '"></td>' +
+    '<td style="padding:12px 16px;font-size:14px;line-height:1.6">Amount: <b style="font-size:22px">' + inr_(f.amount) + '</b><br>' + f.n + ' members × ' + inr_(f.fee) + '<br>' +
+    'UPI ID: <b>' + esc_(s.paymentUpiId) + '</b>' + (s.paymentPayee ? '<br>Payee: <b>' + esc_(s.paymentPayee) + '</b>' : '') +
+    '<br>Note: <b>SANKALP2 ' + esc_(r['Team ID']) + '</b><br><span style="color:#64748b;font-size:12px">The amount is filled in when you scan. Check it before paying.</span></td></tr></table>';
+}
+
+/* ---------- Round 1 marks in result emails (only when the admin ticks "include marks") */
+function r1Score_(r) {
+  if (r['Round 1 score'] !== '' && r['Round 1 score'] != null) return Number(r['Round 1 score']);
+  const l = table_(SH.SCORES, SCORE_HEADERS).filter((x) => x['Round'] === 'round1' && x['Team ID'] === r['Team ID']);
+  return l.length ? Math.round(l.reduce((a, x) => a + Number(x['Total']), 0) / l.length * 100) / 100 : null;
+}
+function scoreLine_(r, key) {
+  const sc = r1Score_(r); if (sc == null) return '';
+  const max = criteria_().round1.items.reduce((a, x) => a + Number(x[1]), 0);
+  let pos = '';
+  if (key === 'waitlisted' && Number(r['Round 1 rank'])) pos = ' · Waitlist position: <b>' + (regs_().filter((x) => x['Status'] === 'Waitlisted' && Number(x['Round 1 rank']) && Number(x['Round 1 rank']) < Number(r['Round 1 rank'])).length + 1) + '</b>';
+  return '<p>Your Round 1 score: <b>' + sc + ' / ' + max + '</b>' + pos + '</p>';
+}
+
+/* ---------- seats: release unpaid seats, offer seats to the waitlist (admin confirms every step) */
+function releaseSeats_(b) {
+  const ids = (Array.isArray(b.teamIds) ? b.teamIds : []).map(String); let done = 0; const skipped = [];
+  regs_().filter((r) => ids.indexOf(String(r['Team ID'])) >= 0).forEach((r) => {
+    if (r['Status'] !== 'Shortlisted' || isPaid_(r) || payStateOf_(r) === 'pending') { skipped.push(r['Team ID']); return; }
+    setCell_(SH.REG, REG_HEADERS, r._row, 'Status', 'Seat released');
+    setCell_(SH.REG, REG_HEADERS, r._row, 'Notes', ((r['Notes'] ? r['Notes'] + ' · ' : '') + 'Seat released ' + Utilities.formatDate(new Date(), 'Asia/Kolkata', 'd MMM, h:mm a') + ' (fee not paid)').slice(0, 300));
+    done++;
+  });
+  bust_();
+  let mail = null; if (b.email && done) mail = sendTemplate_({ key: 'seatReleased', teamIds: ids.filter((x) => skipped.indexOf(x) < 0) });
+  return { ok: true, released: done, skipped, mail };
+}
+function promoteWaitlist_(b) {
+  const ids = (Array.isArray(b.teamIds) ? b.teamIds : []).map(String);
+  const hours = Math.max(1, Math.min(168, Number(b.hours) || 48)); const until = new Date(now_() + hours * 3600000).toISOString();
+  let done = 0; const skipped = [];
+  regs_().filter((r) => ids.indexOf(String(r['Team ID'])) >= 0).forEach((r) => {
+    if (r['Status'] !== 'Waitlisted') { skipped.push(r['Team ID']); return; }
+    const p = payOf_(r); p.payBy = until; p.offeredAt = new Date().toISOString();
+    setCell_(SH.REG, REG_HEADERS, r._row, 'Payment (JSON)', JSON.stringify(p)); r['Payment (JSON)'] = JSON.stringify(p);
+    setCell_(SH.REG, REG_HEADERS, r._row, 'Status', 'Shortlisted');
+    done++;
+  });
+  bust_();
+  let mail = null; if (b.email && done) mail = sendTemplate_({ key: 'promoted', teamIds: ids.filter((x) => skipped.indexOf(x) < 0) });
+  return { ok: true, promoted: done, skipped, payBy: until, mail };
+}
+
+/* ---------- late payment: the leader asks once with a reason; only the admin approves */
+function payLateRequest_(b) {
+  const s = settings_();
+  const r = findTeam_(b.teamId, b.email);
+  if (!r) return { ok: false, error: 'No team found with this Team ID and email.' };
+  if ((leaderEmail_(r)[0] || '') !== clean_(b.email, 120).toLowerCase()) return { ok: false, error: 'Only the team leader can ask (use the leader’s email).' };
+  if (r['Status'] !== 'Shortlisted') return { ok: false, error: 'Only shortlisted teams can ask for a late payment.' };
+  if (isPaid_(r) || payStateOf_(r) === 'pending') return { ok: false, error: 'Your payment is already received.' };
+  if (!payWindow_(r, s)) return { ok: false, error: 'Payment is still open for your team — pay in the Fee payment section.' };
+  const p = payOf_(r);
+  if (p.lateRequest) return { ok: false, error: 'Your team has already asked (' + p.lateRequest.state + '). Only one request is possible.' };
+  const reason = clean_(b.reason, 400); if (reason.length < 10) return { ok: false, error: 'Please explain the reason for the late payment.' };
+  const id = 'REQ-' + r['Team ID'] + '-L' + Utilities.getUuid().slice(0, 3).toUpperCase();
+  addRow_(SH.REQ, [id, r['Team ID'], r['Team name'], LATE_TYPE, JSON.stringify({ amount: feeOf_(r, s).amount }), reason, 'Pending', new Date(), '', '']);
+  p.lateRequest = { id, state: 'pending', at: new Date().toISOString(), reason };
+  setCell_(SH.REG, REG_HEADERS, r._row, 'Payment (JSON)', JSON.stringify(p));
+  return { ok: true, requestId: id };
+}
+function decideLate_(q, r, approve, note, hours) {
+  const p = payOf_(r); const h = Math.max(1, Math.min(168, Number(hours) || 24));
+  if (approve) { p.payBy = new Date(now_() + h * 3600000).toISOString(); }
+  p.lateRequest = Object.assign({}, p.lateRequest || {}, { state: approve ? 'approved' : 'rejected', decidedAt: new Date().toISOString() });
+  if (!approve) p.note = note || 'The request could not be approved.';
+  setCell_(SH.REG, REG_HEADERS, r._row, 'Payment (JSON)', JSON.stringify(p)); r['Payment (JSON)'] = JSON.stringify(p);
+  const row = table_(SH.REQ, REQ_HEADERS).find((x) => x['Request ID'] === q['Request ID'])._row;
+  [['Status', approve ? 'Approved' : 'Rejected'], ['Decided at', new Date()], ['Admin note', approve ? 'Pay within ' + h + ' h' + (note ? ' · ' + note : '') : note]].forEach(([k, v]) => setCell_(SH.REQ, REQ_HEADERS, row, k, v));
+  const em = buildEmail_(approve ? 'latePayApproved' : 'latePayRejected', r);
+  const ok = mail_(leaderEmail_(r), em.subject, em.title, em.inner, em.inline);
+  if (ok) addEmailed_(r, MAIL_TAGS[approve ? 'latePayApproved' : 'latePayRejected']);
+  bust_();
+  return { ok: true, emailed: ok, payBy: p.payBy };
+}
+
+/* ---------- emails the admin sends to picked teams, after the preview (never automatic) */
+function sendTemplate_(b) {
+  const key = String(b.key || ''); if (SENDABLE.indexOf(key) < 0) return { ok: false, error: 'This email cannot be sent from here.' };
+  const ids = (Array.isArray(b.teamIds) ? b.teamIds : []).map(String); if (!ids.length) return { ok: false, error: 'No teams chosen.' };
+  let sent = 0, failed = 0;
+  regs_().filter((r) => ids.indexOf(String(r['Team ID'])) >= 0).forEach((r) => {
+    let to = toOf_(key, r).split(', ').filter(Boolean);
+    if (key === 'consentForm' || key === 'consentReminder') return consentMail_(r, key, b) ? sent++ : failed++;
+    const em = buildEmail_(key, r);
+    if (!to.length) { failed++; return; }
+    if (mail_(to, em.subject, em.title, em.inner, em.inline)) {
+      sent++; if (MAIL_TAGS[key]) addEmailed_(r, MAIL_TAGS[key]);
+      if (key === 'paymentRejected') { const p = payOf_(r); p.rejectMail = 'sent'; setCell_(SH.REG, REG_HEADERS, r._row, 'Payment (JSON)', JSON.stringify(p)); }
+      if (key === 'idResubmit') { const c = idChecks_(r); Object.keys(c).forEach((k) => { if (c[k].state === 'resubmit') c[k].mailed = new Date().toISOString(); }); setCell_(SH.REG, REG_HEADERS, r._row, 'ID check (JSON)', JSON.stringify(c)); }
+    } else failed++;
+  });
+  return { ok: true, sent, failed, quotaLeft: MailApp.getRemainingDailyQuota() };
+}
+/** Admin → Emails → Send an email now: any email, to one team, picked teams or a whole group, after the preview.
+ *  The WhatsApp link email (paymentReceipt) still goes only to paid teams that the admin has cross-checked. */
+function sendAny_(b) {
+  const key = String(b.key || ''); if (!EMAIL_DEFAULTS[key]) return { ok: false, error: 'Unknown email.' };
+  if (key === 'paymentReceipt') return sendPayConfirm_({ teamIds: b.teamIds });
+  if (key === 'consentForm' || key === 'consentReminder') return sendTemplate_(b);
+  const ids = (Array.isArray(b.teamIds) ? b.teamIds : []).map(String); if (!ids.length) return { ok: false, error: 'No teams chosen.' };
+  let sent = 0, failed = 0; const t0 = now_();
+  regs_().filter((r) => ids.indexOf(String(r['Team ID'])) >= 0).forEach((r) => {
+    if (now_() - t0 > 270000) { failed++; return; }
+    const to = toOf_(key, r).split(', ').filter(Boolean); if (!to.length) { failed++; return; }
+    const em = buildEmail_(key, r, key === 'dashboardCode' ? { dashboardAccess: dashCodeHtml_(r, newDashCode_(r)) } : {});
+    if (mail_(to, em.subject, em.title, em.inner, em.inline)) { sent++; addEmailed_(r, key + ' (sent by admin) ✓'); } else failed++;
+  });
+  return { ok: true, sent, failed, quotaLeft: MailApp.getRemainingDailyQuota() };
+}
+function adminCheckPay_(b) {
+  const ids = (Array.isArray(b.teamIds) ? b.teamIds : []).map(String); let n = 0;
+  regs_().filter((r) => ids.indexOf(String(r['Team ID'])) >= 0 && isPaid_(r)).forEach((r) => {
+    const p = payOf_(r); p.adminChecked = b.checked !== false; p.checkedAt = p.adminChecked ? new Date().toISOString() : '';
+    setCell_(SH.REG, REG_HEADERS, r._row, 'Payment (JSON)', JSON.stringify(p)); n++;
+  });
+  return { ok: true, changed: n };
+}
+
+/* ---------- testing: any email to any address, and a test login for the team dashboard */
+function emailTest_(b) {
+  const key = EMAIL_DEFAULTS[b.key] ? b.key : 'shortlisted';
+  const to = String(b.to || '').split(/[,\s]+/).map((x) => x.trim().toLowerCase()).filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)).slice(0, 5);
+  if (!to.length) return { ok: false, error: 'Enter at least one valid email address.' };
+  const all = regs_(); const r = all.find((x) => x['Team ID'] === clean_(b.teamId, 20).toUpperCase()) || all[0];
+  if (!r) return { ok: false, error: 'There is no team to fill the email with yet.' };
+  const em = buildEmail_(key, r, { scoreLine: b.withScore ? scoreLine_(r, key) : '', dashboardAccess: key === 'dashboardCode' ? dashCodeHtml_(r, '123456') : '' });
+  const banner = '<p style="background:#FDE68A;border:1px solid #92400E;border-radius:8px;padding:8px 12px;font-size:13px"><b>TEST EMAIL</b> sent by the admin to check the text. Filled with team ' + esc_(r['Team ID']) + '. The real email goes to: ' + esc_(toOf_(key, r) || '—') + '.</p>';
+  const ok = mail_(to, '[TEST] ' + em.subject, em.title, banner + em.inner, em.inline);
+  return ok ? { ok: true, sentTo: to, teamId: r['Team ID'] } : { ok: false, error: 'Daily email limit reached.' };
+}
+const dashTests_ = () => { try { return JSON.parse(P().getProperty('DASH_TESTS') || '{}'); } catch (e) { return {}; } };
+function dashTest_(b) {
+  const email = clean_(b.email, 120).toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { ok: false, error: 'Enter a valid email address.' };
+  const r = regs_().find((x) => x['Team ID'] === clean_(b.teamId, 20).toUpperCase());
+  if (!r) return { ok: false, error: 'Team not found.' };
+  const code = String(Math.floor(100000 + Math.random() * 900000)); const salt = Utilities.getUuid().slice(0, 8);
+  const all = dashTests_(); Object.keys(all).forEach((k) => { if (all[k].exp < now_()) delete all[k]; });
+  all[email] = { teamId: r['Team ID'], salt, hash: hash_(salt, code), exp: now_() + 24 * 3600000 };
+  P().setProperty('DASH_TESTS', JSON.stringify(all));
+  const ok = mail_(email, '[TEST] SANKALP 2.0 — Team dashboard test access · ' + r['Team ID'], 'Team dashboard (test access)',
+    '<p style="background:#FDE68A;border-radius:8px;padding:8px 12px;font-size:13px"><b>TEST ACCESS</b> made by the admin. It opens the dashboard of team <b>' + esc_(r['Team ID']) + ' · ' + esc_(r['Team name']) + '</b> for 24 hours.</p>' +
+    '<p>Link: <a href="' + SITE_URL + '/team">' + SITE_URL + '/team</a><br>Login email: <b>' + esc_(email) + '</b><br>Access code: <b style="font-size:18px;letter-spacing:3px">' + code + '</b></p>');
+  return ok ? { ok: true, sentTo: email } : { ok: false, error: 'Daily email limit reached.' };
+}
+function dashTestLogin_(email, code) {
+  const t = dashTests_()[email]; if (!t || t.exp < now_()) return null;
+  return hash_(t.salt, code) === t.hash ? t.teamId : null;
+}
+
+/* ---------- PPT as PDF through the backend (no Drive permission needed). A .ppt/.pptx is converted once (via Google
+ * Slides) and the PDF is kept in the team folder; a new PPT upload makes a new PDF. */
+function pdfView_(r) {
+  const srcId = fileId_(r['PPT link']); if (!srcId) throw new Error('This team has no PPT.');
+  const cur = String(r['PPT view (PDF)'] || '').split('|');
+  if (cur[0] && cur[1] === srcId) { try { const f = DriveApp.getFileById(cur[0]); if (!f.isTrashed()) return f; } catch (e) { /* make again */ } }
+  const src = DriveApp.getFileById(srcId); let pdf;
+  if (src.getMimeType() === MimeType.PDF) pdf = src;
+  else {
+    const tok = ScriptApp.getOAuthToken(); const blob = src.getBlob();
+    const init = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true', { method: 'post', contentType: 'application/json; charset=UTF-8',
+      payload: JSON.stringify({ name: r['Team ID'] + '_tmp_convert', mimeType: 'application/vnd.google-apps.presentation' }),
+      headers: { Authorization: 'Bearer ' + tok, 'X-Upload-Content-Type': blob.getContentType() }, muteHttpExceptions: true });
+    const loc = init.getHeaders().Location || init.getHeaders().location;
+    if (init.getResponseCode() >= 300 || !loc) throw new Error('Could not prepare the PPT for viewing (' + init.getResponseCode() + ').');
+    const up = UrlFetchApp.fetch(loc, { method: 'put', payload: blob, contentType: blob.getContentType(), headers: { Authorization: 'Bearer ' + tok }, muteHttpExceptions: true });
+    if (up.getResponseCode() >= 300) throw new Error('Could not convert the PPT (' + up.getResponseCode() + ').');
+    const tmp = JSON.parse(up.getContentText()).id;
+    try {
+      const ex = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + tmp + '/export?mimeType=application/pdf', { headers: { Authorization: 'Bearer ' + tok }, muteHttpExceptions: true });
+      if (ex.getResponseCode() >= 300) throw new Error('Could not convert the PPT to PDF (' + ex.getResponseCode() + ').');
+      pdf = DriveApp.getFolderById(fileId_(r['Team folder'])).createFile(ex.getBlob().setName(r['Team ID'] + '_' + fileSafe_(r['Team name']) + '_view.pdf'));
+    } finally { try { DriveApp.getFileById(tmp).setTrashed(true); } catch (e) { /* ignore */ } }
+  }
+  setCell_(SH.REG, REG_HEADERS, r._row, 'PPT view (PDF)', pdf.getId() + '|' + srcId);
+  return pdf;
+}
+function pdfOut_(r) {
+  const f = pdfView_(r); const bytes = f.getBlob().getBytes();
+  if (bytes.length > 25 * 1048576) return { ok: false, error: 'The PDF is too large to show here.' };
+  return { ok: true, teamId: r['Team ID'], name: f.getName(), data: Utilities.base64Encode(bytes) };
+}
+const VIEWS_SH = 'Jury views';
+function viewsSheet_() { let sh = sheet_(VIEWS_SH); if (!sh) { sh = ss_().insertSheet(VIEWS_SH); sh.getRange(1, 1, 1, 4).setValues([['At', 'Judge', 'Round', 'Team ID']]).setFontWeight('bold'); sh.setFrozenRows(1); } return sh; }
+function viewedBy_(username, round) {
+  const sh = viewsSheet_(); const out = {}; if (sh.getLastRow() < 2) return out;
+  sh.getRange(2, 1, sh.getLastRow() - 1, 4).getValues().forEach((v) => { if ((!username || v[1] === username) && (!round || v[2] === round)) out[v[3]] = (out[v[3]] || 0) + 1; });
+  return out;
+}
+function judgePpt_(b) {
+  const j = judge_(b.token); const round = roundOk_(b.round) ? b.round : 'round1';
+  if (j.rounds.indexOf(round) < 0) return { ok: false, error: 'You do not have access to this round.' };
+  if (assigned_(j.username, round).indexOf(String(b.teamId)) < 0) return { ok: false, error: 'This team is not assigned to you.' };
+  const r = regs_().find((x) => x['Team ID'] === String(b.teamId)); if (!r) return { ok: false, error: 'Team not found.' };
+  const out = pdfOut_(r);
+  if (out.ok) viewsSheet_().appendRow([new Date(), j.username, round, r['Team ID']]);
+  return out;
+}
+/** Admin: make the PDFs ahead (about 4 minutes per call); call again until left = 0. */
+function preparePdfs_() {
+  const t0 = now_(); let made = 0, failed = 0; const errors = [];
+  const todo = regs_().filter((r) => fileId_(r['PPT link']) && String(r['PPT view (PDF)'] || '').split('|')[1] !== fileId_(r['PPT link']));
+  for (let i = 0; i < todo.length; i++) {
+    if (now_() - t0 > 240000) break;
+    try { pdfView_(todo[i]); made++; } catch (e) { failed++; errors.push(todo[i]['Team ID'] + ': ' + e.message); }
+  }
+  const left = regs_().filter((r) => fileId_(r['PPT link']) && String(r['PPT view (PDF)'] || '').split('|')[1] !== fileId_(r['PPT link'])).length;
+  return { ok: true, made, failed, left, errors: errors.slice(0, 10) };
+}
+
+/* ---------- help desk: ID cards of shortlisted teams (view only), OK / upload again */
+const idChecks_ = (r) => { try { return JSON.parse(r['ID check (JSON)'] || '{}') || {}; } catch (e) { return {}; } };
+function idResubmitList_(r) { const c = idChecks_(r); return members_(r).filter((m) => (c['M' + m.index] || {}).state === 'resubmit').map((m) => ({ index: m.index, name: m.name, roll: m.roll, note: c['M' + m.index].note || '' })); }
+function idListHtml_(r) { const l = idResubmitList_(r); return l.length ? '<ul>' + l.map((m) => '<li><b>' + esc_(m.name) + '</b> (' + esc_(m.roll) + ')' + (m.note ? ' — ' + esc_(m.note) : '') + '</li>').join('') + '</ul>' : '<p>(no ID card is marked)</p>'; }
+function idResubmitTo_(r) { const l = idResubmitList_(r).map((m) => m.index); const out = members_(r).filter((m) => l.indexOf(m.index) >= 0 || m.index === 1).map((m) => m.email).filter((e) => /@/.test(e)); return out.filter((e, i) => out.indexOf(e) === i); }
+function viewer_(token) {
+  const u = CacheService.getScriptCache().get('vtok_' + String(token || ''));
+  const v = u && viewers_().find((x) => x.username === u && x.active !== false);
+  if (!v) { const e = new Error('Session expired. Please log in again.'); throw e; }
+  return v;
+}
+function fileOut_(url, maxMb) {
+  const id = fileId_(url); if (!id) return { ok: false, error: 'No file.' };
+  const f = DriveApp.getFileById(id); const bl = f.getBlob(); const bytes = bl.getBytes();
+  if (bytes.length > (maxMb || 8) * 1048576) return { ok: false, error: 'The file is too large to show here.' };
+  return { ok: true, name: f.getName(), mime: bl.getContentType(), data: Utilities.base64Encode(bytes) };
+}
+function viewerIdCard_(b) {
+  let v; try { v = viewer_(b.token); } catch (e) { return { ok: false, error: e.message, expired: true }; }
+  const r = regs_().find((x) => x['Team ID'] === String(b.teamId)); if (!r) return { ok: false, error: 'Team not found.' };
+  const m = members_(r).find((x) => x.index === Number(b.index)); if (!m) return { ok: false, error: 'Member not found.' };
+  return fileOut_(m.idCard, 8);
+}
+function viewerIdMark_(b) {
+  let v; try { v = viewer_(b.token); } catch (e) { return { ok: false, error: e.message, expired: true }; }
+  if (!truthy_(settings_().idCheckEnabled)) return { ok: false, error: 'ID card checking is not turned on by the admin yet.' };
+  const r = regs_().find((x) => x['Team ID'] === String(b.teamId)); if (!r) return { ok: false, error: 'Team not found.' };
+  if (r['Status'] !== 'Shortlisted') return { ok: false, error: 'Only shortlisted teams are checked.' };
+  const m = members_(r).find((x) => x.index === Number(b.index)); if (!m) return { ok: false, error: 'Member not found.' };
+  const c = idChecks_(r); const state = b.state === 'ok' ? 'ok' : b.state === 'resubmit' ? 'resubmit' : '';
+  if (!state) delete c['M' + m.index];
+  else c['M' + m.index] = { state, note: clean_(b.note, 200), by: v.name, at: new Date().toISOString() };
+  setCell_(SH.REG, REG_HEADERS, r._row, 'ID check (JSON)', JSON.stringify(c));
+  return { ok: true, idCheck: c };
+}
+/** Public: a member asked to upload the ID card again does it on the website (Team status). */
+function reuploadId_(b) {
+  const r = findTeam_(b.teamId, b.email); if (!r) return { ok: false, error: 'No team found with this Team ID and email.' };
+  const c = idChecks_(r); const idx = Number(b.index); const m = members_(r).find((x) => x.index === idx);
+  if (!m || (c['M' + idx] || {}).state !== 'resubmit') return { ok: false, error: 'This ID card is not asked to be uploaded again.' };
+  const em = clean_(b.email, 120).toLowerCase(); if (em !== m.email.toLowerCase() && em !== (leaderEmail_(r)[0] || '')) return { ok: false, error: 'Use the email of this member or of the team leader.' };
+  if (!b.file || !b.file.data) return { ok: false, error: 'Choose the photo of the ID card.' };
+  let f; try { f = saveFile_(DriveApp.getFolderById(fileId_(r['Team folder'])), b.file, r['Team ID'] + '_ID_M' + idx + '_' + m.roll + '_again', ['jpg', 'jpeg', 'png', 'webp', 'pdf'], MAX_ID_MB); } catch (e) { return { ok: false, error: e.message }; }
+  setCell_(SH.REG, REG_HEADERS, r._row, 'M' + idx + ' ID card', f.getUrl());
+  c['M' + idx] = Object.assign({}, c['M' + idx], { state: 'resubmitted', at: new Date().toISOString() });
+  setCell_(SH.REG, REG_HEADERS, r._row, 'ID check (JSON)', JSON.stringify(c));
+  return { ok: true };
+}
+function adminFile_(b) {
+  const r = regs_().find((x) => x['Team ID'] === String(b.teamId)); if (!r) return { ok: false, error: 'Team not found.' };
+  if (b.what === 'ppt') return pdfOut_(r);
+  if (b.what === 'pay') return fileOut_(payOf_(r).shot, 5);
+  if (b.what === 'consent') return fileOut_((consentOf_(r)['M' + Number(b.index)] || {}).file, 8);
+  const m = members_(r).find((x) => x.index === Number(b.index)); if (!m) return { ok: false, error: 'Member not found.' };
+  return fileOut_(m.idCard, 8);
+}
+
+/* ---------- overview numbers for the admin dashboard */
+function overview_() {
+  const all = regs_(); const s = settings_(); const cfg = getConfig_();
+  const norm = (b) => String(b || '').trim().toUpperCase() || '—';
+  const by = (list) => { const o = {}; list.forEach((r) => members_(r).forEach((m) => { const k = norm(m.branch); o[k] = (o[k] || 0) + 1; })); return o; };
+  const byYear = (list) => { const o = {}; list.forEach((r) => members_(r).forEach((m) => { const k = String(m.year || '—').trim() || '—'; o[k] = (o[k] || 0) + 1; })); return o; };
+  const st = (x) => all.filter((r) => r['Status'] === x);
+  const students = (list) => list.reduce((a, r) => a + members_(r).length, 0);
+  const sl = st('Shortlisted'); const paid = all.filter(isPaid_);
+  const statuses = {}; STATUSES.forEach((x) => { statuses[x] = { teams: st(x).length, students: students(st(x)) }; });
+  // evaluation progress
+  const judges = table_(SH.JURY, JURY_HEADERS); const scores = table_(SH.SCORES, SCORE_HEADERS); const asg = cfg.judgeAssign || {};
+  const views = viewsSheet_().getLastRow() > 1 ? viewsSheet_().getRange(2, 1, viewsSheet_().getLastRow() - 1, 4).getValues() : [];
+  const rounds = ['round1'].concat(EVENT_ROUNDS).map((rd) => {
+    const per = judges.filter((j) => String(j['Rounds']).split(',').indexOf(rd) >= 0).map((j) => {
+      const a = ((asg[j['Username']] || {})[rd] || []).map(String);
+      const done = scores.filter((x) => x['Round'] === rd && x['Judge'] === j['Username'] && a.indexOf(String(x['Team ID'])) >= 0).length;
+      const seen = {}; views.forEach((v) => { if (v[1] === j['Username'] && v[2] === rd) seen[v[3]] = 1; });
+      return { judge: j['Name'], username: j['Username'], active: j['Active'] === true, assigned: a.length, scored: done, viewed: a.filter((t) => seen[t]).length };
+    });
+    const pool = rd === 'round1' ? all : sl;
+    const scored = {}; scores.filter((x) => x['Round'] === rd).forEach((x) => { scored[x['Team ID']] = 1; });
+    const assignedTeams = {}; Object.keys(asg).forEach((u) => ((asg[u] || {})[rd] || []).forEach((t) => { assignedTeams[t] = 1; }));
+    return { round: rd, label: (criteria_()[rd] || {}).label || rd, teams: pool.length, assigned: pool.filter((r) => assignedTeams[r['Team ID']]).length,
+      scored: pool.filter((r) => scored[r['Team ID']]).length, judges: per };
+  });
+  const pays = { paid: paid.length, paidStudents: students(paid), pending: all.filter((r) => payStateOf_(r) === 'pending').length, rejected: all.filter((r) => payStateOf_(r) === 'rejected').length,
+    unpaidShortlisted: sl.filter((r) => !isPaid_(r) && payStateOf_(r) !== 'pending').length, checked: paid.filter((r) => payOf_(r).adminChecked).length,
+    receipts: paid.filter((r) => String(r['Emailed']).indexOf('Receipt ✓') >= 0).length, amount: paid.reduce((a, r) => a + (payOf_(r).amount || feeOf_(r, s).amount), 0),
+    deadline: s.paymentClosesAt || '', deadlinePassed: now_() > ms_(s.paymentClosesAt, ms_('2026-12-25T23:59:59+05:30', 0)) };
+  const reqs = {}; table_(SH.REQ, REQ_HEADERS).filter((q) => q['Status'] === 'Pending').forEach((q) => { reqs[q['Type']] = (reqs[q['Type']] || 0) + 1; });
+  const ids = { ok: 0, resubmit: 0, resubmitted: 0, unchecked: 0 };
+  sl.forEach((r) => { const c = idChecks_(r); members_(r).forEach((m) => { const x = (c['M' + m.index] || {}).state; ids[x || 'unchecked'] = (ids[x || 'unchecked'] || 0) + 1; }); });
+  return { ok: true, at: new Date().toISOString(), teams: all.length, students: students(all), statuses,
+    dept: { registered: by(all), shortlisted: by(sl), paid: by(paid) }, year: { registered: byYear(all), shortlisted: byYear(sl) },
+    sizes: [2, 3, 4].map((n) => ({ size: n, teams: all.filter((r) => members_(r).length === n).length })),
+    rounds, pays, requests: reqs, ids, idCheckEnabled: truthy_(s.idCheckEnabled), consent: consentSummary_(), resultsPublished: !!s.resultsPublished };
+}
+
+/* ======================================================================== CONSENT FORMS (students of paid, shortlisted teams)
+ * The admin writes the consent form text (Admin → Consent forms; placeholders are filled for each student). Every
+ * student gets a personal PDF by email (sent by the admin after the preview), fills in on the website whether they are
+ * a day scholar (parent signs) or a hosteller (hostel + room, the warden signs), the parent's name and mobile number,
+ * and uploads the signed form. A consent team (logins made by the admin, /consent) checks each form, calls parents and
+ * records the calls. Stored in the new column "Consent (JSON)": { M1: { type, parentName, relation, parentPhone, hostel,
+ * room, file, uploadedAt, state: submitted | verified | redo, note, by, calls: [...], mailedAt }, ... }.
+ */
+const CONSENT_DEFAULT = {
+  title: 'Parent / Guardian Consent Form',
+  intro: 'SANKALP 2.0 — 24-hour Innovation Hackathon · 8 January 2027, 2:00 PM to 9 January 2027, 2:00 PM · MVGR College of Engineering (Autonomous), Vizianagaram',
+  body: 'I, ______________________________ (name of parent / guardian), am the parent / guardian of {studentName}, Roll No. {roll}, {branch}, Year {year}, a student of MVGR College of Engineering (A).\n\nI give my consent for my ward to take part in SANKALP 2.0, a 24-hour hackathon held on the college campus from 8 January 2027, 2:00 PM to 9 January 2027, 2:00 PM, including the overnight stay on the campus. I understand that the college arranges food, a supervised stay with faculty, and separate rest rooms for women participants.\n\nI understand that my ward must follow the rules of the event and of the college, and must stay inside the event area during the 24 hours.',
+  hostel: 'FOR HOSTELLERS ONLY: My ward stays in the college hostel ______________________, Room No. ________. The hostel warden is informed about the overnight stay.',
+  parentSign: 'Signature of parent / guardian: ____________________   Name: ____________________   Mobile: ______________   Date: __________',
+  wardenSign: 'For hostellers — Signature of hostel warden: ____________________   Name: ____________________   Date: __________',
+  studentSign: 'Signature of student: ____________________   Date: __________',
+};
+const consentOf_ = (r) => { try { return JSON.parse(r['Consent (JSON)'] || '{}') || {}; } catch (e) { return {}; } };
+const consentText_ = () => Object.assign({}, CONSENT_DEFAULT, readConfigKey_('consentText') || {});
+function consentHtml_(r, m) {
+  const t = consentText_(); const fill = (x) => esc_(x).replace(/\{(\w+)\}/g, (k, n) => esc_({ studentName: m.name, roll: m.roll, branch: m.branch, year: m.year, section: m.section, teamId: r['Team ID'], teamName: r['Team name'] }[n] || k)).replace(/\n/g, '<br>');
+  return '<html><body style="font-family:Arial,sans-serif;font-size:12pt;line-height:1.55;color:#111;margin:36px">' +
+    '<div style="text-align:center;font-size:11pt">' + esc_(COLLEGE) + ', Vizianagaram</div>' +
+    '<h2 style="text-align:center;margin:10px 0 4px">' + esc_(t.title) + '</h2><div style="text-align:center;font-size:10pt;color:#333">' + esc_(t.intro) + '</div>' +
+    '<table style="margin:16px 0;border-collapse:collapse;font-size:11pt" cellpadding="6" border="1"><tr><td>Student</td><td><b>' + esc_(m.name) + '</b></td><td>Roll No.</td><td><b>' + esc_(m.roll) + '</b></td></tr>' +
+    '<tr><td>Branch / Year</td><td>' + esc_(m.branch) + ' · ' + esc_(m.year) + '</td><td>Team</td><td>' + esc_(r['Team ID']) + ' · ' + esc_(r['Team name']) + '</td></tr></table>' +
+    '<p>' + fill(t.body) + '</p><p style="border:1px solid #999;padding:8px">' + fill(t.hostel) + '</p>' +
+    '<p style="margin-top:28px">' + fill(t.parentSign) + '</p><p style="margin-top:22px">' + fill(t.wardenSign) + '</p><p style="margin-top:22px">' + fill(t.studentSign) + '</p>' +
+    '<p style="margin-top:24px;font-size:9pt;color:#555">Upload a photo or scan of this signed form on ' + SITE_URL + ' (Register → Team status → Consent form) and bring the paper form on 8 January.</p></body></html>';
+}
+function consentPdf_(r, m) { return Utilities.newBlob(consentHtml_(r, m), 'text/html', 'consent.html').getAs('application/pdf').setName('SANKALP2_Consent_' + m.roll + '.pdf'); }
+const consentEligible_ = (r) => r['Status'] === 'Shortlisted' && isPaid_(r);
+function consentPendingEmails_(r) { const c = consentOf_(r); return members_(r).filter((m) => ['submitted', 'verified'].indexOf((c['M' + m.index] || {}).state) < 0).map((m) => m.email).filter((e) => /@/.test(e)); }
+/** One email per student, with the personal PDF attached (consentForm) or a reminder (consentReminder). */
+function consentMail_(r, key, b) {
+  if (!consentEligible_(r)) return false;
+  const c = consentOf_(r); let any = false;
+  members_(r).forEach((m) => {
+    const st = (c['M' + m.index] || {}).state;
+    if (key === 'consentReminder' && (st === 'submitted' || st === 'verified')) return;
+    if (!/@/.test(m.email)) return;
+    const em = buildEmail_(key, r, { studentName: esc_(m.name), roll: esc_(m.roll) });
+    const o = { to: m.email, subject: em.subject, name: 'SANKALP 2.0 — MVGRCE(A)', htmlBody: mailHtml_(em.title, em.inner) };
+    if (key === 'consentForm') o.attachments = [consentPdf_(r, m)];
+    if (MailApp.getRemainingDailyQuota() < 1) return;
+    MailApp.sendEmail(o); any = true;
+    c['M' + m.index] = Object.assign({}, c['M' + m.index], key === 'consentForm' ? { mailedAt: new Date().toISOString() } : { remindedAt: new Date().toISOString() });
+  });
+  setCell_(SH.REG, REG_HEADERS, r._row, 'Consent (JSON)', JSON.stringify(c));
+  return any;
+}
+/** Website (Team status): the consent part for the member who logged in with their own email. */
+function consentStatus_(r, email) {
+  const m = members_(r).find((x) => x.email.toLowerCase() === email); if (!m) return null;
+  const s = settings_(); if (!truthy_(s.consentEnabled)) return null;
+  const x = consentOf_(r)['M' + m.index] || {};
+  return { index: m.index, name: m.name, roll: m.roll, type: x.type || '', parentName: x.parentName || '', relation: x.relation || '', parentPhone: x.parentPhone || '',
+    hostel: x.hostel || '', room: x.room || '', state: x.state || '', note: x.state === 'redo' ? x.note || '' : '', uploadedAt: x.uploadedAt || '', due: s.consentDueAt || '' };
+}
+function consentFind_(b) {
+  const r = findTeam_(b.teamId, b.email); if (!r) throw new Error('No team found with this Team ID and email.');
+  if (!consentEligible_(r)) throw new Error('Consent forms are for students of shortlisted teams whose fee is paid.');
+  if (!truthy_(settings_().consentEnabled)) throw new Error('Consent forms are not open yet.');
+  const m = members_(r).find((x) => x.email.toLowerCase() === clean_(b.email, 120).toLowerCase());
+  if (!m) throw new Error('Use your own email (each student submits their own consent form).');
+  return { r, m };
+}
+function consentDownload_(b) { let f; try { f = consentFind_(b); } catch (e) { return { ok: false, error: e.message }; } const pdf = consentPdf_(f.r, f.m); return { ok: true, name: pdf.getName(), data: Utilities.base64Encode(pdf.getBytes()) }; }
+function consentSubmit_(b) {
+  let f; try { f = consentFind_(b); } catch (e) { return { ok: false, error: e.message }; }
+  const { r, m } = f; const c = consentOf_(r); const cur = c['M' + m.index] || {};
+  if (cur.state === 'verified') return { ok: false, error: 'Your consent form is already verified. Nothing more to do.' };
+  const type = b.type === 'hostel' ? 'hostel' : b.type === 'day' ? 'day' : '';
+  if (!type) return { ok: false, error: 'Choose day scholar or hosteller.' };
+  const parentName = clean_(b.parentName, 80), relation = clean_(b.relation, 30), phone = clean_(b.parentPhone, 15).replace(/\D/g, '');
+  if (!parentName || !relation) return { ok: false, error: 'Enter your parent’s / guardian’s name and relation.' };
+  if (!/^[6-9]\d{9}$/.test(phone)) return { ok: false, error: 'Enter a valid 10-digit mobile number of your parent / guardian.' };
+  const hostel = clean_(b.hostel, 60), room = clean_(b.room, 20);
+  if (type === 'hostel' && (!hostel || !room)) return { ok: false, error: 'Hostellers: enter the college hostel name and room number.' };
+  if (!b.file || !b.file.data) return { ok: false, error: 'Upload a photo or scan of the signed consent form.' };
+  let file; try { file = saveFile_(DriveApp.getFolderById(fileId_(r['Team folder'])), b.file, r['Team ID'] + '_CONSENT_M' + m.index + '_' + m.roll, ['jpg', 'jpeg', 'png', 'webp', 'pdf'], 5); } catch (e) { return { ok: false, error: e.message }; }
+  c['M' + m.index] = Object.assign({}, cur, { type, parentName, relation, parentPhone: phone, hostel: type === 'hostel' ? hostel : '', room: type === 'hostel' ? room : '', file: file.getUrl(),
+    uploadedAt: new Date().toISOString(), state: 'submitted', note: '' });
+  setCell_(SH.REG, REG_HEADERS, r._row, 'Consent (JSON)', JSON.stringify(c));
+  return { ok: true };
+}
+function consentSummary_() {
+  const o = { students: 0, mailed: 0, submitted: 0, verified: 0, redo: 0, notYet: 0, hostel: 0, day: 0, called: 0 };
+  regs_().filter(consentEligible_).forEach((r) => { const c = consentOf_(r); members_(r).forEach((m) => { const x = c['M' + m.index] || {}; o.students++;
+    if (x.mailedAt) o.mailed++; if (x.state === 'submitted') o.submitted++; else if (x.state === 'verified') o.verified++; else if (x.state === 'redo') o.redo++; else o.notYet++;
+    if (x.type === 'hostel') o.hostel++; if (x.type === 'day') o.day++; if ((x.calls || []).length) o.called++; }); });
+  return o;
+}
+/* consent team logins (admin makes them; /consent) */
+const ctUsers_ = () => (getConfig_().consentTeam || []);
+function ctUser_(token) {
+  const u = CacheService.getScriptCache().get('ctok_' + String(token || ''));
+  const v = u && ctUsers_().find((x) => x.username === u && x.active !== false);
+  if (!v) throw new Error('Session expired. Please log in again.');
+  return v;
+}
+function ctLogin_(b) {
+  const c = CacheService.getScriptCache(); const fails = Number(c.get('cfails') || 0);
+  if (fails >= 20) return { ok: false, error: 'Too many attempts. Try again in 10 minutes.' };
+  const v = ctUsers_().find((x) => x.username === String(b.username || '').trim().toLowerCase() && x.active !== false);
+  if (!v || hash_(v.salt, String(b.password || '')) !== v.hash) { c.put('cfails', String(fails + 1), 600); Utilities.sleep(700); return { ok: false, error: 'Wrong username or password, or access removed.' }; }
+  const token = Utilities.getUuid(); c.put('ctok_' + token, v.username, 10 * 3600);
+  return { ok: true, token, name: v.name };
+}
+function consentList_() {
+  const rows = [];
+  regs_().filter(consentEligible_).forEach((r) => { const c = consentOf_(r); members_(r).forEach((m) => { const x = c['M' + m.index] || {};
+    rows.push({ teamId: r['Team ID'], team: r['Team name'], index: m.index, name: m.name, roll: m.roll, branch: m.branch, year: m.year, phone: m.phone.replace(/^'/, ''), email: m.email,
+      type: x.type || '', parentName: x.parentName || '', relation: x.relation || '', parentPhone: String(x.parentPhone || '').replace(/^'/, ''), hostel: x.hostel || '', room: x.room || '',
+      state: x.state || '', note: x.note || '', by: x.by || '', uploadedAt: x.uploadedAt || '', mailedAt: x.mailedAt || '', remindedAt: x.remindedAt || '', hasFile: !!x.file, calls: x.calls || [] }); }); });
+  return { ok: true, rows, summary: consentSummary_(), due: settings_().consentDueAt || '' };
+}
+function consentData_(b) { let v; try { v = ctUser_(b.token); } catch (e) { return { ok: false, error: e.message, expired: true }; } return Object.assign(consentList_(), { name: v.name }); }
+/** Consent team or admin: verify / ask again / log a call to the parent. */
+function consentUpdate_(b, who) {
+  const r = regs_().find((x) => x['Team ID'] === String(b.teamId)); if (!r || !consentEligible_(r)) return { ok: false, error: 'Team not found.' };
+  const m = members_(r).find((x) => x.index === Number(b.index)); if (!m) return { ok: false, error: 'Student not found.' };
+  const c = consentOf_(r); const x = c['M' + m.index] || {};
+  if (b.op === 'verify') { if (!x.file) return { ok: false, error: 'No form uploaded yet.' }; x.state = 'verified'; x.by = who; x.verifiedAt = new Date().toISOString(); x.note = ''; }
+  else if (b.op === 'redo') { x.state = 'redo'; x.note = clean_(b.note, 200) || 'Please upload a clear photo of the fully signed form.'; x.by = who; }
+  else if (b.op === 'call') { x.calls = (x.calls || []).concat([{ at: new Date().toISOString(), by: who, reached: !!b.reached, note: clean_(b.note, 200) }]).slice(-20); }
+  else return { ok: false, error: 'Unknown action.' };
+  c['M' + m.index] = x; setCell_(SH.REG, REG_HEADERS, r._row, 'Consent (JSON)', JSON.stringify(c));
+  return { ok: true };
+}
+function consentFile_(b) {
+  let v; try { v = ctUser_(b.token); } catch (e) { return { ok: false, error: e.message, expired: true }; }
+  const r = regs_().find((x) => x['Team ID'] === String(b.teamId)); if (!r) return { ok: false, error: 'Team not found.' };
+  return fileOut_((consentOf_(r)['M' + Number(b.index)] || {}).file, 8);
+}
+
+/* ======================================================================== STUDENT CREW (organisers, coordinators, volunteers) — /crew
+ * Everyone in the student levels of the Team tab (Admin → Team & faculty) with a roll number can log in at /crew.
+ * Username = roll number. Password = roll number, unless the admin sets another one (Admin → Crew & duties). Each person
+ * sees their own duty, place and shift for the hackathon (set by the admin) and the list of all student organisers,
+ * coordinators and volunteers (name, roll number, department, phone) — view only, no photos.
+ */
+const STUDENT_LEVELS = ['student-organisers', 'student-coordinators', 'volunteers'];
+function crewList_() {
+  const groups = getConfig_().team || []; const out = [];
+  groups.forEach((g) => { if (g.removed) return; const st = g.tier === 'students' || STUDENT_LEVELS.indexOf(g.id) >= 0; if (!st) return;
+    (g.members || []).forEach((m) => { const roll = String(m.roll || '').trim().toUpperCase().replace(/\s+/g, ''); if (!roll || !m.name) return;
+      out.push({ roll, name: m.name, dept: m.dept || '', phone: String(m.phone || '').replace(/^'/, ''), level: g.title || g.id, role: m.role || '', func: m.func || '' }); }); });
+  return out;
+}
+const crewAuth_ = () => (getConfig_().crewAuth || {});
+const crewDuty_ = () => (getConfig_().crewDuty || {});
+function crewLogin_(b) {
+  const c = CacheService.getScriptCache(); const fails = Number(c.get('crfails') || 0);
+  if (fails >= 40) return { ok: false, error: 'Too many attempts. Try again in 10 minutes.' };
+  if (!truthy_(settings_().crewEnabled)) return { ok: false, error: 'The crew dashboard is not open yet.' };
+  const roll = clean_(b.username, 20).toUpperCase().replace(/\s+/g, ''); const pw = String(b.password || '');
+  const me = crewList_().find((x) => x.roll === roll); const a = crewAuth_()[roll];
+  const ok = me && (a && a.hash ? hash_(a.salt, pw) === a.hash : pw.toUpperCase() === roll) && !(a && a.blocked);
+  if (!ok) { c.put('crfails', String(fails + 1), 600); Utilities.sleep(700); return { ok: false, error: 'Wrong roll number or password.' }; }
+  const token = Utilities.getUuid(); c.put('crtok_' + token, roll, 12 * 3600);
+  return { ok: true, token, name: me.name };
+}
+function crewData_(b) {
+  const roll = CacheService.getScriptCache().get('crtok_' + String(b.token || ''));
+  const all = crewList_(); const me = roll && all.find((x) => x.roll === roll);
+  if (!me || (crewAuth_()[roll] || {}).blocked) return { ok: false, error: 'Session expired. Please log in again.', expired: true };
+  const d = crewDuty_(); const s = settings_();
+  return { ok: true, me: Object.assign({}, me, { duty: d[roll] || {} }), notice: s.crewNotice || '', people: all.map((x) => ({ roll: x.roll, name: x.name, dept: x.dept, phone: x.phone, level: x.level, duty: (d[x.roll] || {}).duty || '', place: (d[x.roll] || {}).place || '' })) };
+}
+function crewAdmin_() { const a = crewAuth_(); return { ok: true, people: crewList_().map((x) => Object.assign({}, x, { custom: !!(a[x.roll] && a[x.roll].hash), blocked: !!(a[x.roll] && a[x.roll].blocked) })), duty: crewDuty_() }; }
+function crewSetAuth_(b) {
+  const roll = clean_(b.roll, 20).toUpperCase(); const a = crewAuth_(); a[roll] = a[roll] || {};
+  if (b.reset) delete a[roll].hash, delete a[roll].salt;
+  if (b.password) { if (String(b.password).length < 6) return { ok: false, error: 'Password: at least 6 characters.' }; a[roll].salt = Utilities.getUuid().slice(0, 8); a[roll].hash = hash_(a[roll].salt, String(b.password)); }
+  if (typeof b.blocked === 'boolean') a[roll].blocked = b.blocked;
+  setConfigKey_('crewAuth', a); return { ok: true };
+}
+
+/* ---------- logins made by the admin for other teams (kind: consentTeam). Passwords are stored only as salted hashes. */
+const LOGIN_KINDS = ['consentTeam'];
+function listLogins_(kind) { if (LOGIN_KINDS.indexOf(kind) < 0) return { ok: false, error: 'Unknown kind.' }; return { ok: true, users: (getConfig_()[kind] || []).map((v) => ({ username: v.username, name: v.name, active: v.active !== false, created: v.created })) }; }
+function saveLogin_(b) {
+  if (LOGIN_KINDS.indexOf(b.kind) < 0) return { ok: false, error: 'Unknown kind.' };
+  const u = clean_(b.username, 40).toLowerCase().replace(/[^a-z0-9._-]/g, '');
+  if (u.length < 3) return { ok: false, error: 'Username: at least 3 letters or numbers.' };
+  const list = getConfig_()[b.kind] || []; const ex = list.find((v) => v.username === u);
+  if (!ex && String(b.password || '').length < 6) return { ok: false, error: 'Password: at least 6 characters.' };
+  const v = ex || { username: u, created: new Date().toISOString() };
+  v.name = clean_(b.name, 80) || v.name || u; v.active = b.active !== false;
+  if (b.password) { if (String(b.password).length < 6) return { ok: false, error: 'Password: at least 6 characters.' }; v.salt = Utilities.getUuid().slice(0, 8); v.hash = hash_(v.salt, String(b.password)); }
+  if (!ex) list.push(v);
+  setConfigKey_(b.kind, list); return { ok: true };
+}
+function deleteLogin_(b) { if (LOGIN_KINDS.indexOf(b.kind) < 0) return { ok: false, error: 'Unknown kind.' }; setConfigKey_(b.kind, (getConfig_()[b.kind] || []).filter((v) => v.username !== String(b.username))); return { ok: true }; }
+
+/* ======================================================================== CERTIFICATES
+ * Categories are kept in config "certs" (private) and can be changed or added by the admin (Admin → Certificates).
+ * The certificate itself is drawn in the admin's browser (exactly what the preview shows), saved as a PDF in the Drive
+ * folder "SANKALP 2.0 — Certificates", listed in the new tab "Certificates" and emailed only when the admin presses Send.
+ * Every certificate has an ID and a public check page (SITE/verify?id=…) and the email has an "Add to LinkedIn" link.
+ * Signatures: Principal and Director only (images uploaded by the admin, kept private, sent only to the admin panel).
+ */
+const CERT_SH = 'Certificates';
+const CERT_HEADERS = ['Cert ID', 'Category', 'Name', 'Email', 'Roll no', 'Team ID', 'Title', 'Line', 'Issued at', 'File', 'Emailed at'];
+const CERT_DEFAULTS = [
+  { id: 'participation', code: 'P', title: 'Certificate of Participation', source: 'registered', design: 'classic', photo: false,
+    body: 'This is to certify that {name} ({roll}, {branch}) of team {team} participated in Round 1 (online idea screening) of SANKALP 2.0, the 24-hour Innovation Hackathon of MVGR College of Engineering (A), held in December 2026 – January 2027.' },
+  { id: 'finalist', code: 'F', title: 'Certificate of Merit — Finalist', source: 'finalists', design: 'royal', photo: false,
+    body: 'This is to certify that {name} ({roll}, {branch}) of team {team} cleared Round 1 and took part in the 24-hour Innovation Hackathon (Round 2) of SANKALP 2.0, held on 8–9 January 2027 at MVGR College of Engineering (A), Vizianagaram.' },
+  { id: 'winner', code: 'W', title: 'Certificate of Excellence', source: 'winners', design: 'gold', photo: false,
+    body: 'This is to certify that {name} ({roll}, {branch}) of team {team} won {position} in SANKALP 2.0, the 24-hour Innovation Hackathon held on 8–9 January 2027 at MVGR College of Engineering (A), Vizianagaram.' },
+  { id: 'crew', code: 'O', title: 'Certificate of Appreciation', source: 'crew', design: 'modern', photo: true,
+    body: 'This is to certify that {name} ({roll}, {branch}) served as {role} of SANKALP 2.0, the 24-hour Innovation Hackathon held on 8–9 January 2027 at MVGR College of Engineering (A), and contributed to its success.',
+    roles: { 'student-organisers': 'Student Organiser', 'student-coordinators': 'Student Coordinator', volunteers: 'Volunteer' } },
+  { id: 'faculty', code: 'C', title: 'Certificate of Appreciation', source: 'faculty', design: 'modern', photo: true,
+    body: 'This is to certify that {name}, {role}, Department of {branch}, served as Faculty Coordinator of SANKALP 2.0, the 24-hour Innovation Hackathon held on 8–9 January 2027 at MVGR College of Engineering (A), and contributed to its success.' },
+];
+function certSheet_() { let sh = sheet_(CERT_SH); if (!sh) { sh = ss_().insertSheet(CERT_SH); sh.getRange(1, 1, 1, CERT_HEADERS.length).setValues([CERT_HEADERS]).setFontWeight('bold').setBackground('#1B3A6B').setFontColor('#ffffff'); sh.setFrozenRows(1); } return sh; }
+function certRows_() { const sh = certSheet_(); if (sh.getLastRow() < 2) return []; return sh.getRange(2, 1, sh.getLastRow() - 1, CERT_HEADERS.length).getValues().map((v, i) => { const o = { _row: i + 2 }; CERT_HEADERS.forEach((h, j) => { o[h] = v[j] instanceof Date ? v[j].toISOString() : v[j]; }); return o; }).filter((o) => o['Cert ID']); }
+function certFolder_() { const p = P(); let id = p.getProperty('CERT_FOLDER_ID'); if (id) { try { return DriveApp.getFolderById(id); } catch (e) { /* make again */ } } const f = DriveApp.createFolder('SANKALP 2.0 — Certificates'); p.setProperty('CERT_FOLDER_ID', f.getId()); return f; }
+const certCats_ = () => { const saved = readConfigKey_('certs'); return Array.isArray(saved) && saved.length ? saved : CERT_DEFAULTS; };
+const certId_ = (cat, key) => 'SK2-' + String(cat.code || cat.id.charAt(0)).toUpperCase() + '-' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, cat.id + '|' + String(key).toUpperCase())).replace(/[^A-Za-z0-9]/g, '').slice(0, 7).toUpperCase();
+/** Everyone who gets a certificate of this category. */
+function certRecipients_(cat) {
+  const all = regs_(); const list = [];
+  const addTeam = (r, extra) => members_(r).forEach((m) => list.push(Object.assign({ key: m.roll || m.email, name: m.name, email: m.email, roll: m.roll, branch: m.branch, year: m.year, teamId: r['Team ID'], team: r['Team name'], role: 'Participant' }, extra || {})));
+  if (cat.source === 'registered') all.forEach((r) => addTeam(r));
+  else if (cat.source === 'finalists') all.filter((r) => r['Status'] === 'Shortlisted' && isPaid_(r)).forEach((r) => addTeam(r));
+  else if (cat.source === 'winners') (cat.winners || []).forEach((w) => { const r = all.find((x) => x['Team ID'] === String(w.teamId)); if (r) addTeam(r, { position: w.position || 'a prize' }); });
+  else if (cat.source === 'crew') {
+    const em = {}; (getConfig_().team || []).forEach((g) => (g.members || []).forEach((m) => { if (m.roll) em[String(m.roll).toUpperCase().replace(/\s+/g, '')] = m; }));
+    const groups = getConfig_().team || [];
+    groups.forEach((g) => { if (g.removed || !(g.tier === 'students' || STUDENT_LEVELS.indexOf(g.id) >= 0)) return;
+      (g.members || []).forEach((m) => { const roll = String(m.roll || '').trim().toUpperCase().replace(/\s+/g, ''); if (!m.name) return;
+        list.push({ key: roll || m.email || m.name, name: m.name, email: String(m.email || ''), roll, branch: m.dept || '', role: ((cat.roles || {})[g.id]) || m.role || g.title || 'Organiser', level: g.id, photo: m.photo || '' }); }); });
+  } else if (cat.source === 'faculty') {
+    (getConfig_().team || []).forEach((g) => { if (g.removed || g.tier === 'students' || STUDENT_LEVELS.indexOf(g.id) >= 0 || !/faculty|coordinator|convener|organis/i.test(String(g.title || g.id))) return;
+      (g.members || []).forEach((m) => { if (!m.name) return; list.push({ key: m.email || m.name, name: m.name, email: String(m.email || ''), roll: '', branch: m.dept || '', role: m.role || 'Faculty Coordinator', level: g.id, photo: m.photo || '' }); }); });
+  } else if (cat.source === 'custom') (cat.people || []).forEach((p) => list.push(Object.assign({ key: p.email || p.name }, p)));
+  const issued = {}; certRows_().forEach((x) => { issued[x['Cert ID']] = x; });
+  return list.map((x) => { const id = certId_(cat, x.key); const i = issued[id]; return Object.assign(x, { certId: id, issued: !!i, emailed: !!(i && i['Emailed at']), fileUrl: i ? i['File'] : '' }); });
+}
+function certAdmin_() {
+  const cats = certCats_(); const signers = readConfigKey_('certSigners') || {};
+  return { ok: true, categories: cats.map((c) => Object.assign({}, c, { recipients: certRecipients_(c) })), defaults: CERT_DEFAULTS,
+    signers: ['principal', 'director'].map((k) => { const x = signers[k] || {}; let image = '';
+      if (x.fileId) { try { const bl = DriveApp.getFileById(x.fileId).getBlob(); image = 'data:' + bl.getContentType() + ';base64,' + Utilities.base64Encode(bl.getBytes()); } catch (e) { /* removed */ } }
+      return { key: k, name: x.name || '', title: x.title || (k === 'principal' ? 'Principal' : 'Director'), image }; }),
+    site: SITE_URL };
+}
+/** Photo of a person (for crew and faculty certificates) as base64, read through the backend. */
+function certPreview_(b) {
+  const url = String(b.url || ''); const id = fileId_(url);
+  try {
+    if (id) { const f = DriveApp.getFileById(id); const bl = f.getBlob(); return { ok: true, mime: bl.getContentType(), data: Utilities.base64Encode(bl.getBytes()) }; }
+    if (/^https:\/\//.test(url)) { const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true }); if (res.getResponseCode() === 200) return { ok: true, mime: res.getHeaders()['Content-Type'] || 'image/jpeg', data: Utilities.base64Encode(res.getContent()) }; }
+  } catch (e) { /* fall through */ }
+  return { ok: false, error: 'Photo not found.' };
+}
+/** Saves the PDFs drawn in the admin's browser (a few at a time). */
+function certIssue_(b) {
+  const cat = certCats_().find((c) => c.id === b.category); if (!cat) return { ok: false, error: 'Unknown category.' };
+  const folder = certFolder_(); const rows = certRows_(); const by = {}; rows.forEach((x) => { by[x['Cert ID']] = x; });
+  const recips = {}; certRecipients_(cat).forEach((x) => { recips[x.certId] = x; });
+  let saved = 0;
+  (Array.isArray(b.items) ? b.items : []).slice(0, 12).forEach((it) => {
+    const x = recips[String(it.certId)]; if (!x || !it.data) return;
+    const bytes = Utilities.base64Decode(String(it.data)); if (!bytes.length || bytes.length > 4 * 1048576) return;
+    const old = by[x.certId]; if (old && old['File']) { try { DriveApp.getFileById(fileId_(old['File'])).setTrashed(true); } catch (e) { /* gone */ } }
+    const f = folder.createFile(Utilities.newBlob(bytes, 'application/pdf', x.certId + '_' + fileSafe_(x.name) + '.pdf'));
+    const row = [x.certId, cat.id, x.name, x.email, x.roll || '', x.teamId || '', cat.title, String(it.line || '').slice(0, 300), new Date(), f.getUrl(), old ? old['Emailed at'] : ''];
+    if (old) certSheet_().getRange(old._row, 1, 1, row.length).setValues([row]); else certSheet_().appendRow(row);
+    saved++;
+  });
+  return { ok: true, saved };
+}
+function linkedinUrl_(cat, certId) {
+  const t = new Date(); return 'https://www.linkedin.com/profile/add?startTask=CERTIFICATION_NAME&name=' + encodeURIComponent('SANKALP 2.0 — ' + cat.title) +
+    '&organizationName=' + encodeURIComponent('MVGR College of Engineering (Autonomous)') + '&issueYear=' + t.getFullYear() + '&issueMonth=' + (t.getMonth() + 1) +
+    '&certUrl=' + encodeURIComponent(SITE_URL + '/verify?id=' + certId) + '&certId=' + encodeURIComponent(certId);
+}
+const CERT_MAIL = { subject: 'SANKALP 2.0 — Your {title} · {certId}', body: 'Dear {name},\n\nThank you for being part of **SANKALP 2.0**, the 24-hour Innovation Hackathon of MVGR College of Engineering (A).\n\nYour **{title}** is attached to this email (PDF).\n\n- Certificate ID: **{certId}**\n- Check it online: {verifyLink}\n- Add it to your LinkedIn profile: {linkedinLink}\n\nCongratulations and keep building!' };
+function certMail_(cat, x, preview) {
+  const t = { subject: cat.emailSubject || CERT_MAIL.subject, body: cat.emailBody || CERT_MAIL.body };
+  const v = { name: esc_(x.name), title: esc_(cat.title), certId: esc_(x.certId), verifyLink: '<a href="' + SITE_URL + '/verify?id=' + x.certId + '">' + SITE_URL + '/verify?id=' + x.certId + '</a>',
+    linkedinLink: '<a href="' + linkedinUrl_(cat, x.certId) + '">Add to profile</a>', team: esc_(x.team || ''), role: esc_(x.role || '') };
+  return { subject: String(t.subject).replace(/\{(\w+)\}/g, (m, k) => (k in v ? plain_(v[k]) : m)), html: renderTpl_(t.body, v), to: x.email };
+}
+/** Admin: email issued certificates (preview: b.preview = true returns the email for the first one, sends nothing). */
+function certSend_(b) {
+  const cat = certCats_().find((c) => c.id === b.category); if (!cat) return { ok: false, error: 'Unknown category.' };
+  const ids = (Array.isArray(b.certIds) ? b.certIds : []).map(String);
+  const recips = certRecipients_(cat).filter((x) => x.issued && (!ids.length || ids.indexOf(x.certId) >= 0));
+  if (b.preview) { const x = recips[0]; if (!x) return { ok: false, error: 'Make the certificates first.' }; const m = certMail_(cat, x); return { ok: true, to: m.to, subject: m.subject, html: mailHtml_(cat.title, m.html), count: recips.length, notYet: recips.filter((y) => !y.emailed).length }; }
+  const rows = certRows_(); const by = {}; rows.forEach((x) => { by[x['Cert ID']] = x; });
+  let sent = 0, failed = 0, skipped = 0; const t0 = now_();
+  recips.forEach((x) => {
+    if (now_() - t0 > 240000) { skipped++; return; }
+    if (x.emailed && !b.again) { skipped++; return; }
+    if (!/@/.test(x.email)) { failed++; return; }
+    const m = certMail_(cat, x); const row = by[x.certId];
+    let file; try { file = DriveApp.getFileById(fileId_(row['File'])).getBlob(); } catch (e) { failed++; return; }
+    if (MailApp.getRemainingDailyQuota() < 1) { failed++; return; }
+    MailApp.sendEmail({ to: x.email, subject: m.subject, name: 'SANKALP 2.0 — MVGRCE(A)', htmlBody: mailHtml_(cat.title, m.html), attachments: [file] });
+    certSheet_().getRange(row._row, CERT_HEADERS.indexOf('Emailed at') + 1).setValue(new Date()); sent++;
+  });
+  return { ok: true, sent, failed, skipped, quotaLeft: MailApp.getRemainingDailyQuota() };
+}
+/** Public: check a certificate by its ID (no email or phone is shown). */
+function certVerify_(b) {
+  const id = clean_(b.id, 30).toUpperCase(); const x = certRows_().find((r) => String(r['Cert ID']).toUpperCase() === id);
+  if (!x) return { ok: false, error: 'No certificate with this ID.' };
+  return { ok: true, certId: x['Cert ID'], name: x['Name'], title: x['Title'], line: x['Line'], teamId: x['Team ID'], issued: x['Issued at'] };
+}
+
+/** Admin: name, title and signature image of the Principal or the Director (the image is kept private in Drive). */
+function certSigner_(b) {
+  const k = b.key === 'director' ? 'director' : 'principal'; const all = readConfigKey_('certSigners') || {}; const x = all[k] || {};
+  x.name = clean_(b.name, 80); x.title = clean_(b.title, 80) || (k === 'principal' ? 'Principal' : 'Director');
+  if (b.image) {
+    if (!/^image\/(png|jpe?g|webp)$/.test(String(b.mime || ''))) return { ok: false, error: 'Upload a PNG or JPG image of the signature.' };
+    const bytes = Utilities.base64Decode(String(b.image)); if (bytes.length > 1048576) return { ok: false, error: 'The signature image must be under 1 MB.' };
+    if (x.fileId) { try { DriveApp.getFileById(x.fileId).setTrashed(true); } catch (e) { /* gone */ } }
+    x.fileId = certFolder_().createFile(Utilities.newBlob(bytes, b.mime, 'signature_' + k)).getId();
+  }
+  if (b.removeImage && x.fileId) { try { DriveApp.getFileById(x.fileId).setTrashed(true); } catch (e) { /* gone */ } delete x.fileId; }
+  all[k] = x; setConfigKey_('certSigners', all); return { ok: true };
+}
+
+/* ======================================================================== QR CODE GENERATOR
+ * qrcode-generator 1.4.4 by Kazuhiko Arase (MIT licence, https://github.com/kazuhikoarase/qrcode-generator).
+ * Used to draw the UPI payment QR code with the exact amount for each team (GIF image in the email). Do not edit. */
+var qrcode=(function(){var N=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h=null,i=[],v={},_=function(a,f){r=n*4+17,t=(function(e){for(var u=new Array(e),o=0;o<e;o+=1){u[o]=new Array(e);for(var d=0;d<e;d+=1)u[o][d]=null}return u})(r),B(0,0),B(r-7,0),B(0,r-7),E(),b(),m(a,f),n>=7&&I(a),h==null&&(h=nr(n,s,i)),U(h,f)},B=function(a,f){for(var e=-1;e<=7;e+=1)if(!(a+e<=-1||r<=a+e))for(var u=-1;u<=7;u+=1)f+u<=-1||r<=f+u||(0<=e&&e<=6&&(u==0||u==6)||0<=u&&u<=6&&(e==0||e==6)||2<=e&&e<=4&&2<=u&&u<=4?t[a+e][f+u]=!0:t[a+e][f+u]=!1)},y=function(){for(var a=0,f=0,e=0;e<8;e+=1){_(!0,e);var u=k.getLostPoint(v);(e==0||a>u)&&(a=u,f=e)}return f},b=function(){for(var a=8;a<r-8;a+=1)t[a][6]==null&&(t[a][6]=a%2==0);for(var f=8;f<r-8;f+=1)t[6][f]==null&&(t[6][f]=f%2==0)},E=function(){for(var a=k.getPatternPosition(n),f=0;f<a.length;f+=1)for(var e=0;e<a.length;e+=1){var u=a[f],o=a[e];if(t[u][o]==null)for(var d=-2;d<=2;d+=1)for(var A=-2;A<=2;A+=1)d==-2||d==2||A==-2||A==2||d==0&&A==0?t[u+d][o+A]=!0:t[u+d][o+A]=!1}},I=function(a){for(var f=k.getBCHTypeNumber(n),e=0;e<18;e+=1){var u=!a&&(f>>e&1)==1;t[Math.floor(e/3)][e%3+r-8-3]=u}for(var e=0;e<18;e+=1){var u=!a&&(f>>e&1)==1;t[e%3+r-8-3][Math.floor(e/3)]=u}},m=function(a,f){for(var e=s<<3|f,u=k.getBCHTypeInfo(e),o=0;o<15;o+=1){var d=!a&&(u>>o&1)==1;o<6?t[o][8]=d:o<8?t[o+1][8]=d:t[r-15+o][8]=d}for(var o=0;o<15;o+=1){var d=!a&&(u>>o&1)==1;o<8?t[8][r-o-1]=d:o<9?t[8][15-o-1+1]=d:t[8][15-o-1]=d}t[r-8][8]=!a},U=function(a,f){for(var e=-1,u=r-1,o=7,d=0,A=k.getMaskFunction(f),p=r-1;p>0;p-=2)for(p==6&&(p-=1);;){for(var T=0;T<2;T+=1)if(t[u][p-T]==null){var C=!1;d<a.length&&(C=(a[d]>>>o&1)==1);var c=A(u,p-T);c&&(C=!C),t[u][p-T]=C,o-=1,o==-1&&(d+=1,o=7)}if(u+=e,u<0||r<=u){u-=e,e=-e;break}}},H=function(a,f){for(var e=0,u=0,o=0,d=new Array(f.length),A=new Array(f.length),p=0;p<f.length;p+=1){var T=f[p].dataCount,C=f[p].totalCount-T;u=Math.max(u,T),o=Math.max(o,C),d[p]=new Array(T);for(var c=0;c<d[p].length;c+=1)d[p][c]=255&a.getBuffer()[c+e];e+=T;var P=k.getErrorCorrectPolynomial(C),R=K(d[p],P.getLength()-1),j=R.mod(P);A[p]=new Array(P.getLength()-1);for(var c=0;c<A[p].length;c+=1){var X=c+j.getLength()-A[p].length;A[p][c]=X>=0?j.getAt(X):0}}for(var Z=0,c=0;c<f.length;c+=1)Z+=f[c].totalCount;for(var J=new Array(Z),Q=0,c=0;c<u;c+=1)for(var p=0;p<f.length;p+=1)c<d[p].length&&(J[Q]=d[p][c],Q+=1);for(var c=0;c<o;c+=1)for(var p=0;p<f.length;p+=1)c<A[p].length&&(J[Q]=A[p][c],Q+=1);return J},nr=function(a,f,e){for(var u=Y.getRSBlocks(a,f),o=G(),d=0;d<e.length;d+=1){var A=e[d];o.put(A.getMode(),4),o.put(A.getLength(),k.getLengthInBits(A.getMode(),a)),A.write(o)}for(var p=0,d=0;d<u.length;d+=1)p+=u[d].dataCount;if(o.getLengthInBits()>p*8)throw"code length overflow. ("+o.getLengthInBits()+">"+p*8+")";for(o.getLengthInBits()+4<=p*8&&o.put(0,4);o.getLengthInBits()%8!=0;)o.putBit(!1);for(;!(o.getLengthInBits()>=p*8||(o.put(g,8),o.getLengthInBits()>=p*8));)o.put(l,8);return H(o,u)};v.addData=function(a,f){f=f||"Byte";var e=null;switch(f){case"Numeric":e=$(a);break;case"Alphanumeric":e=W(a);break;case"Byte":e=V(a);break;case"Kanji":e=q(a);break;default:throw"mode:"+f}i.push(e),h=null},v.isDark=function(a,f){if(a<0||r<=a||f<0||r<=f)throw a+","+f;return t[a][f]},v.getModuleCount=function(){return r},v.make=function(){if(n<1){for(var a=1;a<40;a++){for(var f=Y.getRSBlocks(a,s),e=G(),u=0;u<i.length;u++){var o=i[u];e.put(o.getMode(),4),e.put(o.getLength(),k.getLengthInBits(o.getMode(),a)),o.write(e)}for(var d=0,u=0;u<f.length;u++)d+=f[u].dataCount;if(e.getLengthInBits()<=d*8)break}n=a}_(!1,y())},v.createTableTag=function(a,f){a=a||2,f=typeof f>"u"?a*4:f;var e="";e+='<table style="',e+=" border-width: 0px; border-style: none;",e+=" border-collapse: collapse;",e+=" padding: 0px; margin: "+f+"px;",e+='">',e+="<tbody>";for(var u=0;u<v.getModuleCount();u+=1){e+="<tr>";for(var o=0;o<v.getModuleCount();o+=1)e+='<td style="',e+=" border-width: 0px; border-style: none;",e+=" border-collapse: collapse;",e+=" padding: 0px; margin: 0px;",e+=" width: "+a+"px;",e+=" height: "+a+"px;",e+=" background-color: ",e+=v.isDark(u,o)?"#000000":"#ffffff",e+=";",e+='"/>';e+="</tr>"}return e+="</tbody>",e+="</table>",e},v.createSvgTag=function(a,f,e,u){var o={};typeof arguments[0]=="object"&&(o=arguments[0],a=o.cellSize,f=o.margin,e=o.alt,u=o.title),a=a||2,f=typeof f>"u"?a*4:f,e=typeof e=="string"?{text:e}:e||{},e.text=e.text||null,e.id=e.text?e.id||"qrcode-description":null,u=typeof u=="string"?{text:u}:u||{},u.text=u.text||null,u.id=u.text?u.id||"qrcode-title":null;var d=v.getModuleCount()*a+f*2,A,p,T,C,c="",P;for(P="l"+a+",0 0,"+a+" -"+a+",0 0,-"+a+"z ",c+='<svg version="1.1" xmlns="http://www.w3.org/2000/svg"',c+=o.scalable?"":' width="'+d+'px" height="'+d+'px"',c+=' viewBox="0 0 '+d+" "+d+'" ',c+=' preserveAspectRatio="xMinYMin meet"',c+=u.text||e.text?' role="img" aria-labelledby="'+F([u.id,e.id].join(" ").trim())+'"':"",c+=">",c+=u.text?'<title id="'+F(u.id)+'">'+F(u.text)+"</title>":"",c+=e.text?'<description id="'+F(e.id)+'">'+F(e.text)+"</description>":"",c+='<rect width="100%" height="100%" fill="white" cx="0" cy="0"/>',c+='<path d="',T=0;T<v.getModuleCount();T+=1)for(C=T*a+f,A=0;A<v.getModuleCount();A+=1)v.isDark(T,A)&&(p=A*a+f,c+="M"+p+","+C+P);return c+='" stroke="transparent" fill="black"/>',c+="</svg>",c},v.createDataURL=function(a,f){a=a||2,f=typeof f>"u"?a*4:f;var e=v.getModuleCount()*a+f*2,u=f,o=e-f;return er(e,e,function(d,A){if(u<=d&&d<o&&u<=A&&A<o){var p=Math.floor((d-u)/a),T=Math.floor((A-u)/a);return v.isDark(T,p)?0:1}else return 1})},v.createImgTag=function(a,f,e){a=a||2,f=typeof f>"u"?a*4:f;var u=v.getModuleCount()*a+f*2,o="";return o+="<img",o+=' src="',o+=v.createDataURL(a,f),o+='"',o+=' width="',o+=u,o+='"',o+=' height="',o+=u,o+='"',e&&(o+=' alt="',o+=F(e),o+='"'),o+="/>",o};var F=function(a){for(var f="",e=0;e<a.length;e+=1){var u=a.charAt(e);switch(u){case"<":f+="&lt;";break;case">":f+="&gt;";break;case"&":f+="&amp;";break;case'"':f+="&quot;";break;default:f+=u;break}}return f},ar=function(a){var f=1;a=typeof a>"u"?f*2:a;var e=v.getModuleCount()*f+a*2,u=a,o=e-a,d,A,p,T,C,c={"\u2588\u2588":"\u2588","\u2588 ":"\u2580"," \u2588":"\u2584","  ":" "},P={"\u2588\u2588":"\u2580","\u2588 ":"\u2580"," \u2588":" ","  ":" "},R="";for(d=0;d<e;d+=2){for(p=Math.floor((d-u)/f),T=Math.floor((d+1-u)/f),A=0;A<e;A+=1)C="\u2588",u<=A&&A<o&&u<=d&&d<o&&v.isDark(p,Math.floor((A-u)/f))&&(C=" "),u<=A&&A<o&&u<=d+1&&d+1<o&&v.isDark(T,Math.floor((A-u)/f))?C+=" ":C+="\u2588",R+=a<1&&d+1>=o?P[C]:c[C];R+=`
+`}return e%2&&a>0?R.substring(0,R.length-e-1)+Array(e+1).join("\u2580"):R.substring(0,R.length-1)};return v.createASCII=function(a,f){if(a=a||1,a<2)return ar(f);a-=1,f=typeof f>"u"?a*2:f;var e=v.getModuleCount()*a+f*2,u=f,o=e-f,d,A,p,T,C=Array(a+1).join("\u2588\u2588"),c=Array(a+1).join("  "),P="",R="";for(d=0;d<e;d+=1){for(p=Math.floor((d-u)/a),R="",A=0;A<e;A+=1)T=1,u<=A&&A<o&&u<=d&&d<o&&v.isDark(p,Math.floor((A-u)/a))&&(T=0),R+=T?C:c;for(p=0;p<a;p+=1)P+=R+`
+`}return P.substring(0,P.length-1)},v.renderTo2dContext=function(a,f){f=f||2;for(var e=v.getModuleCount(),u=0;u<e;u++)for(var o=0;o<e;o++)a.fillStyle=v.isDark(u,o)?"black":"white",a.fillRect(u*f,o*f,f,f)},v};N.stringToBytesFuncs={default:function(x){for(var w=[],g=0;g<x.length;g+=1){var l=x.charCodeAt(g);w.push(l&255)}return w}},N.stringToBytes=N.stringToBytesFuncs.default,N.createStringToBytes=function(x,w){var g=(function(){for(var n=rr(x),s=function(){var b=n.read();if(b==-1)throw"eof";return b},t=0,r={};;){var h=n.read();if(h==-1)break;var i=s(),v=s(),_=s(),B=String.fromCharCode(h<<8|i),y=v<<8|_;r[B]=y,t+=1}if(t!=w)throw t+" != "+w;return r})(),l=63;return function(n){for(var s=[],t=0;t<n.length;t+=1){var r=n.charCodeAt(t);if(r<128)s.push(r);else{var h=g[n.charAt(t)];typeof h=="number"?(h&255)==h?s.push(h):(s.push(h>>>8),s.push(h&255)):s.push(l)}}return s}};var D={MODE_NUMBER:1,MODE_ALPHA_NUM:2,MODE_8BIT_BYTE:4,MODE_KANJI:8},O={L:1,M:0,Q:3,H:2},L={PATTERN000:0,PATTERN001:1,PATTERN010:2,PATTERN011:3,PATTERN100:4,PATTERN101:5,PATTERN110:6,PATTERN111:7},k=(function(){var x=[[],[6,18],[6,22],[6,26],[6,30],[6,34],[6,22,38],[6,24,42],[6,26,46],[6,28,50],[6,30,54],[6,32,58],[6,34,62],[6,26,46,66],[6,26,48,70],[6,26,50,74],[6,30,54,78],[6,30,56,82],[6,30,58,86],[6,34,62,90],[6,28,50,72,94],[6,26,50,74,98],[6,30,54,78,102],[6,28,54,80,106],[6,32,58,84,110],[6,30,58,86,114],[6,34,62,90,118],[6,26,50,74,98,122],[6,30,54,78,102,126],[6,26,52,78,104,130],[6,30,56,82,108,134],[6,34,60,86,112,138],[6,30,58,86,114,142],[6,34,62,90,118,146],[6,30,54,78,102,126,150],[6,24,50,76,102,128,154],[6,28,54,80,106,132,158],[6,32,58,84,110,136,162],[6,26,54,82,110,138,166],[6,30,58,86,114,142,170]],w=1335,g=7973,l=21522,n={},s=function(t){for(var r=0;t!=0;)r+=1,t>>>=1;return r};return n.getBCHTypeInfo=function(t){for(var r=t<<10;s(r)-s(w)>=0;)r^=w<<s(r)-s(w);return(t<<10|r)^l},n.getBCHTypeNumber=function(t){for(var r=t<<12;s(r)-s(g)>=0;)r^=g<<s(r)-s(g);return t<<12|r},n.getPatternPosition=function(t){return x[t-1]},n.getMaskFunction=function(t){switch(t){case L.PATTERN000:return function(r,h){return(r+h)%2==0};case L.PATTERN001:return function(r,h){return r%2==0};case L.PATTERN010:return function(r,h){return h%3==0};case L.PATTERN011:return function(r,h){return(r+h)%3==0};case L.PATTERN100:return function(r,h){return(Math.floor(r/2)+Math.floor(h/3))%2==0};case L.PATTERN101:return function(r,h){return r*h%2+r*h%3==0};case L.PATTERN110:return function(r,h){return(r*h%2+r*h%3)%2==0};case L.PATTERN111:return function(r,h){return(r*h%3+(r+h)%2)%2==0};default:throw"bad maskPattern:"+t}},n.getErrorCorrectPolynomial=function(t){for(var r=K([1],0),h=0;h<t;h+=1)r=r.multiply(K([1,M.gexp(h)],0));return r},n.getLengthInBits=function(t,r){if(1<=r&&r<10)switch(t){case D.MODE_NUMBER:return 10;case D.MODE_ALPHA_NUM:return 9;case D.MODE_8BIT_BYTE:return 8;case D.MODE_KANJI:return 8;default:throw"mode:"+t}else if(r<27)switch(t){case D.MODE_NUMBER:return 12;case D.MODE_ALPHA_NUM:return 11;case D.MODE_8BIT_BYTE:return 16;case D.MODE_KANJI:return 10;default:throw"mode:"+t}else if(r<41)switch(t){case D.MODE_NUMBER:return 14;case D.MODE_ALPHA_NUM:return 13;case D.MODE_8BIT_BYTE:return 16;case D.MODE_KANJI:return 12;default:throw"mode:"+t}else throw"type:"+r},n.getLostPoint=function(t){for(var r=t.getModuleCount(),h=0,i=0;i<r;i+=1)for(var v=0;v<r;v+=1){for(var _=0,B=t.isDark(i,v),y=-1;y<=1;y+=1)if(!(i+y<0||r<=i+y))for(var b=-1;b<=1;b+=1)v+b<0||r<=v+b||y==0&&b==0||B==t.isDark(i+y,v+b)&&(_+=1);_>5&&(h+=3+_-5)}for(var i=0;i<r-1;i+=1)for(var v=0;v<r-1;v+=1){var E=0;t.isDark(i,v)&&(E+=1),t.isDark(i+1,v)&&(E+=1),t.isDark(i,v+1)&&(E+=1),t.isDark(i+1,v+1)&&(E+=1),(E==0||E==4)&&(h+=3)}for(var i=0;i<r;i+=1)for(var v=0;v<r-6;v+=1)t.isDark(i,v)&&!t.isDark(i,v+1)&&t.isDark(i,v+2)&&t.isDark(i,v+3)&&t.isDark(i,v+4)&&!t.isDark(i,v+5)&&t.isDark(i,v+6)&&(h+=40);for(var v=0;v<r;v+=1)for(var i=0;i<r-6;i+=1)t.isDark(i,v)&&!t.isDark(i+1,v)&&t.isDark(i+2,v)&&t.isDark(i+3,v)&&t.isDark(i+4,v)&&!t.isDark(i+5,v)&&t.isDark(i+6,v)&&(h+=40);for(var I=0,v=0;v<r;v+=1)for(var i=0;i<r;i+=1)t.isDark(i,v)&&(I+=1);var m=Math.abs(100*I/r/r-50)/5;return h+=m*10,h},n})(),M=(function(){for(var x=new Array(256),w=new Array(256),g=0;g<8;g+=1)x[g]=1<<g;for(var g=8;g<256;g+=1)x[g]=x[g-4]^x[g-5]^x[g-6]^x[g-8];for(var g=0;g<255;g+=1)w[x[g]]=g;var l={};return l.glog=function(n){if(n<1)throw"glog("+n+")";return w[n]},l.gexp=function(n){for(;n<0;)n+=255;for(;n>=256;)n-=255;return x[n]},l})();function K(x,w){if(typeof x.length>"u")throw x.length+"/"+w;var g=(function(){for(var n=0;n<x.length&&x[n]==0;)n+=1;for(var s=new Array(x.length-n+w),t=0;t<x.length-n;t+=1)s[t]=x[t+n];return s})(),l={};return l.getAt=function(n){return g[n]},l.getLength=function(){return g.length},l.multiply=function(n){for(var s=new Array(l.getLength()+n.getLength()-1),t=0;t<l.getLength();t+=1)for(var r=0;r<n.getLength();r+=1)s[t+r]^=M.gexp(M.glog(l.getAt(t))+M.glog(n.getAt(r)));return K(s,0)},l.mod=function(n){if(l.getLength()-n.getLength()<0)return l;for(var s=M.glog(l.getAt(0))-M.glog(n.getAt(0)),t=new Array(l.getLength()),r=0;r<l.getLength();r+=1)t[r]=l.getAt(r);for(var r=0;r<n.getLength();r+=1)t[r]^=M.gexp(M.glog(n.getAt(r))+s);return K(t,0).mod(n)},l}var Y=(function(){var x=[[1,26,19],[1,26,16],[1,26,13],[1,26,9],[1,44,34],[1,44,28],[1,44,22],[1,44,16],[1,70,55],[1,70,44],[2,35,17],[2,35,13],[1,100,80],[2,50,32],[2,50,24],[4,25,9],[1,134,108],[2,67,43],[2,33,15,2,34,16],[2,33,11,2,34,12],[2,86,68],[4,43,27],[4,43,19],[4,43,15],[2,98,78],[4,49,31],[2,32,14,4,33,15],[4,39,13,1,40,14],[2,121,97],[2,60,38,2,61,39],[4,40,18,2,41,19],[4,40,14,2,41,15],[2,146,116],[3,58,36,2,59,37],[4,36,16,4,37,17],[4,36,12,4,37,13],[2,86,68,2,87,69],[4,69,43,1,70,44],[6,43,19,2,44,20],[6,43,15,2,44,16],[4,101,81],[1,80,50,4,81,51],[4,50,22,4,51,23],[3,36,12,8,37,13],[2,116,92,2,117,93],[6,58,36,2,59,37],[4,46,20,6,47,21],[7,42,14,4,43,15],[4,133,107],[8,59,37,1,60,38],[8,44,20,4,45,21],[12,33,11,4,34,12],[3,145,115,1,146,116],[4,64,40,5,65,41],[11,36,16,5,37,17],[11,36,12,5,37,13],[5,109,87,1,110,88],[5,65,41,5,66,42],[5,54,24,7,55,25],[11,36,12,7,37,13],[5,122,98,1,123,99],[7,73,45,3,74,46],[15,43,19,2,44,20],[3,45,15,13,46,16],[1,135,107,5,136,108],[10,74,46,1,75,47],[1,50,22,15,51,23],[2,42,14,17,43,15],[5,150,120,1,151,121],[9,69,43,4,70,44],[17,50,22,1,51,23],[2,42,14,19,43,15],[3,141,113,4,142,114],[3,70,44,11,71,45],[17,47,21,4,48,22],[9,39,13,16,40,14],[3,135,107,5,136,108],[3,67,41,13,68,42],[15,54,24,5,55,25],[15,43,15,10,44,16],[4,144,116,4,145,117],[17,68,42],[17,50,22,6,51,23],[19,46,16,6,47,17],[2,139,111,7,140,112],[17,74,46],[7,54,24,16,55,25],[34,37,13],[4,151,121,5,152,122],[4,75,47,14,76,48],[11,54,24,14,55,25],[16,45,15,14,46,16],[6,147,117,4,148,118],[6,73,45,14,74,46],[11,54,24,16,55,25],[30,46,16,2,47,17],[8,132,106,4,133,107],[8,75,47,13,76,48],[7,54,24,22,55,25],[22,45,15,13,46,16],[10,142,114,2,143,115],[19,74,46,4,75,47],[28,50,22,6,51,23],[33,46,16,4,47,17],[8,152,122,4,153,123],[22,73,45,3,74,46],[8,53,23,26,54,24],[12,45,15,28,46,16],[3,147,117,10,148,118],[3,73,45,23,74,46],[4,54,24,31,55,25],[11,45,15,31,46,16],[7,146,116,7,147,117],[21,73,45,7,74,46],[1,53,23,37,54,24],[19,45,15,26,46,16],[5,145,115,10,146,116],[19,75,47,10,76,48],[15,54,24,25,55,25],[23,45,15,25,46,16],[13,145,115,3,146,116],[2,74,46,29,75,47],[42,54,24,1,55,25],[23,45,15,28,46,16],[17,145,115],[10,74,46,23,75,47],[10,54,24,35,55,25],[19,45,15,35,46,16],[17,145,115,1,146,116],[14,74,46,21,75,47],[29,54,24,19,55,25],[11,45,15,46,46,16],[13,145,115,6,146,116],[14,74,46,23,75,47],[44,54,24,7,55,25],[59,46,16,1,47,17],[12,151,121,7,152,122],[12,75,47,26,76,48],[39,54,24,14,55,25],[22,45,15,41,46,16],[6,151,121,14,152,122],[6,75,47,34,76,48],[46,54,24,10,55,25],[2,45,15,64,46,16],[17,152,122,4,153,123],[29,74,46,14,75,47],[49,54,24,10,55,25],[24,45,15,46,46,16],[4,152,122,18,153,123],[13,74,46,32,75,47],[48,54,24,14,55,25],[42,45,15,32,46,16],[20,147,117,4,148,118],[40,75,47,7,76,48],[43,54,24,22,55,25],[10,45,15,67,46,16],[19,148,118,6,149,119],[18,75,47,31,76,48],[34,54,24,34,55,25],[20,45,15,61,46,16]],w=function(n,s){var t={};return t.totalCount=n,t.dataCount=s,t},g={},l=function(n,s){switch(s){case O.L:return x[(n-1)*4+0];case O.M:return x[(n-1)*4+1];case O.Q:return x[(n-1)*4+2];case O.H:return x[(n-1)*4+3];default:return}};return g.getRSBlocks=function(n,s){var t=l(n,s);if(typeof t>"u")throw"bad rs block @ typeNumber:"+n+"/errorCorrectionLevel:"+s;for(var r=t.length/3,h=[],i=0;i<r;i+=1)for(var v=t[i*3+0],_=t[i*3+1],B=t[i*3+2],y=0;y<v;y+=1)h.push(w(_,B));return h},g})(),G=function(){var x=[],w=0,g={};return g.getBuffer=function(){return x},g.getAt=function(l){var n=Math.floor(l/8);return(x[n]>>>7-l%8&1)==1},g.put=function(l,n){for(var s=0;s<n;s+=1)g.putBit((l>>>n-s-1&1)==1)},g.getLengthInBits=function(){return w},g.putBit=function(l){var n=Math.floor(w/8);x.length<=n&&x.push(0),l&&(x[n]|=128>>>w%8),w+=1},g},$=function(x){var w=D.MODE_NUMBER,g=x,l={};l.getMode=function(){return w},l.getLength=function(t){return g.length},l.write=function(t){for(var r=g,h=0;h+2<r.length;)t.put(n(r.substring(h,h+3)),10),h+=3;h<r.length&&(r.length-h==1?t.put(n(r.substring(h,h+1)),4):r.length-h==2&&t.put(n(r.substring(h,h+2)),7))};var n=function(t){for(var r=0,h=0;h<t.length;h+=1)r=r*10+s(t.charAt(h));return r},s=function(t){if("0"<=t&&t<="9")return t.charCodeAt(0)-48;throw"illegal char :"+t};return l},W=function(x){var w=D.MODE_ALPHA_NUM,g=x,l={};l.getMode=function(){return w},l.getLength=function(s){return g.length},l.write=function(s){for(var t=g,r=0;r+1<t.length;)s.put(n(t.charAt(r))*45+n(t.charAt(r+1)),11),r+=2;r<t.length&&s.put(n(t.charAt(r)),6)};var n=function(s){if("0"<=s&&s<="9")return s.charCodeAt(0)-48;if("A"<=s&&s<="Z")return s.charCodeAt(0)-65+10;switch(s){case" ":return 36;case"$":return 37;case"%":return 38;case"*":return 39;case"+":return 40;case"-":return 41;case".":return 42;case"/":return 43;case":":return 44;default:throw"illegal char :"+s}};return l},V=function(x){var w=D.MODE_8BIT_BYTE,g=x,l=N.stringToBytes(x),n={};return n.getMode=function(){return w},n.getLength=function(s){return l.length},n.write=function(s){for(var t=0;t<l.length;t+=1)s.put(l[t],8)},n},q=function(x){var w=D.MODE_KANJI,g=x,l=N.stringToBytesFuncs.SJIS;if(!l)throw"sjis not supported.";(function(t,r){var h=l(t);if(h.length!=2||(h[0]<<8|h[1])!=r)throw"sjis not supported."})("\u53CB",38726);var n=l(x),s={};return s.getMode=function(){return w},s.getLength=function(t){return~~(n.length/2)},s.write=function(t){for(var r=n,h=0;h+1<r.length;){var i=(255&r[h])<<8|255&r[h+1];if(33088<=i&&i<=40956)i-=33088;else if(57408<=i&&i<=60351)i-=49472;else throw"illegal char at "+(h+1)+"/"+i;i=(i>>>8&255)*192+(i&255),t.put(i,13),h+=2}if(h<r.length)throw"illegal char at "+(h+1)},s},S=function(){var x=[],w={};return w.writeByte=function(g){x.push(g&255)},w.writeShort=function(g){w.writeByte(g),w.writeByte(g>>>8)},w.writeBytes=function(g,l,n){l=l||0,n=n||g.length;for(var s=0;s<n;s+=1)w.writeByte(g[s+l])},w.writeString=function(g){for(var l=0;l<g.length;l+=1)w.writeByte(g.charCodeAt(l))},w.toByteArray=function(){return x},w.toString=function(){var g="";g+="[";for(var l=0;l<x.length;l+=1)l>0&&(g+=","),g+=x[l];return g+="]",g},w},z=function(){var x=0,w=0,g=0,l="",n={},s=function(r){l+=String.fromCharCode(t(r&63))},t=function(r){if(!(r<0)){if(r<26)return 65+r;if(r<52)return 97+(r-26);if(r<62)return 48+(r-52);if(r==62)return 43;if(r==63)return 47}throw"n:"+r};return n.writeByte=function(r){for(x=x<<8|r&255,w+=8,g+=1;w>=6;)s(x>>>w-6),w-=6},n.flush=function(){if(w>0&&(s(x<<6-w),x=0,w=0),g%3!=0)for(var r=3-g%3,h=0;h<r;h+=1)l+="="},n.toString=function(){return l},n},rr=function(x){var w=x,g=0,l=0,n=0,s={};s.read=function(){for(;n<8;){if(g>=w.length){if(n==0)return-1;throw"unexpected end of file./"+n}var r=w.charAt(g);if(g+=1,r=="=")return n=0,-1;if(r.match(/^\s$/))continue;l=l<<6|t(r.charCodeAt(0)),n+=6}var h=l>>>n-8&255;return n-=8,h};var t=function(r){if(65<=r&&r<=90)return r-65;if(97<=r&&r<=122)return r-97+26;if(48<=r&&r<=57)return r-48+52;if(r==43)return 62;if(r==47)return 63;throw"c:"+r};return s},tr=function(x,w){var g=x,l=w,n=new Array(x*w),s={};s.setPixel=function(i,v,_){n[v*g+i]=_},s.write=function(i){i.writeString("GIF87a"),i.writeShort(g),i.writeShort(l),i.writeByte(128),i.writeByte(0),i.writeByte(0),i.writeByte(0),i.writeByte(0),i.writeByte(0),i.writeByte(255),i.writeByte(255),i.writeByte(255),i.writeString(","),i.writeShort(0),i.writeShort(0),i.writeShort(g),i.writeShort(l),i.writeByte(0);var v=2,_=r(v);i.writeByte(v);for(var B=0;_.length-B>255;)i.writeByte(255),i.writeBytes(_,B,255),B+=255;i.writeByte(_.length-B),i.writeBytes(_,B,_.length-B),i.writeByte(0),i.writeString(";")};var t=function(i){var v=i,_=0,B=0,y={};return y.write=function(b,E){if(b>>>E)throw"length over";for(;_+E>=8;)v.writeByte(255&(b<<_|B)),E-=8-_,b>>>=8-_,B=0,_=0;B=b<<_|B,_=_+E},y.flush=function(){_>0&&v.writeByte(B)},y},r=function(i){for(var v=1<<i,_=(1<<i)+1,B=i+1,y=h(),b=0;b<v;b+=1)y.add(String.fromCharCode(b));y.add(String.fromCharCode(v)),y.add(String.fromCharCode(_));var E=S(),I=t(E);I.write(v,B);var m=0,U=String.fromCharCode(n[m]);for(m+=1;m<n.length;){var H=String.fromCharCode(n[m]);m+=1,y.contains(U+H)?U=U+H:(I.write(y.indexOf(U),B),y.size()<4095&&(y.size()==1<<B&&(B+=1),y.add(U+H)),U=H)}return I.write(y.indexOf(U),B),I.write(_,B),I.flush(),E.toByteArray()},h=function(){var i={},v=0,_={};return _.add=function(B){if(_.contains(B))throw"dup key:"+B;i[B]=v,v+=1},_.size=function(){return v},_.indexOf=function(B){return i[B]},_.contains=function(B){return typeof i[B]<"u"},_};return s},er=function(x,w,g){for(var l=tr(x,w),n=0;n<w;n+=1)for(var s=0;s<x;s+=1)l.setPixel(s,n,g(s,n));var t=S();l.write(t);for(var r=z(),h=t.toByteArray(),i=0;i<h.length;i+=1)r.writeByte(h[i]);return r.flush(),"data:image/gif;base64,"+r};return N})();(function(){qrcode.stringToBytesFuncs["UTF-8"]=function(N){function D(O){for(var L=[],k=0;k<O.length;k++){var M=O.charCodeAt(k);M<128?L.push(M):M<2048?L.push(192|M>>6,128|M&63):M<55296||M>=57344?L.push(224|M>>12,128|M>>6&63,128|M&63):(k++,M=65536+((M&1023)<<10|O.charCodeAt(k)&1023),L.push(240|M>>18,128|M>>12&63,128|M>>6&63,128|M&63))}return L}return D(N)}})();

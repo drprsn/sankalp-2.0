@@ -38,6 +38,9 @@ export function Navbar({ now }: { now: number }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
 
+  // "Team dashboard" appears in the menu only after the admin finalises it (Admin → Progress)
+  const ev = EVENT as Record<string, unknown>;
+  const items = ev.teamDashInMenu === true || String(ev.teamDashInMenu) === 'true' ? [...NAV, { label: 'Team dashboard', href: '/team' }] : NAV;
   return (
     <>
       <header className={`fixed inset-x-0 top-0 z-50 transition-colors duration-300 ${scrolled ? 'border-b border-white/10 bg-paper/90 backdrop-blur-xl' : 'bg-transparent'}`}>
@@ -52,7 +55,7 @@ export function Navbar({ now }: { now: number }) {
           </a>
 
           <ul className="hidden items-center gap-0.5 xl:flex">
-            {NAV.map((n) => (
+            {items.map((n) => (
               <li key={n.href}>
                 <a href={n.href} className={`relative whitespace-nowrap rounded-full px-2.5 py-2 text-sm transition ${active === n.href ? 'text-white' : 'text-slate-400 hover:text-white'}`}>
                   {active === n.href && <motion.span layoutId="nav-pill" className="absolute inset-0 -z-10 rounded-full bg-white/10" transition={{ type: 'spring', stiffness: 400, damping: 32 }} />}
@@ -83,7 +86,7 @@ export function Navbar({ now }: { now: number }) {
               <button className="grid h-11 w-11 place-items-center rounded-full border border-white/15" onClick={() => setOpen(false)} aria-label="Close menu"><X size={20} /></button>
             </div>
             <ul className="container-x relative mt-4 flex flex-col">
-              {NAV.map((n, i) => (
+              {items.map((n, i) => (
                 <motion.li key={n.href} initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.03 * i }}>
                   <a href={n.href} onClick={() => setOpen(false)} className={`flex items-baseline gap-4 border-b border-white/10 py-3.5 font-display text-2xl font-semibold ${active === n.href ? 'text-brand-cyan' : 'text-white'}`}>
                     <span className="w-6 font-mono text-xs text-brand-cyan">{String(i + 1).padStart(2, '0')}</span>{n.label}

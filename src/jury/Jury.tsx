@@ -1,9 +1,10 @@
-import { CheckCircle2, ChevronRight, ExternalLink, Eye, EyeOff, Gavel, Loader2, LogOut, Save, Search } from 'lucide-react';
+import { CheckCircle2, ChevronRight, Download, ExternalLink, Eye, EyeOff, Gavel, Loader2, LogOut, RefreshCw, Save, Search } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { API_URL, EVENT } from '../config/event';
 import { api } from '../lib/api';
+import { PdfPages, downloadFile, type FileData } from '../components/FileView';
 
-type Team = { teamId: string; team: string; problemId: string; problemTitle: string; size: number; branches: string[]; ppt: string; github?: string; demo?: string; githubStatus?: string; locked?: boolean; mine: { scores: Record<string, number>; total: number; comment: string } | null };
+type Team = { teamId: string; team: string; problemId: string; problemTitle: string; size: number; branches: string[]; ppt: string; github?: string; demo?: string; githubStatus?: string; locked?: boolean; viewed?: boolean; mine: { scores: Record<string, number>; total: number; comment: string } | null };
 type Data = { judge: { name: string; rounds: string[]; type?: string; locations?: Record<string, string> }; round: string; criteria: { label: string; items: [string, number][] }; teams: Team[]; assignedCount?: number };
 const inp = 'w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-brand-cyan/70 focus:outline-none';
 const KEY = 'sankalp2-jury';
@@ -30,6 +31,30 @@ function Login({ onIn }: { onIn: (t: string, rounds: string[]) => void }) {
         {err && <p className="mt-4 text-sm text-red-300">{err}</p>}
         <button disabled={busy || !u || !p} className="btn-primary mt-6 w-full disabled:opacity-50">{busy && <Loader2 size={16} className="animate-spin" />} Log in</button>
       </form>
+    </div>
+  );
+}
+
+/** The team's PPT, sent by the backend as a PDF after the judge's login and assignment are checked. No Google Drive
+ *  page or permission is involved, so it opens the same way for every judge (laptop or phone). */
+function PptView({ token, round, teamId, onSeen }: { token: string; round: string; teamId: string; onSeen: () => void }) {
+  const [f, setF] = useState<FileData | null>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(true); const [n, setN] = useState(0);
+  useEffect(() => {
+    let stop = false; setF(null); setErr(''); setBusy(true);
+    api<FileData>({ action: 'judgePpt', token, round, teamId }).then((r) => { if (stop) return; if (!r.ok) setErr(r.error ?? 'Could not load the PPT.'); else { setF(r); onSeen(); } setBusy(false); })
+      .catch(() => { if (!stop) { setErr('Network error. Try again.'); setBusy(false); } });
+    return () => { stop = true; };
+  }, [teamId, round, n]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className="mt-4 rounded-xl border border-white/10 bg-white/[0.02] p-3">
+      <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+        <span className="font-semibold">Round 1 PPT</span>
+        {f && <button onClick={() => downloadFile(f)} className="btn-ghost !px-2.5 !py-1 text-xs"><Download size={12} /> Download PDF</button>}
+        {err && <button onClick={() => setN((x) => x + 1)} className="btn-ghost !px-2.5 !py-1 text-xs"><RefreshCw size={12} /> Try again</button>}
+      </div>
+      {busy && <p className="flex items-center gap-2 text-sm text-slate-400"><Loader2 size={14} className="animate-spin" /> Opening the PPT… (the first time it is changed to PDF, which can take up to 20 seconds)</p>}
+      {err && <p className="text-sm text-red-300">{err}</p>}
+      {f && <div className="max-h-[70vh] overflow-y-auto pr-1"><PdfPages data={f.data} /></div>}
     </div>
   );
 }
@@ -112,7 +137,7 @@ export default function Jury() {
               {list.map((t) => (
                 <li key={t.teamId}><button onClick={() => setSel(t.teamId)} className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm ${sel === t.teamId ? 'bg-brand-cyan/15 text-white' : 'text-slate-300 hover:bg-white/5'}`}>
                   {t.mine ? <CheckCircle2 size={16} className="shrink-0 text-brand-lime" /> : <span className="h-4 w-4 shrink-0 rounded-full border border-white/30" />}
-                  <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{t.team}</span><span className="font-mono text-[11px] text-slate-500">{t.teamId} · {t.problemId}</span></span>
+                  <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{t.team}</span><span className="font-mono text-[11px] text-slate-500">{t.teamId} · {t.problemId}{t.ppt && !t.viewed ? ' · PPT not opened' : ''}</span></span>
                   {t.mine && <span className="font-mono text-xs text-brand-cyan">{t.mine.total}</span>}<ChevronRight size={14} className="text-slate-600" />
                 </button></li>
               ))}
@@ -131,12 +156,8 @@ export default function Jury() {
                     {team.demo && <a href={team.demo} target="_blank" rel="noopener noreferrer" className="btn-ghost !px-3 !py-1.5 text-xs">Live demo <ExternalLink size={12} /></a>}
                   </div>
                 )}
-                {team.ppt ? (
-                  <>
-                    <iframe title="PPT" src={team.ppt} className="mt-4 h-[62vh] w-full rounded-xl border border-white/10 bg-snow" allow="autoplay" />
-                    <a href={team.ppt.replace('/preview', '/view')} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-center gap-1 text-xs text-brand-cyan hover:underline">Open in new tab <ExternalLink size={12} /></a>
-                  </>
-                ) : <p className="mt-6 text-slate-400">No PPT file.</p>}
+                {team.ppt ? <PptView token={token} round={round} teamId={team.teamId} onSeen={() => setData((d) => d && { ...d, teams: d.teams.map((t) => (t.teamId === team.teamId ? { ...t, viewed: true } : t)) })} />
+                  : <p className="mt-6 text-slate-400">No PPT file.</p>}
               </section>
               <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
                 <p className="text-xs uppercase tracking-wider text-slate-400">{data.criteria.label}</p>

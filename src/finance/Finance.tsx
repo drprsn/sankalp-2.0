@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { EVENT } from '../config/event';
 import { api } from '../lib/api';
 import { PaymentBoard, type Pay, type PayData } from '../admin/PaymentsTab';
+import type { FileData } from '../components/FileView';
 
 /* Finance team dashboard: logins are created by the admin (Admin → Payments → Finance team logins).
    Members verify fee payments; a verified team is marked paid at once everywhere (admin, website shortlist, help desk). */
@@ -35,14 +36,14 @@ function Login({ onIn }: { onIn: (t: string, name: string) => void }) {
 
 export default function Finance() {
   const [token, setToken] = useState(() => sessionStorage.getItem(KEY) ?? ''); const [name, setName] = useState(() => sessionStorage.getItem(KEY + '-n') ?? '');
-  const [err, setErr] = useState(''); const [canEmail, setCanEmail] = useState(false); const [msg, setMsg] = useState(''); const [tick, setTick] = useState(0);
+  const [err, setErr] = useState(''); const msg = ''; const tick = 0;
   const out = () => { sessionStorage.removeItem(KEY); sessionStorage.removeItem(KEY + '-n'); setToken(''); };
   useEffect(() => { document.title = 'Finance · SANKALP 2.0'; }, []);
   const load = useCallback(async () => {
     try {
       const r = await api<PayData & { name: string; canEmail: boolean; expired?: boolean }>({ action: 'financeData', token });
       if (!r.ok) { if (r.expired) out(); else setErr(r.error ?? 'Could not load'); return null; }
-      setErr(''); setCanEmail(!!r.canEmail); if (r.name) setName(r.name); return r;
+      setErr(''); if (r.name) setName(r.name); return r;
     } catch { setErr('Network error. Check your internet.'); return null; }
   }, [token, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const decide = async (p: Pay, approve: boolean, note: string) => {
@@ -50,13 +51,7 @@ export default function Finance() {
     if (!r.ok) { setErr(r.error ?? 'Not saved'); if ((r as { expired?: boolean }).expired) out(); return false; }
     return true;
   };
-  const send = async (ids: string[] | null, rows: Pay[]) => {
-    const names = rows.filter((r) => (ids ?? []).includes(r.teamId)).map((r) => `${r.teamId} · ${r.team} → ${r.email}`);
-    if (!confirm(`Send the confirmation email (receipt + WhatsApp group link) to:\n\n${names.slice(0, 15).join('\n')}${names.length > 15 ? `\n… and ${names.length - 15} more` : ''}`)) return;
-    const r = await api<{ sent: number; skipped: number; failed: number }>({ action: 'financeSend', token, teamIds: ids && ids.length === 1 ? ids : undefined });
-    if (!r.ok) { setErr(r.error ?? 'Not sent'); return; }
-    setMsg(`Confirmation emails sent: ${r.sent}.${r.skipped ? ` Already sent: ${r.skipped}.` : ''}${r.failed ? ` Not sent: ${r.failed}.` : ''}`); setTick((x) => x + 1);
-  };
+
   if (!token) return <Login onIn={(t, n) => { setToken(t); setName(n); }} />;
   return (
     <div className="min-h-screen bg-paper">
@@ -68,10 +63,10 @@ export default function Finance() {
         </div>
       </header>
       <main className="mx-auto max-w-7xl px-4 py-6">
-        <p className="text-sm text-slate-400">Match each transaction ID and screenshot with the account statement. <b>Verify · mark paid</b> → the team shows as paid at once in the shortlist. Wrong ID → <b>Reject</b> (the team leader is emailed to submit again). {canEmail ? 'You can also send the confirmation email.' : 'The admin sends the confirmation emails.'} The list refreshes every minute.</p>
+        <p className="text-sm text-slate-400">Match each transaction ID and screenshot with the account statement. <b>Verify · mark paid</b> → the team shows as paid at once for the admin and the help desk. A verified payment cannot be undone from here. Wrong ID → <b>Reject</b> (the admin emails the team leader to submit again). The admin cross-checks verified payments and sends the confirmation email with the WhatsApp group link. The list refreshes every minute.</p>
         {err && <p className="mt-3 rounded-xl border border-red-400/30 bg-red-400/10 px-4 py-2 text-sm text-red-600">{err}</p>}
         {msg && <p className="mt-3 text-sm text-brand-cyan">{msg}</p>}
-        <div className="mt-4"><PaymentBoard key={tick} load={load} decide={decide} onSend={canEmail ? send : undefined} refreshEvery={60} /></div>
+        <div className="mt-4"><PaymentBoard key={tick} load={load} decide={decide} refreshEvery={60} finance shot={async (p: Pay) => { const r = await api<FileData>({ action: 'financeFile', token, teamId: p.teamId }); return r.ok ? r : null; }} /></div>
       </main>
     </div>
   );

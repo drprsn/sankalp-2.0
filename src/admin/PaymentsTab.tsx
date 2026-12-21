@@ -1,7 +1,9 @@
-import { CheckCircle2, Download, ExternalLink, KeyRound, Loader2, Mail, RefreshCw, Send, Trash2, XCircle } from 'lucide-react';
+import { askPassword } from '../lib/askPassword';
+import { ArrowUpCircle, CheckCircle2, Download, Eye, KeyRound, Loader2, Mail, RefreshCw, Send, ShieldCheck, Trash2, UserMinus, XCircle } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { SendPreviewModal } from './EmailsTab';
 import { DeadlineEdit } from './DeadlineEdit';
+import { FileModal, type FileData } from '../components/FileView';
 
 type Call = <T = Record<string, unknown>>(body: Record<string, unknown>) => Promise<(T & { ok: boolean }) | null>;
 type Cfg = Record<string, unknown> & { settings?: Record<string, unknown> };
@@ -10,8 +12,9 @@ export type Pay = {
   teamId: string; team: string; status: string; leader: string; email: string; phone: string; members: number; amount: number; paid: boolean;
   state: 'paid' | 'pending' | 'rejected' | 'unpaid'; payStatus: string; utr: string; payer: string; at: string; confirmedAt: string; by?: string; rejectedBy?: string;
   shot: string; receipt: boolean; history: { utr: string; at: string; note: string }[];
+  adminChecked?: boolean; checkedAt?: string; payBy?: string; rejectMail?: string; lateRequest?: { state: string; reason: string; at: string } | null; rank?: number | null; released?: boolean; windowOpen?: boolean;
 };
-export type PayInfo = { open: boolean; closedWhy: string; closesAt: string; enabled: boolean };
+export type PayInfo = { open: boolean; closedWhy: string; closesAt: string; enabled: boolean; deadlinePassed?: boolean };
 export type PayData = PayInfo & { rows: Pay[] };
 
 const inp = 'w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-brand-cyan/70 focus:outline-none';
@@ -25,10 +28,17 @@ const rupee = (n: number) => '₹' + Number(n || 0).toLocaleString('en-IN');
  * The payments table shared by Admin → Payments and the finance dashboard (/finance): counts, search, screenshot,
  * Verify (mark paid) / Reject, who verified, CSV for matching with the bank statement. onSend is optional.
  */
-export function PaymentBoard({ load, decide, onSend, top, refreshEvery }: {
+export function PaymentBoard({ load, decide, onSend, top, refreshEvery, check, shot, finance }: {
   load: () => Promise<PayData | null>; decide: (p: Pay, approve: boolean, note: string) => Promise<boolean>;
   onSend?: (ids: string[] | null, rows: Pay[]) => void; top?: (d: PayData | null, reload: () => Promise<void>) => React.ReactNode; refreshEvery?: number;
+  /** admin only: cross-check a payment verified by the finance team before the WhatsApp link is emailed */
+  check?: (ids: string[], checked: boolean) => Promise<boolean>;
+  /** opens the payment screenshot through the backend (no Drive permission needed) */
+  shot?: (p: Pay) => Promise<FileData | null>;
+  /** the finance team cannot undo a confirmed payment */
+  finance?: boolean;
 }) {
+  const [see, setSee] = useState<Pay | null>(null);
   const [d, setD] = useState<PayData | null>(null);
   const [busy, setBusy] = useState(''); const [msg, setMsg] = useState(''); const [f, setF] = useState<'all' | Pay['state']>('pending'); const [q, setQ] = useState('');
   const reload = useCallback(async () => { setBusy((b) => b || 'load'); const r = await load(); if (r) setD(r); setBusy((b) => (b === 'load' ? '' : b)); }, [load]);
@@ -38,19 +48,20 @@ export function PaymentBoard({ load, decide, onSend, top, refreshEvery }: {
   const act = async (p: Pay, approve: boolean) => {
     let note = '';
     if (!approve) {
-      const n = prompt(`${p.paid ? 'Cancel the payment of' : 'Reject the payment of'} ${p.teamId} · ${p.team}?\nThe fee is marked NOT paid and the leader is emailed to submit a correct transaction ID.\n\nReason for the team:`, 'The transaction ID could not be found in the account statement.');
+      const n = prompt(`${p.paid ? 'Cancel the payment of' : 'Reject the payment of'} ${p.teamId} · ${p.team}?\nThe fee is marked NOT paid. The email asking the leader to submit a correct transaction ID is sent by the admin after a check.\n\nReason for the team:`, 'The transaction ID could not be found in the account statement.');
       if (n === null) return; note = n;
     } else if (!confirm(`${p.utr ? `Transaction ${p.utr} (${rupee(p.amount)}) is in the account statement` : 'Fee received another way (no transaction ID)'} — mark ${p.teamId} · ${p.team} as PAID?\n\nIt shows at once as paid in the shortlist. The confirmation email is sent separately.`)) return;
     setBusy(p.teamId);
     const ok = await decide(p, approve, note);
-    if (ok) setMsg(approve ? `${p.teamId} · ${p.team} marked PAID.` : `${p.teamId}: payment rejected; the leader was emailed.`);
+    if (ok) setMsg(approve ? `${p.teamId} · ${p.team} marked PAID.${finance ? ' The admin cross-checks it before the WhatsApp link is emailed.' : ''}` : `${p.teamId}: payment rejected. The email to the leader waits for the admin.`);
     setBusy(''); await reload();
   };
 
   const count = (s: Pay['state']) => rows.filter((r) => r.state === s).length;
   const total = rows.filter((r) => r.paid).reduce((a, r) => a + r.amount, 0);
   const expected = rows.filter((r) => r.status === 'Shortlisted').reduce((a, r) => a + r.amount, 0);
-  const toSend = rows.filter((r) => r.paid && !r.receipt);
+  const toSend = rows.filter((r) => r.paid && !r.receipt && (!check || r.adminChecked));
+  const toCheck = rows.filter((r) => r.paid && !r.adminChecked);
   const list = rows.filter((r) => (f === 'all' || r.state === f) && (!q || JSON.stringify(r).toLowerCase().includes(q.toLowerCase())));
   const csv = () => {
     const head = ['Team ID', 'Team', 'Status', 'Leader', 'Email', 'Phone', 'Members', 'Amount', 'Payment', 'Transaction ID', 'Payer', 'Submitted', 'Verified', 'Verified by', 'Confirmation email sent'];
@@ -66,7 +77,8 @@ export function PaymentBoard({ load, decide, onSend, top, refreshEvery }: {
         <span className="rounded-full bg-white/10 px-3 py-1 text-xs text-slate-300">Manual verification</span>
         <button onClick={reload} className="btn-ghost !py-1.5 text-xs"><RefreshCw size={12} className={busy === 'load' ? 'animate-spin' : ''} /> Refresh</button>
         <button onClick={csv} disabled={!rows.length} className="btn-ghost !py-1.5 text-xs disabled:opacity-40"><Download size={12} /> Export CSV</button>
-        {onSend && <button disabled={!toSend.length} onClick={() => onSend(toSend.map((r) => r.teamId), rows)} className="btn-primary !px-3 !py-1.5 text-xs disabled:opacity-40"><Send size={12} /> Send confirmation to {toSend.length} paid team{toSend.length === 1 ? '' : 's'}</button>}
+        {check && toCheck.length > 0 && <button onClick={async () => { if (confirm(`Mark ${toCheck.length} payment(s) verified by the finance team as cross-checked by you?\n${toCheck.map((r) => `${r.teamId} · ${r.utr || 'no transaction ID'} · ${rupee(r.amount)}`).slice(0, 20).join('\n')}`)) { await check(toCheck.map((r) => r.teamId), true); await reload(); } }} className="btn-ghost !px-3 !py-1.5 text-xs"><ShieldCheck size={12} /> Cross-check {toCheck.length} verified payment{toCheck.length === 1 ? '' : 's'}</button>}
+        {onSend && <button disabled={!toSend.length} onClick={() => onSend(toSend.map((r) => r.teamId), rows)} className="btn-primary !px-3 !py-1.5 text-xs disabled:opacity-40"><Send size={12} /> Send confirmation + WhatsApp link to {toSend.length} team{toSend.length === 1 ? '' : 's'}</button>}
       </div>
       {top?.(d, reload)}
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
@@ -92,20 +104,27 @@ export function PaymentBoard({ load, decide, onSend, top, refreshEvery }: {
                 <td className="px-3 py-2 text-xs">{p.leader}<div className="text-slate-400">{p.phone} · {p.email}</div></td>
                 <td className="px-3 py-2 font-mono">{rupee(p.amount)}<div className="text-[11px] text-slate-500">{p.members} members</div></td>
                 <td className="px-3 py-2 font-mono text-xs">{p.utr || '—'}{p.payer && <div className="font-sans text-slate-400">by {p.payer}</div>}
-                  {p.shot && <div><a href={p.shot} target="_blank" rel="noopener noreferrer" className="mt-0.5 inline-flex items-center gap-1 font-sans text-brand-cyan hover:underline">Screenshot <ExternalLink size={11} /></a></div>}
+                  {p.shot && <div><button onClick={() => setSee(p)} className="mt-0.5 inline-flex items-center gap-1 font-sans text-brand-cyan hover:underline"><Eye size={11} /> Screenshot</button></div>}
                   {p.history.length > 0 && <div className="font-sans text-[11px] text-slate-500" title={p.history.map((h) => `${h.utr} · ${dt(h.at)} · ${h.note}`).join('\n')}>{p.history.length} earlier attempt(s)</div>}</td>
-                <td className="px-3 py-2 text-xs text-slate-400">{dt(p.at)}{p.confirmedAt && <div>verified {dt(p.confirmedAt)}</div>}</td>
+                <td className="px-3 py-2 text-xs text-slate-400">{dt(p.at)}{p.confirmedAt && <div>verified {dt(p.confirmedAt)}</div>}
+                  {p.payBy && !p.paid && <div className="text-amber-300">own time to pay until {dt(p.payBy)}</div>}
+                  {p.lateRequest && <div className="text-slate-400" title={p.lateRequest.reason}>late request: {p.lateRequest.state}</div>}</td>
                 <td className={`px-3 py-2 text-xs font-semibold ${tone[p.state]}`}>{label[p.state]}
                   {p.paid && p.by && <div className="font-normal text-slate-400">by {p.by}</div>}
                   {p.state === 'rejected' && p.rejectedBy && <div className="font-normal text-slate-400">by {p.rejectedBy}</div>}
-                  {p.paid && <div className={p.receipt ? 'font-normal text-slate-500' : 'font-normal text-amber-300'}>{p.receipt ? 'Confirmation email sent' : 'Confirmation email not sent yet'}</div>}</td>
+                  {p.paid && check && <div className={p.adminChecked ? 'font-normal text-brand-lime' : 'font-normal text-amber-300'}>{p.adminChecked ? '✓ cross-checked by admin' : 'not cross-checked by admin yet'}</div>}
+                  {p.paid && <div className={p.receipt ? 'font-normal text-slate-500' : 'font-normal text-amber-300'}>{p.receipt ? 'Confirmation email sent' : 'Confirmation email not sent yet'}</div>}
+                  {p.rejectMail === 'pending' && <div className="font-normal text-amber-300">rejection email waits for the admin</div>}
+                  {p.released && <div className="font-normal text-red-300">seat released</div>}</td>
                 <td className="px-3 py-2">
                   {busy === p.teamId ? <Loader2 size={16} className="animate-spin text-slate-400" /> : (
                     <div className="flex flex-wrap gap-1.5">
                       {!p.paid && (p.state === 'pending' || p.utr) && <button onClick={() => act(p, true)} className="btn-primary !px-3 !py-1 text-xs"><CheckCircle2 size={12} /> Verify · mark paid</button>}
                       {!p.paid && !p.utr && p.state !== 'pending' && <button onClick={() => act(p, true)} className="btn-ghost !px-3 !py-1 text-xs" title="For a fee received another way (cash, bank transfer)"><CheckCircle2 size={12} /> Mark paid</button>}
-                      {p.paid && onSend && <button onClick={() => onSend([p.teamId], rows)} className={`${p.receipt ? 'btn-ghost' : 'btn-primary'} !px-3 !py-1 text-xs`}><Mail size={12} /> {p.receipt ? 'Send again' : 'Send confirmation email'}</button>}
-                      {(p.state === 'pending' || p.paid) && <button onClick={() => act(p, false)} className="btn-ghost !border-red-300 !px-3 !py-1 text-xs !text-red-300"><XCircle size={12} /> {p.paid ? 'Cancel payment' : 'Reject'}</button>}
+                      {p.paid && check && !p.adminChecked && <button onClick={async () => { await check([p.teamId], true); await reload(); }} className="btn-primary !px-3 !py-1 text-xs"><ShieldCheck size={12} /> Cross-checked</button>}
+                      {p.paid && onSend && (!check || p.adminChecked) && <button onClick={() => onSend([p.teamId], rows)} className={`${p.receipt ? 'btn-ghost' : 'btn-primary'} !px-3 !py-1 text-xs`}><Mail size={12} /> {p.receipt ? 'Send again' : 'Send confirmation email'}</button>}
+                      {(p.state === 'pending' || (p.paid && !finance)) && <button onClick={() => act(p, false)} className="btn-ghost !border-red-300 !px-3 !py-1 text-xs !text-red-300"><XCircle size={12} /> {p.paid ? 'Cancel payment' : 'Reject'}</button>}
+                      {p.paid && finance && <span className="text-[11px] text-slate-500">Confirmed — only the admin can change it</span>}
                     </div>
                   )}
                 </td>
@@ -115,6 +134,7 @@ export function PaymentBoard({ load, decide, onSend, top, refreshEvery }: {
           </tbody>
         </table>
       </div>
+      {see && shot && <FileModal title={`${see.teamId} · ${see.team} · payment screenshot · ${see.utr}`} load={() => shot(see)} onClose={() => setSee(null)} />}
     </div>
   );
 }
@@ -126,14 +146,16 @@ export function PaymentsTab({ call, cfg, saveSettings, saveKey }: { call: Call; 
   const load = useCallback(async () => (await call<PayData>({ action: 'listPayments' })) as PayData | null, [call, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const decide = async (p: Pay, approve: boolean, note: string) => !!(await call({ action: 'decidePayment', teamId: p.teamId, approve, note }));
   const send = async (ids: string[] | null) => {
-    const r = await call<{ sent: number; skipped: number; failed: number; quotaLeft: number }>({ action: 'sendPayConfirm', teamIds: ids ?? undefined });
-    if (r) setMsg(`Confirmation emails sent: ${r.sent}.${r.skipped ? ` Already sent earlier: ${r.skipped}.` : ''}${r.failed ? ` Not sent: ${r.failed}.` : ''} Email quota left today: ${r.quotaLeft}.`);
+    const r = await call<{ sent: number; skipped: number; failed: number; notChecked: number; quotaLeft: number }>({ action: 'sendPayConfirm', teamIds: ids ?? undefined });
+    if (r) setMsg(`Confirmation emails sent: ${r.sent}.${r.skipped ? ` Already sent earlier: ${r.skipped}.` : ''}${r.notChecked ? ` Not cross-checked yet (not sent): ${r.notChecked}.` : ''}${r.failed ? ` Not sent: ${r.failed}.` : ''} Email quota left today: ${r.quotaLeft}.`);
     setTick((x) => x + 1);
   };
+  const check = async (ids: string[], checked: boolean) => !!(await call({ action: 'adminCheckPay', teamIds: ids, checked }));
+  const shot = async (p: Pay) => (await call<FileData>({ action: 'adminFile', teamId: p.teamId, what: 'pay' })) as FileData | null;
   return (
     <div>
       <p className="font-display text-xl font-semibold">Fee payments</p>
-      <p className="mt-1 text-sm text-slate-400">Step 1: check each transaction ID and screenshot with the account statement → <b>Verify</b> (the team is marked paid — the finance team can do this on <a href="/finance" target="_blank" rel="noreferrer" className="text-brand-cyan underline">/finance</a>). Step 2: <b>Send confirmation email</b> (receipt + WhatsApp group link). QR code and other options: Settings → Fee payment.</p>
+      <p className="mt-1 text-sm text-slate-400">Step 1: the finance team (<a href="/finance" target="_blank" rel="noreferrer" className="text-brand-cyan underline">/finance</a>) or you check each transaction ID and screenshot with the account statement → <b>Verify</b>. A verified payment cannot be undone by the finance team. Step 2: you <b>cross-check</b> payments verified by the finance team. Step 3: <b>Send confirmation email</b> (receipt + “seat confirmed” + WhatsApp group link), after the preview. QR code and UPI ID: Settings → Fee payment.</p>
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-white/10 bg-white/[0.03] p-3 text-sm">
         <span>Payment section on website: <b className={onv(st.paymentEnabled) ? 'text-brand-lime' : 'text-amber-300'}>{onv(st.paymentEnabled) ? 'SHOWN' : 'hidden'}</b></span>
         <button onClick={async () => { await saveSettings({ ...st, paymentEnabled: !onv(st.paymentEnabled) }); setTick((x) => x + 1); }} className="btn-ghost !px-3 !py-1.5 text-xs">{onv(st.paymentEnabled) ? 'Hide from website' : 'Show on website'}</button>
@@ -141,7 +163,9 @@ export function PaymentsTab({ call, cfg, saveSettings, saveKey }: { call: Call; 
         <DeadlineEdit label="Last date to pay" value={String(st.paymentClosesAt ?? '2026-12-28T23:59:59+05:30')} onSave={async (v) => { await saveSettings({ ...st, paymentClosesAt: v }); setTick((x) => x + 1); }} />
       </div>
       {msg && <p className="mt-3 text-sm text-brand-cyan">{msg}</p>}
-      <div className="mt-4"><PaymentBoard key={tick} load={load} decide={decide} onSend={(ids) => setPv(ids)} refreshEvery={120} /></div>
+      <WaitingEmails call={call} saveKey={saveKey} tick={tick} onDone={() => setTick((x) => x + 1)} />
+      <SeatsPanel call={call} saveKey={saveKey} cfg={cfg} tick={tick} onDone={() => setTick((x) => x + 1)} />
+      <div className="mt-4"><PaymentBoard key={tick} load={load} decide={decide} onSend={(ids) => setPv(ids)} refreshEvery={120} check={check} shot={shot} /></div>
       <FinanceLogins call={call} cfg={cfg} saveSettings={saveSettings} />
       {pv && <SendPreviewModal fresh={pv.length === 1} call={call} saveKey={saveKey} note={pv.length === 1 ? `Confirmation email for ${pv[0]} (sent to the team leader).` : 'Confirmation email (receipt + WhatsApp group link) to the team leader of every verified team that has not received it yet.'}
         items={[{ key: 'paymentReceipt', count: pv.length, teamIds: pv }]} onClose={(go) => { const ids = pv; setPv(null); if (go) send(ids.length === 1 ? ids : null); }} />}
@@ -151,10 +175,9 @@ export function PaymentsTab({ call, cfg, saveSettings, saveKey }: { call: Call; 
 
 type FinUser = { username: string; name: string; active: boolean; created: string };
 /** Logins for the finance team dashboard (/finance). Passwords are stored only as salted hashes. */
-function FinanceLogins({ call, cfg, saveSettings }: { call: Call; cfg: Cfg; saveSettings: (s: Record<string, unknown>) => Promise<void> }) {
+function FinanceLogins({ call }: { call: Call; cfg: Cfg; saveSettings: (s: Record<string, unknown>) => Promise<void> }) {
   const [users, setUsers] = useState<FinUser[] | null>(null); const [n, setN] = useState({ name: '', username: '', password: '' });
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');
-  const st = cfg.settings ?? {};
   const load = useCallback(async () => { const r = await call<{ users: FinUser[] }>({ action: 'listFinance' }); if (r) setUsers(r.users); }, [call]);
   useEffect(() => { load(); }, [load]);
   const save = async (u: Partial<FinUser> & { password?: string }) => { setBusy(true); const r = await call({ action: 'saveFinance', ...u }); setBusy(false); if (r) { setMsg('Saved.'); await load(); return true; } return false; };
@@ -162,7 +185,7 @@ function FinanceLogins({ call, cfg, saveSettings }: { call: Call; cfg: Cfg; save
     <div className="mt-8 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
       <p className="flex items-center gap-2 font-display text-lg font-semibold"><KeyRound size={18} /> Finance team logins</p>
       <p className="mt-1 text-xs text-slate-400">Each finance team member logs in at <b>{window.location.origin}/finance</b>, sees every team’s payment with the transaction ID and screenshot, and can <b>Verify · mark paid</b> or <b>Reject</b>. A verified team shows as paid at once — here, in the website shortlist (✓) and on the help desk. Every decision records who made it.</p>
-      <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={onv(st.financeCanEmail)} onChange={(e) => saveSettings({ ...st, financeCanEmail: e.target.checked })} /> Finance team can also send the confirmation emails (otherwise only the admin sends them)</label>
+      <p className="mt-3 text-xs text-slate-500">Confirmation emails with the WhatsApp group link are sent only by the admin, after a cross-check. The finance team cannot cancel a payment once it is verified.</p>
       <div className="mt-4 grid grid-cols-1 gap-2 md:grid-cols-[1fr_1fr_1fr_auto]">
         <input className={inp} placeholder="Name (e.g. Dr. N. Gopi Chand)" value={n.name} onChange={(e) => setN({ ...n, name: e.target.value })} />
         <input className={inp} placeholder="Username" value={n.username} onChange={(e) => setN({ ...n, username: e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g, '') })} />
@@ -177,13 +200,88 @@ function FinanceLogins({ call, cfg, saveSettings }: { call: Call; cfg: Cfg; save
             <span className={`text-xs ${u.active ? 'text-brand-lime' : 'text-slate-500'}`}>{u.active ? 'Active' : 'Turned off'}</span>
             <span className="flex-1" />
             <button onClick={() => save({ username: u.username, name: u.name, active: !u.active })} className="btn-ghost !px-3 !py-1 text-xs">{u.active ? 'Turn off' : 'Turn on'}</button>
-            <button onClick={async () => { const pw = prompt(`New password for ${u.username} (min 6 characters):`); if (pw) await save({ username: u.username, name: u.name, active: u.active, password: pw }); }} className="btn-ghost !px-3 !py-1 text-xs">Reset password</button>
+            <button onClick={async () => { const pw = await askPassword(`New password for ${u.username} (min 6 characters):`); if (pw) await save({ username: u.username, name: u.name, active: u.active, password: pw }); }} className="btn-ghost !px-3 !py-1 text-xs">Reset password</button>
             <button onClick={async () => { if (confirm(`Remove the login ${u.username}? Decisions already made are kept.`)) { await call({ action: 'deleteFinance', username: u.username }); await load(); } }} className="grid h-7 w-7 place-items-center rounded-lg text-slate-400 hover:bg-red-300/10 hover:text-red-300" title="Remove"><Trash2 size={14} /></button>
           </li>
         ))}
         {users && !users.length && <li className="py-3 text-xs text-slate-400">No finance logins yet.</li>}
         {!users && <li className="py-3 text-xs text-slate-400"><Loader2 size={12} className="inline animate-spin" /> Loading…</li>}
       </ul>
+    </div>
+  );
+}
+
+type RegRow = Record<string, string | number | boolean> & { 'Team ID': string };
+/** Emails that wait for the admin: payment rejections made by the finance team, and ID cards marked "upload again" by the help desk. */
+function WaitingEmails({ call, saveKey, tick, onDone }: { call: Call; saveKey: SaveKey; tick: number; onDone: () => void }) {
+  const [rows, setRows] = useState<RegRow[] | null>(null); const [pv, setPv] = useState<{ key: string; ids: string[] } | null>(null); const [msg, setMsg] = useState('');
+  useEffect(() => { call<{ rows: RegRow[] }>({ action: 'listRegs' }).then((r) => r && setRows(r.rows)); }, [tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const js = (v: unknown) => { try { return JSON.parse(String(v || '{}')) || {}; } catch { return {}; } };
+  const rej = (rows ?? []).filter((r) => js(r['Payment (JSON)']).rejectMail === 'pending').map((r) => r['Team ID']);
+  const ids = (rows ?? []).filter((r) => Object.values(js(r['ID check (JSON)']) as Record<string, { state: string; mailed?: string }>).some((x) => x.state === 'resubmit' && !x.mailed)).map((r) => r['Team ID']);
+  const send = async (key: string, teamIds: string[]) => { const r = await call<{ sent: number; failed: number }>({ action: 'sendTemplate', key, teamIds }); if (r) setMsg(`Sent: ${r.sent}${r.failed ? ` · not sent: ${r.failed}` : ''}.`); onDone(); };
+  if (!rows || (!rej.length && !ids.length)) return msg ? <p className="mt-3 text-sm text-brand-lime">{msg}</p> : null;
+  return (
+    <div className="mt-4 rounded-2xl border-2 border-amber-500 bg-amber-50 p-4 text-sm text-ink">
+      <p className="font-semibold">Emails waiting for you</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {rej.length > 0 && <button onClick={() => setPv({ key: 'paymentRejected', ids: rej })} className="btn-ghost !px-3 !py-1.5 text-xs"><Mail size={12} /> Payment not verified · {rej.length} team{rej.length === 1 ? '' : 's'}</button>}
+        {ids.length > 0 && <button onClick={() => setPv({ key: 'idResubmit', ids })} className="btn-ghost !px-3 !py-1.5 text-xs"><Mail size={12} /> ID card to upload again · {ids.length} team{ids.length === 1 ? '' : 's'}</button>}
+        {msg && <span className="self-center text-xs text-green-700">{msg}</span>}
+      </div>
+      {pv && <SendPreviewModal fresh call={call} saveKey={saveKey} note={pv.key === 'idResubmit' ? 'Sent to the students whose ID card the help desk marked “upload again”, and to the team leader.' : 'Sent to the team leader. The team can submit a correct transaction ID on the website.'}
+        items={[{ key: pv.key, count: pv.ids.length, teamIds: pv.ids }]} onClose={(go) => { const x = pv; setPv(null); if (go) send(x.key, x.ids); }} />}
+    </div>
+  );
+}
+
+/**
+ * Seats after the last date to pay: unpaid shortlisted teams cannot pay any more (automatic). The admin releases their
+ * seats and offers seats to the next waitlisted teams in Round 1 order. Every step asks first and shows the emails.
+ */
+function SeatsPanel({ call, saveKey, cfg, tick, onDone }: { call: Call; saveKey: SaveKey; cfg: Cfg; tick: number; onDone: () => void }) {
+  const [d, setD] = useState<PayData | null>(null); const [n, setN] = useState(1); const [hours, setHours] = useState(48); const [msg, setMsg] = useState('');
+  const [pv, setPv] = useState<{ key: 'seatReleased' | 'promoted'; ids: string[] } | null>(null); const [wl, setWl] = useState<Pay[]>([]);
+  useEffect(() => { call<PayData>({ action: 'listPayments' }).then((r) => { if (r) { setD(r); setWl(r.rows.filter((x) => x.status === 'Waitlisted').sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9))); } }); }, [tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!d) return null;
+  const unpaid = d.rows.filter((r) => r.status === 'Shortlisted' && !r.paid && r.state !== 'pending' && !r.windowOpen);
+  const offered = d.rows.filter((r) => r.status === 'Shortlisted' && !r.paid && r.payBy && r.windowOpen);
+  const next = wl.slice(0, Math.max(0, n));
+  const release = async (email: boolean) => {
+    const r = await call<{ released: number; skipped: string[] }>({ action: 'releaseSeats', teamIds: unpaid.map((x) => x.teamId), email });
+    if (r) { setMsg(`${r.released} seat(s) released${email ? ' and the leaders emailed' : ''}.${r.skipped.length ? ` Skipped: ${r.skipped.join(', ')}` : ''}`); setN(r.released || 1); onDone(); }
+  };
+  const promote = async () => {
+    const r = await call<{ promoted: number; payBy: string; mail: { sent: number } | null }>({ action: 'promoteWaitlist', teamIds: next.map((x) => x.teamId), hours, email: true });
+    if (r) { setMsg(`${r.promoted} team(s) moved from the waitlist to Shortlisted; they can pay until ${dt(r.payBy)}. Emails sent: ${r.mail?.sent ?? 0}.`); onDone(); }
+  };
+  return (
+    <div className="mt-4 rounded-2xl border-2 border-ink bg-snow p-4 shadow-[0_4px_0_#0B1D30]">
+      <p className="font-display text-lg font-semibold">Seats and waitlist</p>
+      <p className="mt-1 text-xs text-slate-500">Last date to pay: <b>{dt(d.closesAt)}</b> {d.deadlinePassed ? <b className="text-red-600">— passed: unpaid shortlisted teams cannot pay any more (automatic).</b> : '— still open.'} Nothing below happens by itself: each step asks you first and shows the emails.</p>
+      <div className="mt-3 grid gap-4 md:grid-cols-2">
+        <div>
+          <p className="text-sm font-semibold">1 · Shortlisted teams that did not pay: {unpaid.length}</p>
+          <ul className="mt-1 max-h-32 overflow-auto text-xs text-slate-500">{unpaid.map((r) => <li key={r.teamId}>{r.teamId} · {r.team} · {r.leader}{r.lateRequest ? ` · late request: ${r.lateRequest.state}` : ''}</li>)}</ul>
+          <button disabled={!d.deadlinePassed || !unpaid.length} onClick={() => { if (confirm(`Release the seats of ${unpaid.length} team(s) that did not pay?\n\n${unpaid.map((r) => `${r.teamId} · ${r.team}`).join('\n')}\n\nTheir status becomes “Seat released”. Next you see the email to their leaders.`)) setPv({ key: 'seatReleased', ids: unpaid.map((r) => r.teamId) }); }} className="btn-ghost mt-2 !px-3 !py-1.5 text-xs disabled:opacity-40"><UserMinus size={12} /> Release these seats…</button>
+          {!d.deadlinePassed && <p className="mt-1 text-[11px] text-slate-400">Available after the last date to pay.</p>}
+        </div>
+        <div>
+          <p className="text-sm font-semibold">2 · Offer seats to the waitlist (in Round 1 order) · {wl.length} waiting</p>
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+            Offer to the next <input type="number" min={1} max={wl.length || 1} value={n} onChange={(e) => setN(Number(e.target.value))} className="w-16 rounded-lg border border-black/20 px-2 py-1" /> team(s), time to pay
+            <input type="number" min={1} max={168} value={hours} onChange={(e) => setHours(Number(e.target.value))} className="w-16 rounded-lg border border-black/20 px-2 py-1" /> hours
+          </div>
+          <ol className="mt-1 max-h-32 list-decimal overflow-auto pl-5 text-xs text-slate-500">{next.map((r) => <li key={r.teamId}>{r.teamId} · {r.team}{r.rank ? ` (rank ${r.rank})` : ''}</li>)}</ol>
+          <button disabled={!next.length} onClick={() => { if (confirm(`Offer a seat to these ${next.length} waitlisted team(s)?\n\n${next.map((r, i) => `${i + 1}. ${r.teamId} · ${r.team}${r.rank ? ` (rank ${r.rank})` : ''}`).join('\n')}\n\nThey become Shortlisted and get ${hours} hours to pay. Next you see the email (with the payment QR code).`)) setPv({ key: 'promoted', ids: next.map((r) => r.teamId) }); }} className="btn-primary mt-2 !px-3 !py-1.5 text-xs disabled:opacity-40"><ArrowUpCircle size={12} /> Offer seats…</button>
+          {offered.length > 0 && <p className="mt-2 text-[11px] text-amber-600">Waiting for payment from teams offered a seat: {offered.map((r) => `${r.teamId} (until ${dt(r.payBy!)})`).join(', ')}</p>}
+        </div>
+      </div>
+      {msg && <p className="mt-3 text-sm text-green-700">{msg}</p>}
+      {pv && <SendPreviewModal fresh call={call} saveKey={saveKey} note={pv.key === 'promoted' ? `These teams become Shortlisted and get ${hours} hours to pay. (In the preview the last date shown is the general one; the email uses each team’s own time.)` : 'The status of these teams becomes “Seat released”.'}
+        items={[{ key: pv.key, count: pv.ids.length, teamIds: pv.ids }]}
+        onClose={(go) => { const x = pv; setPv(null); if (!go) return; if (x.key === 'promoted') promote(); else release(true); }} />}
+      {pv === null && cfg && null}
     </div>
   );
 }

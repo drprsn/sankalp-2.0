@@ -64,7 +64,7 @@ export const EVENT = {
   teamSize: { min: 2, max: 4 },
   feePerParticipant: 600, // Round 2 only, payable after shortlisting
   prizePool: 30000,
-  prizeNote: 'The prize pool may increase depending on the number of participants.',
+  prizeNote: 'The prize pool may increase with the number of confirmed registrations (shortlisted teams that pay the fee). Your registration and seat are confirmed only after payment.',
   eligibility: 'MVGR College of Engineering students — any year, any department',
   departments: ['CSE', 'DE', 'IECT', 'ECE', 'ME', 'EEE', 'CHEM', 'CIVIL', 'MBA'] as string[], // admin: Settings → Departments (deptList) can replace this
   venue: 'CSE laboratories, MVGR College of Engineering, Vizianagaram',
@@ -211,7 +211,7 @@ export const RULE_GROUPS: { title: string; icon: string; points: string[] }[] = 
     icon: 'wallet',
     points: [
       'Only shortlisted teams pay, through the official link, as one combined payment by the team leader.',
-      'A team’s place is confirmed only after payment. Unpaid places go to waitlisted teams.',
+      'Your registration and seat for SANKALP 2.0 are confirmed only after the fee is paid. Unpaid seats are offered to waitlisted teams in the order of Round 1 marks.',
       'Once the event is confirmed, fees are not refundable. If the event is cancelled, fees are refunded in full.',
       'Shortlisted teams must join the official WhatsApp group.',
     ],

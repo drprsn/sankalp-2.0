@@ -1,12 +1,16 @@
-import { ChevronDown, Download, ExternalLink, Eye, EyeOff, Headset, Loader2, LogOut, Phone, RefreshCw, Search } from 'lucide-react';
+import { CheckCircle2, ChevronDown, Download, Eye, EyeOff, Headset, IdCard, Loader2, LogOut, Phone, RefreshCw, RotateCcw, Search } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EVENT } from '../config/event';
 import { api } from '../lib/api';
+import { FileModal, type FileData } from '../components/FileView';
 
 /* View-only help desk dashboard. Logins are created by the admin (Admin → Help desk). Nothing can be changed here. */
-type Mem = { name: string; roll: string; branch: string; batch: string; year: string; section: string; phone: string; email: string; idCard: string };
-type T = { teamId: string; team: string; submittedAt: string; problemId: string; problemTitle: string; size: string; status: string; feePaid: boolean; mentor: string; mentorDept: string; ppt: string; folder: string; members: Mem[] };
-type Data = { name: string; teams: T[]; at: string };
+type Mem = { index: number; name: string; roll: string; branch: string; batch: string; year: string; section: string; phone: string; email: string; idCard: string };
+type Chk = { state: 'ok' | 'resubmit' | 'resubmitted'; note?: string; by?: string; at?: string; mailed?: string };
+type T = { teamId: string; team: string; submittedAt: string; problemId: string; problemTitle: string; size: string; status: string; feePaid: boolean; paid?: boolean; mentor: string; mentorDept: string; ppt: string; folder: string; members: Mem[]; idCheck?: Record<string, Chk> };
+type Data = { name: string; teams: T[]; at: string; idCheckEnabled?: boolean; resultsPublished?: boolean };
+const chkLabel = (c?: Chk) => (!c ? 'not checked' : c.state === 'ok' ? 'OK' : c.state === 'resubmit' ? (c.mailed ? 'asked to upload again (emailed)' : 'upload again — email waits for admin') : 'uploaded again — check again');
+const chkTone = (c?: Chk) => (!c ? 'text-slate-500' : c.state === 'ok' ? 'text-green-700' : c.state === 'resubmit' ? 'text-red-600' : 'text-amber-600');
 const KEY = 'sankalp2-desk';
 const inp = 'w-full rounded-lg border-2 border-ink/20 bg-snow px-3 py-2 text-sm text-ink placeholder:text-slate-400 focus:border-ink focus:outline-none';
 const tone = (s: string) => (s === 'Shortlisted' ? 'bg-green-100 text-green-800' : s === 'Waitlisted' ? 'bg-amber-100 text-amber-800' : s === 'Not shortlisted' ? 'bg-[#E2E8F0] text-[#334155]' : 'bg-blue-100 text-blue-800');
@@ -48,6 +52,14 @@ export default function Desk() {
   const [token, setToken] = useState(() => sessionStorage.getItem(KEY) ?? '');
   const [d, setD] = useState<Data | null>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const [q, setQ] = useState(''); const [status, setStatus] = useState('All'); const [open, setOpen] = useState<string | null>(null);
+  const [view, setView] = useState<{ t: T; m: Mem } | null>(null); const [idf, setIdf] = useState('all');
+  const mark = async (t: T, m: Mem, state: 'ok' | 'resubmit' | '') => {
+    let note = '';
+    if (state === 'resubmit') { const n = prompt(`Ask ${m.name} (${m.roll}) to upload the ID card again?\nThe email is sent by the admin after a check.\n\nReason (shown to the student):`, 'The photo is not clear — name and roll number must be readable.'); if (n === null) return; note = n; }
+    const r = await api<{ idCheck: Record<string, Chk> }>({ action: 'viewerIdMark', token, teamId: t.teamId, index: m.index, state, note });
+    if (!r.ok) { setErr(r.error ?? 'Could not save'); return; }
+    setD((x) => x && { ...x, teams: x.teams.map((y) => (y.teamId === t.teamId ? { ...y, idCheck: r.idCheck } : y)) });
+  };
   const out = () => { sessionStorage.removeItem(KEY); setToken(''); setD(null); };
   const load = useCallback(async () => {
     setBusy(true); setErr('');
@@ -58,11 +70,15 @@ export default function Desk() {
   useEffect(() => { if (token) load(); }, [token, load]);
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
-    return (d?.teams ?? []).filter((t) => (status === 'All' || t.status === status) && (!s || [t.teamId, t.team, t.problemId, t.problemTitle, ...t.members.flatMap((m) => [m.name, m.roll, m.phone, m.email])].join(' ').toLowerCase().includes(s)));
-  }, [d, q, status]);
+    const idOk = (t: T) => { if (idf === 'all') return true; const st = t.members.map((m) => t.idCheck?.['M' + m.index]?.state ?? 'none'); return idf === 'todo' ? st.some((x) => x === 'none' || x === 'resubmitted') : st.some((x) => x === idf); };
+    return (d?.teams ?? []).filter((t) => (status === 'All' || t.status === status || (status === 'Paid (seat confirmed)' && t.status === 'Shortlisted' && t.feePaid)) && idOk(t) && (!s || [t.teamId, t.team, t.problemId, t.problemTitle, ...t.members.flatMap((m) => [m.name, m.roll, m.phone, m.email])].join(' ').toLowerCase().includes(s)));
+  }, [d, q, status, idf]);
   if (!token) return <Login onIn={setToken} />;
-  const statuses = ['All', ...Array.from(new Set((d?.teams ?? []).map((t) => t.status)))];
+  const statuses = ['All', ...Array.from(new Set((d?.teams ?? []).map((t) => t.status))), 'Paid (seat confirmed)'];
   const people = (d?.teams ?? []).reduce((a, t) => a + t.members.length, 0);
+  const slT = (d?.teams ?? []).filter((t) => t.status === 'Shortlisted'); const paidT = slT.filter((t) => t.feePaid);
+  const slP = slT.reduce((a, t) => a + t.members.length, 0); const paidP = paidT.reduce((a, t) => a + t.members.length, 0);
+  const toFix = slT.flatMap((t) => t.members.filter((m) => t.idCheck?.['M' + m.index]?.state === 'resubmit').map((m) => `${m.roll} (${t.teamId})`));
   return (
     <div className="min-h-screen bg-paper text-ink">
       <header className="sticky top-0 z-10 border-b-[3px] border-ink bg-snow">
@@ -76,15 +92,19 @@ export default function Desk() {
       </header>
       <main className="mx-auto max-w-6xl px-4 py-6">
         {err && <p className="mb-4 rounded-xl border-2 border-red-300 bg-red-50 p-3 text-sm text-red-700">{err}</p>}
-        <div className="grid gap-3 sm:grid-cols-3">
-          {[['Teams', d?.teams.length ?? '–'], ['Participants', d ? people : '–'], ['Shown', list.length]].map(([l, v]) => (
+        <div className="grid gap-3 sm:grid-cols-5">
+          {[['Teams registered', d ? `${d.teams.length} · ${people} students` : '–'], ['Shortlisted', d ? `${slT.length} · ${slP} students` : '–'], ['Paid · seat confirmed', d ? `${paidT.length} · ${paidP} students` : '–'], ['ID cards to upload again', d ? toFix.length : '–'], ['Shown', list.length]].map(([l, v]) => (
             <div key={l as string} className="rounded-2xl border-2 border-ink bg-snow p-4"><p className="text-xs font-semibold text-slate-500">{l}</p><p className="font-head text-3xl font-bold">{v}</p></div>
           ))}
         </div>
         <div className="mt-5 flex flex-wrap gap-2">
           <label className="relative min-w-[240px] flex-1"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search team, ID, name, roll no, phone, email…" className={inp + ' pl-9'} /></label>
           <select value={status} onChange={(e) => setStatus(e.target.value)} className={inp + ' !w-auto'}>{statuses.map((s) => <option key={s}>{s}</option>)}</select>
+          {d?.idCheckEnabled && <select value={idf} onChange={(e) => setIdf(e.target.value)} className={inp + ' !w-auto'} aria-label="ID card check filter"><option value="all">All ID cards</option><option value="todo">Not checked / uploaded again</option><option value="resubmit">Asked to upload again</option><option value="ok">Checked OK</option></select>}
         </div>
+        {d?.idCheckEnabled ? (
+          <p className="mt-3 rounded-xl border-2 border-ink/20 bg-snow p-3 text-xs">ID card check is ON for shortlisted teams: open a team → <b>View</b> each ID card → <b>OK</b> or <b>Upload again</b>. Students asked to upload again get an email (sent by the admin) and re-upload on the website.{toFix.length > 0 && <> Roll numbers to upload again: <b className="font-mono">{toFix.join(', ')}</b></>}</p>
+        ) : <p className="mt-3 text-xs text-slate-500">ID cards are view only. The admin turns on ID card checking after shortlisting.</p>}
         <ul className="mt-5 space-y-3">
           {!d && busy && <li className="flex items-center gap-2 text-sm text-slate-500"><Loader2 size={16} className="animate-spin" /> Loading teams…</li>}
           {d && !list.length && <li className="text-sm text-slate-500">No teams match.</li>}
@@ -97,17 +117,18 @@ export default function Desk() {
                   <span className="font-head font-bold">{t.team}</span>
                   <span className="text-xs text-slate-500">{t.problemId} · {t.members.length} members</span>
                   <span className={`rounded px-2 py-0.5 text-xs font-semibold ${tone(t.status)}`}>{t.status}</span>
-                  {lead && <span className="ml-auto text-xs text-slate-600">Leader: <b>{lead.name}</b>{lead.phone && <> · {lead.phone}</>}</span>}
+                  {t.status === 'Shortlisted' && <span className={`rounded px-2 py-0.5 text-xs font-semibold ${t.feePaid ? 'bg-green-600 text-white' : 'bg-red-100 text-red-700'}`}>{t.feePaid ? 'Paid · seat confirmed' : 'Not paid'}</span>}
+                  {lead && <span className="ml-auto text-xs text-slate-500">Leader: <b>{lead.name}</b>{lead.phone && <> · {lead.phone}</>}</span>}
                   <ChevronDown size={16} className={`transition ${isOpen ? 'rotate-180' : ''}`} />
                 </button>
                 {isOpen && (
                   <div className="border-t-2 border-ink/10 bg-paper/60 px-4 py-4 text-sm">
                     <p><b>Problem:</b> {t.problemId} — {t.problemTitle}</p>
-                    <p className="mt-1 text-xs text-slate-600">Submitted {when(t.submittedAt)} · Fee paid: {t.feePaid ? 'Yes' : 'No'}{t.mentor && <> · Mentor: {t.mentor}{t.mentorDept && ` (${t.mentorDept})`}</>}</p>
-                    <div className="mt-2 flex flex-wrap gap-3 text-xs">{t.ppt && <a href={t.ppt} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-brand-cyan underline">Round 1 PPT <ExternalLink size={12} /></a>}{t.folder && <a href={t.folder} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-brand-cyan underline">Team folder <ExternalLink size={12} /></a>}</div>
+                    <p className="mt-1 text-xs text-slate-500">Submitted {when(t.submittedAt)} · Fee paid: {t.feePaid ? 'Yes' : 'No'}{t.mentor && <> · Mentor: {t.mentor}{t.mentorDept && ` (${t.mentorDept})`}</>}</p>
+
                     <div className="mt-3 overflow-x-auto">
                       <table className="w-full min-w-[720px] text-left text-xs">
-                        <thead className="text-slate-500"><tr>{['', 'Name', 'Roll no', 'Branch · Year · Sec', 'Batch', 'Phone', 'Email', 'ID card'].map((h) => <th key={h} className="px-2 py-1.5">{h}</th>)}</tr></thead>
+                        <thead className="text-slate-500"><tr>{['', 'Name', 'Roll no', 'Branch · Year · Sec', 'Batch', 'Phone', 'Email', 'ID card', ...(d?.idCheckEnabled && t.status === 'Shortlisted' ? ['Check'] : [])].map((h) => <th key={h} className="px-2 py-1.5">{h}</th>)}</tr></thead>
                         <tbody className="divide-y divide-ink/10">
                           {t.members.map((m, i) => (
                             <tr key={i}>
@@ -118,7 +139,16 @@ export default function Desk() {
                               <td className="px-2 py-1.5">{m.batch}</td>
                               <td className="px-2 py-1.5">{m.phone && <a href={'tel:' + m.phone} className="inline-flex items-center gap-1 underline"><Phone size={11} />{m.phone}</a>}</td>
                               <td className="px-2 py-1.5">{m.email && <a href={'mailto:' + m.email} className="underline">{m.email}</a>}</td>
-                              <td className="px-2 py-1.5">{m.idCard && <a href={m.idCard} target="_blank" rel="noreferrer" className="underline">View</a>}</td>
+                              <td className="px-2 py-1.5">{m.idCard && <button onClick={() => setView({ t, m })} className="inline-flex items-center gap-1 font-semibold underline"><IdCard size={12} /> View</button>}</td>
+                              {d?.idCheckEnabled && t.status === 'Shortlisted' && (() => { const c = t.idCheck?.['M' + m.index]; return (
+                                <td className="px-2 py-1.5">
+                                  <span className={`block font-semibold ${chkTone(c)}`} title={c?.note}>{chkLabel(c)}{c?.by ? ` · ${c.by}` : ''}</span>
+                                  <span className="mt-1 flex gap-1">
+                                    <button onClick={() => mark(t, m, 'ok')} className="rounded border border-green-600 px-1.5 py-0.5 text-[11px] text-green-700"><CheckCircle2 size={10} className="inline" /> OK</button>
+                                    <button onClick={() => mark(t, m, 'resubmit')} className="rounded border border-red-500 px-1.5 py-0.5 text-[11px] text-red-600"><RotateCcw size={10} className="inline" /> Upload again</button>
+                                    {c && <button onClick={() => mark(t, m, '')} className="rounded border border-black/20 px-1.5 py-0.5 text-[11px] text-slate-500">Clear</button>}
+                                  </span>
+                                </td>); })()}
                             </tr>
                           ))}
                         </tbody>
@@ -130,7 +160,10 @@ export default function Desk() {
             );
           })}
         </ul>
-        <p className="mt-8 text-center text-xs text-slate-500">This page is view only. Please do not share these contact details outside the organising team.</p>
+        <p className="mt-8 text-center text-xs text-slate-500">This page is view only (except the ID card check, when the admin turns it on). Marks are never shown here. Please do not share these contact details outside the organising team.</p>
+        {view && <FileModal title={`${view.t.teamId} · ID card of ${view.m.name} (${view.m.roll})`} onClose={() => setView(null)} load={async () => { const r = await api<FileData & { expired?: boolean }>({ action: 'viewerIdCard', token, teamId: view.t.teamId, index: view.m.index }); if (!r.ok) throw new Error(r.error ?? 'Could not load'); return r; }}>
+          {d?.idCheckEnabled && view.t.status === 'Shortlisted' && <span className="flex flex-wrap items-center gap-2 text-xs">Check: <button onClick={() => { mark(view.t, view.m, 'ok'); setView(null); }} className="rounded border border-green-600 px-2 py-0.5 text-green-700">OK</button><button onClick={() => { mark(view.t, view.m, 'resubmit'); setView(null); }} className="rounded border border-red-500 px-2 py-0.5 text-red-600">Upload again</button></span>}
+        </FileModal>}
       </main>
     </div>
   );

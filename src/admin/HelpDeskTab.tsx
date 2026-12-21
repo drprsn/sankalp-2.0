@@ -1,3 +1,4 @@
+import { askPassword } from '../lib/askPassword';
 import { ArrowDown, ArrowUp, ExternalLink, KeyRound, Plus, Save, Trash2, UserPlus } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { DEFAULTS, mergeTeam, type HelpPerson } from '../lib/api';
@@ -102,7 +103,7 @@ function Viewers({ call }: { call: Call }) {
   const load = useCallback(async () => { const r = await call<{ viewers: V[] }>({ action: 'listViewers' }); if (r) setList(r.viewers); }, [call]);
   useEffect(() => { load(); }, [load]);
   const add = async () => { const r = await call({ action: 'saveViewer', ...f }); if (r) { setMsg(`Login created for ${f.username}. Share the username and password privately.`); setF({ username: '', name: '', password: '' }); load(); } };
-  const reset = async (v: V) => { const pw = prompt(`New password for ${v.username} (at least 6 characters):`); if (!pw) return; if (await call({ action: 'saveViewer', username: v.username, name: v.name, password: pw, active: v.active })) setMsg('Password changed.'); };
+  const reset = async (v: V) => { const pw = await askPassword(`New password for ${v.username} (at least 6 characters):`); if (!pw) return; if (await call({ action: 'saveViewer', username: v.username, name: v.name, password: pw, active: v.active })) setMsg('Password changed.'); };
   const toggle = async (v: V) => { if (await call({ action: 'saveViewer', username: v.username, name: v.name, active: !v.active })) load(); };
   const del = async (v: V) => { if (confirm(`Delete the login ${v.username}?`) && (await call({ action: 'deleteViewer', username: v.username }))) load(); };
   const url = location.origin + '/desk';
@@ -113,7 +114,7 @@ function Viewers({ call }: { call: Call }) {
       <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
         <input className={inp} placeholder="Username (e.g. helpdesk1)" value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} />
         <input className={inp} placeholder="Name (e.g. Help desk — Block A)" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
-        <input className={inp} placeholder="Password (min 6)" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
+        <input className={inp} type="password" autoComplete="new-password" placeholder="Password (min 6)" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
         <button onClick={add} disabled={f.username.length < 3 || f.password.length < 6} className="btn-primary !py-2 disabled:opacity-50"><Plus size={14} /> Create login</button>
       </div>
       {msg && <p className="mt-2 text-xs text-brand-lime">{msg}</p>}

@@ -1,5 +1,27 @@
 # SANKALP 2.0 — Google backend setup
 
+## ⚡ Update 33 (Survivathon puzzle game · /survivathon)
+
+1. Script → paste `Code.gs` → Ctrl + S → Deploy → Manage deployments → Edit → New version → Deploy.
+   **No need to run setup**: the two new tabs “Survivathon Puzzles” and “Survivathon Answers” are created by themselves
+   the first time they are used. No other tab is changed; Registrations is only read (Team ID + email at login).
+2. Website: copy the zip → `git add .` → `git commit -m "Update 33: Survivathon"` → `git push`.
+3. Admin → **Survivathon** → Puzzles → **Add starter puzzles** → **Save puzzles** (50 puzzles in 5 rounds; edit freely).
+4. Admin → Survivathon → **Organisers**: add a login for each student organiser who will run the rounds.
+5. Before the event: do a practice run, then Points & leaderboard → **Start a fresh game** (old answers are kept in a
+   renamed tab). Open the game for teams with **Open for teams** when the Survivathon begins.
+
+- Pages: teams **/survivathon** (Team ID + any member's email; shortlisted teams by default), projector
+  **/survivathon/screen** (no login), organisers **/survivathon/host**.
+- **Rights:** the admin does everything (puzzles, settings, points, bonus, logins, reset). Organisers can only start,
+  close, reveal and extend (+30 s) a puzzle, and see an answer only after it is revealed.
+- **Points:** fastest correct teams get the most (default 100 · 80 · 65 · 55 · 50 · 45 · 40 %, then 30 %), double-points
+  puzzles count twice, a hint costs 30 %. All of this can be changed in Survivathon → Settings.
+- **Fair timing:** the order is the time the server received each answer; every screen counts down on the server's clock.
+- Answers are saved without the global lock, so many teams can answer at the same moment. Teams refresh every 3–4 s;
+  Google Apps Script handles about 30 requests at once, which is enough for the expected number of teams. Do the
+  practice run with as many devices as possible.
+
 ## ⚡ Update 32 (approved PPT change replaces and deletes the old PPT · safety notes)
 
 1. Script → paste `Code.gs` → Ctrl + S → Deploy → Manage deployments → Edit → New version → Deploy.
@@ -298,3 +320,34 @@ The server keeps them hidden until the reveal time set in Settings, then the web
 - Before any result email is sent (Shortlist → Apply & email, or Email shortlisted / waitlisted / not shortlisted), a preview opens showing the exact email for one team, with **Edit text**. Nothing is sent until you click **Looks good — send**.
 - Saved texts live only in Config → emailTemplates. They are never sent to the public website.
 - No change to the Registrations columns or rows.
+
+## Update 34 — admin control for results, payment, consent, crew, certificates (includes Update 33 Survivathon)
+
+Existing registrations are safe: new columns are added at the right end of the Registrations sheet; nothing is moved or cleared.
+
+### Deploy
+1. Paste the new `Code.gs` into the Apps Script editor and save.
+2. Run `setup()` once. Google asks for permission again (the script now also uses Drive and UrlFetch to turn PPTs into PDFs for the jury and to make consent-form PDFs). Allow it.
+3. Deploy → Manage deployments → Edit → **New version** → Deploy. The web-app URL stays the same.
+4. Push the website files to GitHub; Vercel builds by itself.
+
+### Before results go out
+- Settings → Payment: enter the **UPI ID** and **payee name**. Test the QR with ₹1 from a phone (some UPI apps limit a pre-filled amount on personal UPI IDs).
+- Settings → Payment: the payment section on the website shows only when you turn it on. After 25 Dec 11:59 PM it closes by itself; late payment only for teams you approve.
+- Dashboard tab → **Prepare all PPTs as PDF**, so judges open PPTs without Drive permission requests.
+
+### What only the admin can do
+- Publish results (shortlist count, tie choice, waitlist, include marks in email or not — marks are never on the website).
+- Every email that the admin starts is shown first with the full team list. Emails → **Send an email now** sends any email to one team, picked teams or a whole group.
+- Cross-check finance-verified payments before the WhatsApp link email. Finance cannot undo a confirmed payment and cannot send emails.
+- Release unpaid seats and offer them to the next waitlisted teams.
+- Turn on ID-card checking for the help desk, consent-form upload, crew page, team dashboard in the menu, member change requests.
+- Certificates: upload the Principal and Director signatures, pick a design, preview, make PDFs, then email.
+
+### New pages
+`/consent` (consent team), `/crew` (organisers, coordinators, volunteers — login with roll number; you can change passwords), `/verify` (public certificate check).
+
+### Security
+- Admin username and password live only in Script properties `ADMIN_USER` / `ADMIN_PASS`. No password or contact number is in the website code.
+- All login passwords are stored as hashes; no list returns them. Password boxes are masked.
+- Admin, finance, desk, jury, consent, crew and team pages are not indexed by search engines and cannot be framed.

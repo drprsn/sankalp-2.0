@@ -19,7 +19,7 @@ export const MISSION_BADGES: Badge[] = [
 export const ROUND_STEPS: Step[] = [
   { icon: 'form', title: 'Register', when: '10 – 19 Dec', text: 'Team leader fills the form, picks one screening problem statement, can choose an optional faculty mentor, and uploads the PPT made in the official template.' },
   { icon: 'presentation', title: 'Screening', when: '20 Dec', text: 'Judges evaluate every PPT. Shortlisted teams are announced on 21 Dec; the team leader gets the email.' },
-  { icon: 'wallet', title: 'Confirm your place', when: '21 – 25 Dec', text: 'Shortlisted teams pay {fee} per member in one payment and join the official WhatsApp group.' },
+  { icon: 'wallet', title: 'Confirm your seat', when: '21 – 25 Dec', text: 'Shortlisted teams pay {fee} per member in one payment by 25 Dec. After payment, your registration and seat are confirmed and you join the official WhatsApp group.' },
   { icon: 'laptop', title: 'Hack for 24 hours', when: '8 – 9 Jan', text: 'Original problem statements revealed on the day — same count for every department. Build from scratch, with Concept Review, Build Review and the Grand Finale.' },
   { icon: 'trophy', title: 'Demo & win', when: '9 Jan', text: 'Code freeze at 2:00 PM, submit the GitHub link, present to the final jury, celebrate at the valedictory.' },
 ];
@@ -58,7 +58,7 @@ export const PARTNER_PERKS: { icon: string; title: string; text: string }[] = [
 /** About section: the four number cards (admin-editable). */
 export const ABOUT_STATS: { n: number; prefix?: string; suffix?: string; label: string }[] = [
   { n: 24, suffix: ' hrs', label: 'of non-stop building' },
-  { n: 30000, prefix: '₹', suffix: '*', label: 'prize pool and growing' },
+  { n: 30000, prefix: '₹', suffix: '*', label: 'prize pool · grows with confirmed registrations' },
   { n: 3, suffix: '', label: 'evaluation stages on the day' },
   { n: 9, suffix: '', label: 'departments welcome' },
 ];

@@ -352,7 +352,9 @@ function RegistrationForm({ now }: { now: number }) {
 }
 
 type Status = { team: string; teamId: string; problem: string; status: string; paid: boolean; published: boolean; whatsapp?: string; paymentLink?: string; members: { index: number; name: string; roll: string; branch: string }[]; modification: string;
-  leader?: boolean; pptChange?: string; pptRequestOpen?: boolean; pptUploadOpen?: boolean; pptUploadUntil?: string; payState?: string; payOnSite?: boolean };
+  leader?: boolean; pptChange?: string; pptRequestOpen?: boolean; pptUploadOpen?: boolean; pptUploadUntil?: string; payState?: string; payOnSite?: boolean;
+  idResubmit?: { index: number; name: string; roll: string; note: string }[]; memberChangeOpen?: boolean; consent?: Consent | null };
+type Consent = { index: number; name: string; roll: string; type: string; parentName: string; relation: string; parentPhone: string; hostel: string; room: string; state: string; note: string; uploadedAt: string; due: string };
 
 function TeamDesk() {
   const [mode, setMode] = useState<'status' | 'change' | 'ppt'>('status');
@@ -422,13 +424,16 @@ function TeamDesk() {
           <p className="mt-1 text-xs text-slate-400">{res.members.map((m) => m.name).join(' · ')}</p>
           <p className={`mt-3 font-display text-2xl font-bold ${tone[res.status] ?? 'text-brand-cyan'}`}>{res.published ? res.status : 'Registration received'}</p>
           {!res.published && <p className="mt-1 text-sm text-slate-400">Results appear here on {fmtDay(EVENT.resultsPublishAt)}.</p>}
-          {res.status === 'Shortlisted' && <p className="mt-2 text-sm text-slate-300">{res.paid ? '✓ Fee received — your place is confirmed.' : res.payState === 'pending' ? 'Payment details received — waiting for verification. The WhatsApp group link comes with the receipt.' : 'Pay the fee to confirm your place. The WhatsApp group link is shared after the payment.'}</p>}
+          {res.status === 'Shortlisted' && <p className="mt-2 text-sm text-slate-300">{res.paid ? '✓ Fee received — your registration and seat for SANKALP 2.0 are confirmed.' : res.payState === 'pending' ? 'Payment details received — waiting for verification. The WhatsApp group link comes with the receipt.' : 'Your registration and seat are confirmed only after the fee is paid. The WhatsApp group link is shared after the payment is checked.'}</p>}
+          {res.status === 'Seat released' && <p className="mt-2 text-sm text-slate-300">The fee was not paid by the last date, so the seat was offered to a team on the waitlist.</p>}
           {res.pptChange && <p className="mt-2 text-xs text-slate-400">PPT change: {res.pptChange}</p>}
           {res.modification && <p className="mt-2 text-xs text-slate-400">Change request: {res.modification}</p>}
           <div className="mt-4 flex flex-wrap gap-2">
             {res.whatsapp && <a href={res.whatsapp} target="_blank" rel="noopener noreferrer" className="btn !bg-[#25D366] !text-ink"><MessageCircle size={16} /> Join WhatsApp group</a>}
             {res.paymentLink && !res.paid && (res.payOnSite ? <a href="#payment" className="btn-ghost"><Wallet size={16} /> Pay fee</a> : <a href={res.paymentLink} target="_blank" rel="noopener noreferrer" className="btn-ghost"><Wallet size={16} /> Pay fee</a>)}
           </div>
+          {res.idResubmit && res.idResubmit.length > 0 && <IdAgain teamId={res.teamId} email={email} list={res.idResubmit} onDone={check} />}
+          {res.consent && <ConsentPanel teamId={res.teamId} email={email} c={res.consent} onDone={check} />}
         </motion.div>
       )}
 
@@ -437,7 +442,7 @@ function TeamDesk() {
       {res && mode === 'change' && (
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mt-5 space-y-3 rounded-2xl border border-white/10 bg-white/[0.04] p-5">
           <p className="font-display text-lg font-semibold">{res.team} <span className="text-xs font-normal text-slate-400">{res.teamId}</span></p>
-          {res.modification ? <p className="text-sm text-amber-300">This team has already used its change request ({res.modification}).</p> : (
+          {res.memberChangeOpen === false && !res.modification ? <p className="text-sm text-amber-300">Change requests are closed now.</p> : res.modification ? <p className="text-sm text-amber-300">This team has already used its change request ({res.modification}).</p> : (
             <>
               <div className="flex gap-2 text-xs">
                 {([['name', 'Change team name'], ['member', 'Replace a member']] as const).map(([k, l]) => <button key={k} onClick={() => setType(k)} className={`flex-1 rounded-xl border px-3 py-2 font-semibold ${type === k ? 'border-brand-cyan bg-brand-cyan/10 text-white' : 'border-white/15 text-slate-300'}`}>{l}</button>)}
@@ -515,5 +520,80 @@ export function Register({ now }: { now: number }) {
         </div>
       </div>
     </section>
+  );
+}
+
+/** A student whose ID card the help desk could not verify uploads it again (own email or the leader's). */
+function IdAgain({ teamId, email, list, onDone }: { teamId: string; email: string; list: { index: number; name: string; roll: string; note: string }[]; onDone: () => void }) {
+  const [file, setFile] = useState<Record<number, File | null>>({}); const [busy, setBusy] = useState(0); const [err, setErr] = useState('');
+  const send = async (i: number) => {
+    const f = file[i]; if (!f) return; setErr(''); setBusy(i);
+    try { const r = await api({ action: 'reuploadId', teamId, email: email.trim(), index: i, file: await prepareIdCard(f) }); if (!r.ok) throw new Error(r.error); onDone(); }
+    catch (e) { setErr(e instanceof Error ? e.message : 'Could not upload.'); } finally { setBusy(0); }
+  };
+  return (
+    <div className="mt-5 rounded-xl border border-red-300/40 bg-red-400/10 p-4">
+      <p className="font-semibold text-red-700">Upload the college ID card again</p>
+      <p className="mt-1 text-xs text-slate-500">The help desk could not verify these ID cards. Upload a clear photo of the front side (name and roll number readable).</p>
+      {list.map((m) => (
+        <div key={m.index} className="mt-3 rounded-lg bg-white/[0.04] p-3 text-sm">
+          <p><b>{m.name}</b> ({m.roll}){m.note && <span className="text-xs text-slate-400"> — {m.note}</span>}</p>
+          <IdUpload file={file[m.index] ?? null} onPick={(f) => setFile((x) => ({ ...x, [m.index]: f }))} />
+          <button onClick={() => send(m.index)} disabled={!file[m.index] || !!busy} className="btn-primary mt-2 !py-1.5 text-xs disabled:opacity-50">{busy === m.index ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />} Upload ID card</button>
+        </div>
+      ))}
+      {err && <p className="mt-2 text-xs text-red-700">{err}</p>}
+    </div>
+  );
+}
+
+/** Each student of a paid team: download the personal consent form, fill in the details and upload the signed form. */
+function ConsentPanel({ teamId, email, c, onDone }: { teamId: string; email: string; c: Consent; onDone: () => void }) {
+  const [f, setF] = useState({ type: c.type || '', parentName: c.parentName, relation: c.relation || 'Father', parentPhone: c.parentPhone, hostel: c.hostel, room: c.room });
+  const [file, setFile] = useState<File | null>(null); const [busy, setBusy] = useState(''); const [err, setErr] = useState(''); const [ok, setOk] = useState('');
+  const done = c.state === 'verified'; const sent = c.state === 'submitted';
+  const download = async () => {
+    setBusy('dl'); setErr('');
+    try { const r = await api<{ name: string; data: string }>({ action: 'consentDownload', teamId, email: email.trim() }); if (!r.ok) throw new Error(r.error);
+      const bin = atob(r.data); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+      Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([a], { type: 'application/pdf' })), download: r.name }).click(); }
+    catch (e) { setErr(e instanceof Error ? e.message : 'Could not download.'); } finally { setBusy(''); }
+  };
+  const submit = async () => {
+    setErr(''); setOk('');
+    if (!f.type) { setErr('Choose day scholar or hosteller.'); return; }
+    if (!/^[6-9]\d{9}$/.test(f.parentPhone.replace(/\D/g, ''))) { setErr('Enter a valid 10-digit mobile number of your parent / guardian.'); return; }
+    if (!file) { setErr('Choose the photo or scan of the signed form.'); return; }
+    setBusy('up');
+    try { const r = await api({ action: 'consentSubmit', teamId, email: email.trim(), ...f, file: await prepareIdCard(file) }); if (!r.ok) throw new Error(r.error); setOk('Consent form uploaded. The organisers will check it.'); onDone(); }
+    catch (e) { setErr(e instanceof Error ? e.message : 'Could not upload.'); } finally { setBusy(''); }
+  };
+  return (
+    <div className="mt-5 rounded-xl border border-white/15 bg-white/[0.04] p-4 text-sm">
+      <p className="font-semibold">Consent form · {c.name} ({c.roll})</p>
+      <p className={`mt-1 text-xs ${done ? 'text-brand-lime' : c.state === 'redo' ? 'text-red-300' : 'text-slate-400'}`}>
+        {done ? '✓ Verified by the organisers. Bring the signed paper form on 8 January.' : sent ? 'Uploaded — waiting for the organisers to check it.' : c.state === 'redo' ? `Please upload again: ${c.note}` : `Not uploaded yet.${c.due ? ` Last date: ${new Date(c.due).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}.` : ''}`}
+      </p>
+      {!done && (
+        <>
+          <button onClick={download} disabled={!!busy} className="btn-ghost mt-3 !py-1.5 text-xs">{busy === 'dl' ? <Loader2 size={14} className="animate-spin" /> : null} Download my consent form (PDF)</button>
+          <div className="mt-3 flex gap-2 text-xs">
+            {([['day', 'Day scholar — parent signs'], ['hostel', 'Hosteller — hostel warden signs']] as const).map(([k, l]) => <button key={k} onClick={() => setF({ ...f, type: k })} className={`flex-1 rounded-xl border px-3 py-2 font-semibold ${f.type === k ? 'border-brand-cyan bg-brand-cyan/10 text-white' : 'border-white/15 text-slate-300'}`}>{l}</button>)}
+          </div>
+          <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <input className={inputCls} placeholder="Parent / guardian name" value={f.parentName} onChange={(e) => setF({ ...f, parentName: e.target.value })} />
+            <select className={inputCls + ' bg-navy-900'} value={f.relation} onChange={(e) => setF({ ...f, relation: e.target.value })}>{['Father', 'Mother', 'Guardian'].map((x) => <option key={x}>{x}</option>)}</select>
+            <input className={inputCls} inputMode="numeric" placeholder="Parent mobile number" value={f.parentPhone} onChange={(e) => setF({ ...f, parentPhone: e.target.value })} />
+          </div>
+          {f.type === 'hostel' && <div className="mt-2 grid grid-cols-2 gap-2"><input className={inputCls} placeholder="College hostel name" value={f.hostel} onChange={(e) => setF({ ...f, hostel: e.target.value })} /><input className={inputCls} placeholder="Room number" value={f.room} onChange={(e) => setF({ ...f, room: e.target.value })} /></div>}
+          <p className="mt-2 text-xs text-slate-400">{f.type === 'hostel' ? 'Hostellers: the hostel warden signs the form. We may also inform your parent.' : 'Day scholars: your parent or guardian signs the form. Our team may call them.'}</p>
+          <label className="mt-2 flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-white/20 px-4 py-3 text-sm text-slate-300 hover:border-brand-cyan/60"><Upload size={16} /> {file ? file.name : 'Photo or scan of the signed form (image or PDF)'}
+            <input type="file" accept="image/*,.pdf" className="hidden" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
+          <button onClick={submit} disabled={!!busy} className="btn-primary mt-3 w-full !py-2 disabled:opacity-60">{busy === 'up' ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />} Upload signed consent form</button>
+        </>
+      )}
+      {err && <p className="mt-2 text-xs text-red-300">{err}</p>}
+      {ok && <p className="mt-2 text-xs text-brand-lime">{ok}</p>}
+    </div>
   );
 }

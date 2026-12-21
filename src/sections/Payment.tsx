@@ -7,8 +7,9 @@ import { head } from '../lib/texts';
 import { t } from '../lib/time';
 import { Reveal, SectionHead } from '../components/ui';
 import { inputCls } from './Register';
+import { Qr } from '../components/Qr';
 
-type Team = { teamId: string; team: string; leader: string; members: number; fee: number; amount: number; state: 'paid' | 'pending' | 'rejected' | 'unpaid'; note: string };
+type Team = { teamId: string; team: string; leader: string; members: number; fee: number; amount: number; state: 'paid' | 'pending' | 'rejected' | 'unpaid'; note: string; closed?: string; payBy?: string; lateRequest?: string; upi?: string };
 type Done = { state: 'paid' | 'pending'; receiptNo?: string };
 
 const rupee = (n: number) => '₹' + Number(n).toLocaleString('en-IN');
@@ -23,7 +24,8 @@ export function Payment({ now }: { now: number }) {
   const ev = EVENT as Record<string, unknown>;
   if (!on(ev.paymentEnabled)) return null;
   const closesAt = t(String(ev.paymentClosesAt || ''));
-  const state = closesAt && now > closesAt ? 'closed' : 'open';
+  // after the last date the section stays: a team given its own time by the organisers can still pay, others can ask for a late payment
+  const state = closesAt && now > closesAt + 30 * 24 * 3600000 ? 'closed' : 'open';
   return (
     <section id="payment" className="section">
       <div className="container-x max-w-5xl">
@@ -44,7 +46,7 @@ export function Payment({ now }: { now: number }) {
 
 function PayDesk() {
   const ev = EVENT as Record<string, unknown>;
-  const qr = on(ev.paymentShowQr) && String(ev.paymentQr || '') ? String(ev.paymentQr) : '';
+  const staticQr = on(ev.paymentShowQr) && String(ev.paymentQr || '') ? String(ev.paymentQr) : '';
   const [id, setId] = useState(''); const [team, setTeam] = useState<Team | null>(null);
   const [email, setEmail] = useState(''); const [utr, setUtr] = useState(''); const [payer, setPayer] = useState(''); const [shot, setShot] = useState<File | null>(null);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [done, setDone] = useState<Done | null>(null);
@@ -90,6 +92,8 @@ function PayDesk() {
             {team.state === 'paid' && <p className="mt-4 flex items-center gap-2 rounded-xl bg-brand-lime/10 p-3 text-sm text-brand-lime"><CheckCircle2 size={16} /> Payment verified — your team is marked paid. The confirmation email (receipt + WhatsApp group link) is sent to the team leader.</p>}
             {team.state === 'pending' && <p className="mt-4 flex items-center gap-2 rounded-xl bg-amber-300/10 p-3 text-sm text-amber-200"><Clock size={16} /> Payment details received — waiting for verification by the organisers. The confirmation email comes after verification.</p>}
             {team.state === 'rejected' && <p className="mt-4 flex items-start gap-2 rounded-xl bg-red-400/10 p-3 text-sm text-red-200"><AlertCircle size={16} className="mt-0.5 shrink-0" /> The last payment could not be verified{team.note ? `: ${team.note}` : ''}. Check your payment app and submit the correct transaction ID below.</p>}
+            {(team.state === 'unpaid' || team.state === 'rejected') && !team.closed && team.payBy && <p className="mt-4 text-sm">Pay by <b>{when(team.payBy)}</b>. <b>Your registration and seat are confirmed only after payment.</b></p>}
+            {team.closed && team.state !== 'paid' && team.state !== 'pending' && <LateRequest team={team} />}
           </motion.div>
         )}</AnimatePresence>
         {err && <p className="mt-4 flex items-center gap-2 rounded-xl border border-red-400/30 bg-red-400/10 px-4 py-3 text-sm text-red-200"><AlertCircle size={16} className="shrink-0" />{err}</p>}
@@ -112,9 +116,22 @@ function PayDesk() {
         ) : (
           <>
             <div className="flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-yellow text-ink"><QrCode size={18} /></span><p className="font-display text-lg font-semibold">2 · Pay with the QR code</p></div>
-            {qr ? (
+            {team?.closed && team.state !== 'paid' ? <p className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-4 text-sm text-slate-400">{team.closed}</p>
+            : team?.upi && on(ev.paymentShowQr) ? (
               <div className="mt-4 flex flex-col items-center gap-3 sm:flex-row sm:items-start">
-                <span className="rounded-2xl border-2 border-ink p-3" style={{ background: '#ffffff' }}><img src={qr} alt="Payment QR code" className="h-56 w-56 object-contain" /></span>
+                <span className="rounded-2xl border-2 border-ink p-3" style={{ background: '#ffffff' }}><Qr text={team.upi} size={224} label={`UPI QR code to pay ${rupee(team.amount)} for ${team.teamId}`} /></span>
+                <div className="text-sm text-slate-300">
+                  <p>Amount (already filled in when you scan): <b className="font-display text-2xl text-brand-lime">{rupee(team.amount)}</b></p>
+                  <p className="mt-1 text-xs text-slate-400">{team.members} members × {rupee(team.fee)} · note: SANKALP2 {team.teamId}</p>
+                  {String(ev.paymentPayee || '') && <p className="mt-2">Payee: <b>{String(ev.paymentPayee)}</b></p>}
+                  {String(ev.paymentUpiId || '') && <p className="mt-1">UPI ID: <b className="font-mono">{String(ev.paymentUpiId)}</b></p>}
+                  <a href={team.upi} className="btn-primary mt-3 !px-4 !py-2 text-sm sm:hidden">Pay {rupee(team.amount)} with a UPI app</a>
+                  <p className="mt-2 text-xs text-slate-400">Scan with any UPI app (GPay, PhonePe, Paytm, bank app) and check the amount before paying. One payment by the team leader for the whole team.</p>
+                </div>
+              </div>
+            ) : staticQr ? (
+              <div className="mt-4 flex flex-col items-center gap-3 sm:flex-row sm:items-start">
+                <span className="rounded-2xl border-2 border-ink p-3" style={{ background: '#ffffff' }}><img src={staticQr} alt="Payment QR code" className="h-56 w-56 object-contain" /></span>
                 <div className="text-sm text-slate-300">
                   {team ? <p>Pay exactly <b className="font-display text-2xl text-brand-lime">{rupee(team.amount)}</b></p> : <p className="text-slate-400">Find your team first to see the exact amount.</p>}
                   {String(ev.paymentPayee || '') && <p className="mt-2">Payee: <b>{String(ev.paymentPayee)}</b></p>}
@@ -122,13 +139,14 @@ function PayDesk() {
                   <p className="mt-2 text-xs text-slate-400">Scan with any UPI app (GPay, PhonePe, Paytm, bank app). One payment by the team leader for the whole team.</p>
                 </div>
               </div>
-            ) : <p className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-4 text-sm text-slate-400">The payment QR code is not shown right now. Please check again later or contact the help desk.</p>}
+            ) : <p className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-4 text-sm text-slate-400">{team ? 'The payment QR code is not shown right now. Please check again later or contact the help desk.' : 'Find your team in step 1 to see the QR code with your exact amount.'}</p>}
             {String(ev.paymentNote || '') && <p className="mt-3 text-xs text-slate-400">{String(ev.paymentNote)}</p>}
             {String(ev.paymentClosesAt || '') && <p className="mt-2 text-xs text-slate-500">Last date to pay: <b className="text-slate-300">{when(String(ev.paymentClosesAt))}</b></p>}
 
             <div className="mt-6 flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-yellow text-ink"><Receipt size={18} /></span><p className="font-display text-lg font-semibold">3 · Enter the transaction ID</p></div>
             {!team ? <p className="mt-3 text-sm text-slate-400">Find your team in step 1 first.</p>
-              : team.state === 'paid' || team.state === 'pending' ? <p className="mt-3 text-sm text-slate-400">Nothing more to do here for {team.teamId}.</p> : (
+              : team.state === 'paid' || team.state === 'pending' ? <p className="mt-3 text-sm text-slate-400">Nothing more to do here for {team.teamId}.</p>
+              : team.closed ? <p className="mt-3 text-sm text-slate-400">Payment is closed for this team.</p> : (
               <div className="mt-4 space-y-3">
                 <input className={inputCls} type="email" placeholder="Team leader email (receipt is sent here)" value={email} onChange={(e) => setEmail(e.target.value)} />
                 <input className={inputCls + ' font-mono uppercase tracking-wider'} placeholder="Transaction ID / UTR (12 digits)" value={utr} onChange={(e) => setUtr(e.target.value)} />
@@ -144,6 +162,28 @@ function PayDesk() {
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+/** After the last date: the team leader can ask the organisers once, with a reason, to pay late. Only the admin approves. */
+function LateRequest({ team }: { team: Team }) {
+  const [email, setEmail] = useState(''); const [reason, setReason] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [done, setDone] = useState(false);
+  if (team.lateRequest) return <p className="mt-4 rounded-xl bg-white/[0.05] p-3 text-sm text-slate-300">Late payment request: <b>{team.lateRequest}</b>. {team.lateRequest === 'pending' ? 'The organisers will decide and email the team leader.' : ''}</p>;
+  if (done) return <p className="mt-4 flex items-center gap-2 rounded-xl bg-brand-lime/10 p-3 text-sm text-brand-lime"><CheckCircle2 size={16} /> Request sent. The organisers will decide and email the team leader.</p>;
+  const send = async () => {
+    setErr(''); setBusy(true);
+    try { const r = await api({ action: 'payLateRequest', teamId: team.teamId, email: email.trim(), reason: reason.trim() }); if (!r.ok) throw new Error(r.error); setDone(true); }
+    catch (e) { setErr(e instanceof Error ? e.message : 'Could not send.'); } finally { setBusy(false); }
+  };
+  return (
+    <div className="mt-4 rounded-xl border border-amber-300/40 bg-amber-300/10 p-4 text-sm">
+      <p className="font-semibold text-amber-800">{team.closed}</p>
+      <p className="mt-1 text-xs text-slate-500">Team leader only, one request per team. Give a valid reason; the organisers decide.</p>
+      <input className={inputCls + ' mt-3'} type="email" placeholder="Team leader email" value={email} onChange={(e) => setEmail(e.target.value)} />
+      <textarea className={inputCls + ' mt-2'} rows={3} placeholder="Reason for the late payment" value={reason} onChange={(e) => setReason(e.target.value)} />
+      {err && <p className="mt-2 text-xs text-red-700">{err}</p>}
+      <button onClick={send} disabled={busy || !/@/.test(email) || reason.trim().length < 10} className="btn-primary mt-3 !py-2 disabled:opacity-50">{busy ? <Loader2 size={14} className="animate-spin" /> : null} Ask for a late payment</button>
     </div>
   );
 }

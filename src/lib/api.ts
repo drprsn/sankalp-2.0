@@ -31,7 +31,7 @@ export const SETTING_KEYS = [
   'prizePool', 'feePerParticipant', 'prizeNote', 'tagline', 'logo', 'logoSmall',
   'heroLead', 'aboutLead', 'footerTagline', 'changeRequestsCloseAt', 'introEnabled', 'registrationPaused', 'registrationForceOpen', 'venue', 'datesLabel',
   'mentorChoiceEnabled', 'mentorCap', 'showSubmissions', 'showEventScores', 'missionLead', 'deptList',
-  'pptChangeEnabled', 'pptChangeCloseAt', 'pptUploadCloseAt',
+  'pptChangeEnabled', 'pptChangeCloseAt', 'pptUploadCloseAt', 'teamDashInMenu', 'consentEnabled', 'consentDueAt',
 ] as const;
 /** Fee payment settings: always taken from the latest server copy (an empty or hidden value goes back to the default). */
 export const PAY_KEYS = ['paymentEnabled', 'paymentShowQr', 'paymentQr', 'paymentUpiId', 'paymentPayee', 'paymentNote', 'paymentClosesAt', 'paymentAllowWaitlisted'] as const;
