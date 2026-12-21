@@ -370,3 +370,16 @@ Admin → Registrations → **Round 1 results · shortlist**:
 Emails carry **no QR code**. The shortlisted email gives the amount and the link to the website's Fee payment section; there the team enters its Team ID and sees its exact amount and the QR. Turn on the Fee payment section (Payments tab) before step 3.
 
 After pasting Code.gs: run `setup()` once, then Deploy → Manage deployments → Edit → New version. Existing registrations are not changed.
+
+## Update 37 — event-day problems in the team dashboard, Survivathon login, parent calls, QR
+
+- **Shortlist panel**: every group shows how many 2-, 3- and 4-member teams it has (step 1, saved results, email step).
+- **Team dashboard login**: Team ID + the 6-digit code emailed to the team leader (the leader's email still works too).
+- **Survivathon**: team leader only, with the same Team ID + dashboard code. Member emails no longer open it. Admin test codes (Progress → Test the team dashboard) work for both.
+- **Event-day problems** (Admin → **Event problems**): add the problems there. They are never sent to the public website. At *Problems open in team dashboards at* (Settings or the Event problems tab) every shortlisted team sees all departments' problems in its dashboard and may pick any one within *Minutes to choose* (default 60; *Open now* and *Give more time* buttons). After the team confirms, the choice is locked, the other problems disappear and the dashboard shows only that problem, its checkpoints, a progress bar and alerts. Only the admin can set, change or clear a team's problem. Stored in the new column **Event problem (JSON)** at the end of Registrations. Round 2 judges and the crew see the chosen problem.
+- **Alerts** (Admin → Event problems): messages shown at the top of team dashboards, to all teams or chosen Team IDs, now or from a set time. Dashboards also remind teams of time left to choose, checkpoints due and GitHub not verified.
+- **Consent form PDF**: MVGR and SANKALP logos at the top (from `/logos/*-pdf.png` on the website — push the website first), a medicines and health box (the parent makes sure the student carries any medicines), a parent mobile line and the help desk names and numbers (Admin → Help desk). New text boxes in Admin → Consent forms.
+- **Parent calls by the crew**: Admin → Crew & duties → *Parent calls (teams)*: `all` or Team IDs / ranges (`201-230, 245`). Only that person sees those parents' names and numbers (from the consent forms) at /crew and records each call (reached / not reached + note). The same call log appears in Admin → Consent forms and on /consent.
+- **Payment QR**: larger and sharper (whole pixels, proper white border), *Enlarge QR* full-screen view and *Download QR*. Under the QR: "your UPI app must show the name …" — set **Account holder name** in Settings exactly as UPI apps show it after scanning.
+
+After pasting Code.gs: run `setup()` once (adds the new column; existing rows are not changed), then Deploy → Manage deployments → Edit → New version.

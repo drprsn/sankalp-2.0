@@ -6,7 +6,7 @@ type Call = <T = Record<string, unknown>>(body: Record<string, unknown>) => Prom
 type SaveKey = (key: string, value: unknown) => Promise<boolean>;
 type Cfg = Record<string, unknown> & { settings?: Record<string, unknown> };
 type Person = { roll: string; name: string; dept: string; phone: string; level: string; role: string; func: string; custom: boolean; blocked: boolean };
-export type Duty = { duty?: string; place?: string; shift?: string; note?: string };
+export type Duty = { duty?: string; place?: string; shift?: string; note?: string; calls?: string };
 const inp = 'w-full rounded-lg border border-white/15 bg-white/5 px-2 py-1.5 text-xs text-white placeholder:text-slate-500 focus:border-brand-cyan/70 focus:outline-none';
 
 /**
@@ -21,7 +21,7 @@ export function CrewTab({ call, cfg, saveKey, saveSettings }: { call: Call; cfg:
   const load = useCallback(async () => { const r = await call<{ people: Person[]; duty: Record<string, Duty> }>({ action: 'crewAdmin' }); if (r) { setPeople(r.people); setDuty(r.duty ?? {}); setDirty(false); } }, [call]);
   useEffect(() => { load(); }, [load]);
   const set = (roll: string, p: Duty) => { setDuty((d) => ({ ...d, [roll]: { ...(d[roll] ?? {}), ...p } })); setDirty(true); };
-  const save = async () => { const clean: Record<string, Duty> = {}; Object.entries(duty).forEach(([k, v]) => { if (v.duty || v.place || v.shift || v.note) clean[k] = v; }); if (await saveKey('crewDuty', clean)) { setMsg('Duties saved. Each person sees them at /crew.'); setDirty(false); } };
+  const save = async () => { const clean: Record<string, Duty> = {}; Object.entries(duty).forEach(([k, v]) => { if (v.duty || v.place || v.shift || v.note || v.calls) clean[k] = v; }); if (await saveKey('crewDuty', clean)) { setMsg('Duties saved. Each person sees them at /crew.'); setDirty(false); } };
   const auth = async (p: Person, body: Record<string, unknown>) => { if (await call({ action: 'crewSetAuth', roll: p.roll, ...body })) { await load(); setMsg('Saved.'); } };
   const levels = ['All', ...new Set((people ?? []).map((p) => p.level))];
   const shown = useMemo(() => (people ?? []).filter((p) => (lvl === 'All' || p.level === lvl) && (!q || `${p.name} ${p.roll} ${p.dept} ${duty[p.roll]?.duty ?? ''} ${duty[p.roll]?.place ?? ''}`.toLowerCase().includes(q.toLowerCase()))), [people, lvl, q, duty]);
@@ -31,7 +31,7 @@ export function CrewTab({ call, cfg, saveKey, saveSettings }: { call: Call; cfg:
     <div className="space-y-5">
       <div>
         <p className="font-display text-xl font-semibold">Crew &amp; duties (student organisers, coordinators, volunteers)</p>
-        <p className="mt-1 text-sm text-slate-400">The list comes from Team &amp; faculty (people in the student levels <b>with a roll number</b>). Give each person a duty, a place (lab / desk / room) and a shift for the hackathon day. They log in at <b>{location.origin}/crew</b> with their <b>roll number</b> as username; the password is also the roll number unless you set another one. They can only view: their own duty and the crew contact list (name, roll number, department, phone — no photos).</p>
+        <p className="mt-1 text-sm text-slate-400">The list comes from Team &amp; faculty (people in the student levels <b>with a roll number</b>). Give each person a duty, a place (lab / desk / room) and a shift for the hackathon day. They log in at <b>{location.origin}/crew</b> with their <b>roll number</b> as username; the password is also the roll number unless you set another one. They can only view: their own duty and the crew contact list (name, roll number, department, phone — no photos). <b>Parent calls:</b> type <b>all</b> or Team IDs / ranges (e.g. <b>201-230, 245</b>) for the people who call parents. Only they see those parents’ names and numbers (from the consent forms) on /crew, and they record each call; you and the consent team see the same call log in Consent forms.</p>
         <div className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-3 text-sm">
           <span>Crew login: <b className={on ? 'text-brand-lime' : 'text-amber-300'}>{on ? 'OPEN' : 'closed'}</b></span>
           <button onClick={() => saveSettings({ ...st, crewEnabled: !on })} className="btn-ghost !px-3 !py-1.5 text-xs">{on ? 'Close' : 'Open'}</button>
@@ -53,8 +53,8 @@ export function CrewTab({ call, cfg, saveKey, saveSettings }: { call: Call; cfg:
       <datalist id="crew-duties">{duties.map((p) => <option key={p} value={p} />)}</datalist>
       {!people ? <p className="flex items-center gap-2 text-sm text-slate-400"><Loader2 size={14} className="animate-spin" /> Loading…</p> : (
         <div className="overflow-x-auto rounded-2xl border border-white/10">
-          <table className="w-full min-w-[1100px] text-left text-sm">
-            <thead className="bg-white/5 text-xs uppercase tracking-wider text-slate-400"><tr>{['Person', 'Level', 'Duty on hackathon day', 'Place / seat', 'Shift', 'Note', 'Login'].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr></thead>
+          <table className="w-full min-w-[1250px] text-left text-sm">
+            <thead className="bg-white/5 text-xs uppercase tracking-wider text-slate-400"><tr>{['Person', 'Level', 'Duty on hackathon day', 'Place / seat', 'Shift', 'Parent calls (teams)', 'Note', 'Login'].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr></thead>
             <tbody className="divide-y divide-white/5">
               {shown.map((p) => { const d = duty[p.roll] ?? {}; return (
                 <tr key={p.roll}>
@@ -63,6 +63,7 @@ export function CrewTab({ call, cfg, saveKey, saveSettings }: { call: Call; cfg:
                   <td className="px-3 py-1.5"><input className={inp} list="crew-duties" value={d.duty ?? ''} onChange={(e) => set(p.roll, { duty: e.target.value })} placeholder="e.g. Registration desk" /></td>
                   <td className="px-3 py-1.5"><input className={inp} list="crew-places" value={d.place ?? ''} onChange={(e) => set(p.roll, { place: e.target.value })} placeholder="e.g. Turing Lab" /></td>
                   <td className="px-3 py-1.5"><input className={inp} value={d.shift ?? ''} onChange={(e) => set(p.roll, { shift: e.target.value })} placeholder="e.g. 8 Jan 12 PM – 10 PM" /></td>
+                  <td className="px-3 py-1.5"><input className={inp} value={d.calls ?? ''} onChange={(e) => set(p.roll, { calls: e.target.value })} placeholder="all · 201-230 · 245" title="Teams whose parents this person calls: all, or Team IDs / ranges. They see those parents' numbers on /crew and record each call." /></td>
                   <td className="px-3 py-1.5"><input className={inp} value={d.note ?? ''} onChange={(e) => set(p.roll, { note: e.target.value })} /></td>
                   <td className="px-3 py-1.5 text-xs">
                     <span className={p.blocked ? 'text-red-300' : p.custom ? 'text-brand-lime' : 'text-slate-400'}>{p.blocked ? 'Blocked' : p.custom ? 'Own password' : 'Password = roll no.'}</span>
@@ -73,7 +74,7 @@ export function CrewTab({ call, cfg, saveKey, saveSettings }: { call: Call; cfg:
                     </div>
                   </td>
                 </tr>); })}
-              {!shown.length && <tr><td colSpan={7} className="px-3 py-8 text-center text-slate-400">No student organisers with a roll number yet. Add them in Team &amp; faculty (student levels) with the roll number filled in.</td></tr>}
+              {!shown.length && <tr><td colSpan={8} className="px-3 py-8 text-center text-slate-400">No student organisers with a roll number yet. Add them in Team &amp; faculty (student levels) with the roll number filled in.</td></tr>}
             </tbody>
           </table>
         </div>

@@ -27,7 +27,7 @@ export async function apiGet<T = Record<string, unknown>>(params: Record<string,
 
 /** Settings that the admin panel can change. */
 export const SETTING_KEYS = [
-  'registrationOpens', 'registrationCloses', 'resultsPublishAt', 'dayRevealAt', 'start', 'end',
+  'registrationOpens', 'registrationCloses', 'resultsPublishAt', 'dayRevealAt', 'daySelectMinutes', 'start', 'end',
   'prizePool', 'feePerParticipant', 'prizeNote', 'tagline', 'logo', 'logoSmall',
   'heroLead', 'aboutLead', 'footerTagline', 'changeRequestsCloseAt', 'introEnabled', 'registrationPaused', 'registrationForceOpen', 'venue', 'datesLabel',
   'mentorChoiceEnabled', 'mentorCap', 'showSubmissions', 'showEventScores', 'missionLead', 'deptList',

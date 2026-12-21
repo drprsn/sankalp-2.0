@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { AlertTriangle, ArrowRight, Check, ChevronLeft, ChevronRight, Copy, FileDown, Lock, Search, Unlock, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { EVENT, LINKS } from '../config/event';
-import { DAY_PER_TRACK, DAY_PROBLEMS, SCREENING_PROBLEMS, TRACKS, type Problem } from '../data/problems';
+import { SCREENING_PROBLEMS, TRACKS, type Problem } from '../data/problems';
 import { Reveal, SectionHead } from '../components/ui';
 import { fmtDay, splitDuration, t } from '../lib/time';
 
@@ -70,9 +70,12 @@ function Card({ p, onOpen }: { p: Problem; onOpen: () => void }) {
   );
 }
 
-function EventDay({ now, onOpen }: { now: number; onOpen: (p: Problem) => void }) {
-  const revealed = now >= t(EVENT.dayRevealAt) && DAY_PROBLEMS.length > 0;
+/* Event-day problem statements are never listed on the public website. At the reveal time they open only in each
+   shortlisted team's dashboard (Team ID + access code), where the team picks one within the time set by the admin. */
+function EventDay({ now }: { now: number; onOpen?: (p: Problem) => void }) {
+  const revealed = now >= t(EVENT.dayRevealAt);
   const d = splitDuration(t(EVENT.dayRevealAt) - now);
+  const mins = Number((EVENT as Record<string, unknown>).daySelectMinutes) || 60;
   return (
     <Reveal className="mt-20">
       <div className="relative overflow-hidden rounded-[2rem] border border-white/10 bg-gradient-to-br from-navy-800 via-navy-900 to-navy-800 p-6 sm:p-10">
@@ -80,13 +83,14 @@ function EventDay({ now, onOpen }: { now: number; onOpen: (p: Problem) => void }
         <div className="relative flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-2xl">
             <p className="eyebrow flex items-center gap-2">{revealed ? <Unlock size={14} /> : <Lock size={14} />} Round 2 · Event-day problem statements</p>
-            <h3 className="mt-3 font-display text-3xl font-bold sm:text-4xl">{revealed ? 'Revealed! Pick one — no changes after this.' : 'The real challenge is still locked'}</h3>
+            <h3 className="mt-3 font-display text-3xl font-bold sm:text-4xl">{revealed ? 'Open now in your team dashboard' : 'The real challenge is still locked'}</h3>
             <p className="mt-3 text-slate-300">
-              Original problem statements are released only on <b className="text-white">{fmtDay(EVENT.dayRevealAt)} at 1:40 PM</b>, at the briefing.
-              Every department gets the <b className="text-white">same number ({DAY_PER_TRACK} each, {DAY_PER_TRACK * TRACKS.length} in total)</b>. Your Round 1 problem is not reused.
+              Original problem statements open on <b className="text-white">{fmtDay(EVENT.dayRevealAt)}</b> only inside each shortlisted team’s <b className="text-white">team dashboard</b> (Team ID + the access code emailed to the team leader). They are not shown on this website.
+              Every team sees the problems of <b className="text-white">all departments</b> and can pick <b className="text-white">any one</b>, whatever its branch, within <b className="text-white">{mins} minutes</b>. Once confirmed, the choice is locked — strictly no change. Your Round 1 problem is not reused.
             </p>
+            {revealed && <a href="/team" className="btn-primary mt-5 inline-flex">Open the team dashboard</a>}
           </div>
-          {!revealed && now < t(EVENT.dayRevealAt) && (
+          {!revealed && (
             <div className="flex gap-2 font-mono">
               {[['days', d.days], ['hrs', d.hours], ['min', d.minutes], ['sec', d.seconds]].map(([l, v]) => (
                 <span key={l as string} className="min-w-[64px] rounded-2xl border border-white/10 bg-white/5 px-3 py-2 text-center">
@@ -97,27 +101,16 @@ function EventDay({ now, onOpen }: { now: number; onOpen: (p: Problem) => void }
           )}
         </div>
 
-        <div className="relative mt-8 grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-9">
-          {revealed
-            ? DAY_PROBLEMS.map((p) => (
-                <button key={p.id} onClick={() => onOpen(p)} className="rounded-2xl border bg-white/[0.05] p-4 text-left transition hover:-translate-y-1 hover:bg-white/10" style={{ borderColor: colorOf(p) + '66' }}>
-                  <span className="font-mono text-[11px] font-bold" style={{ color: '#0B1D30' }}>{p.id}</span>
-                  <p className="mt-2 line-clamp-3 text-sm font-semibold">{p.title}</p>
-                </button>
-              ))
-            : TRACKS.map((tr, i) => (
-                <div key={tr.name} className="space-y-3">
-                  {Array.from({ length: DAY_PER_TRACK }, (_, k) => (
-                    <motion.div key={k} initial={{ rotateY: 90, opacity: 0 }} whileInView={{ rotateY: 0, opacity: 1 }} viewport={{ once: true }} transition={{ delay: i * 0.06 + k * 0.03, duration: 0.5 }}
-                      className="group relative flex h-24 flex-col items-center justify-center overflow-hidden rounded-2xl border border-dashed border-white/15 bg-white/[0.03]">
-                      <span className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/10 to-transparent transition duration-700 group-hover:translate-x-full" />
-                      <Lock size={18} />
-                      <span className="mt-2 font-mono text-[11px] font-bold">D-{tr.code}-0{k + 1}</span>
-                      <span className="text-[10px] text-slate-500">{tr.name}</span>
-                    </motion.div>
-                  ))}
-                </div>
-              ))}
+        <div className="relative mt-8 grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-10">
+          {TRACKS.map((tr, i) => (
+            <motion.div key={tr.name} initial={{ rotateY: 90, opacity: 0 }} whileInView={{ rotateY: 0, opacity: 1 }} viewport={{ once: true }} transition={{ delay: i * 0.06, duration: 0.5 }}
+              className="group relative flex h-24 flex-col items-center justify-center overflow-hidden rounded-2xl border border-dashed border-white/15 bg-white/[0.03]">
+              <span className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/10 to-transparent transition duration-700 group-hover:translate-x-full" />
+              <Lock size={18} />
+              <span className="mt-2 font-mono text-[11px] font-bold">{tr.code}</span>
+              <span className="text-[10px] text-slate-500">team dashboard</span>
+            </motion.div>
+          ))}
         </div>
       </div>
     </Reveal>

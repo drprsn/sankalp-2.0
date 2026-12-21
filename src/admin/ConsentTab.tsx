@@ -94,7 +94,7 @@ export function ConsentBoard({ load, update, file, refreshEvery }: {
   );
 }
 
-const TEXT_FIELDS: [string, string, number][] = [['title', 'Title', 1], ['intro', 'Line under the title (event and dates)', 2], ['body', 'Main text — placeholders: {studentName} {roll} {branch} {year} {teamId} {teamName}', 9], ['hostel', 'Hosteller box', 2], ['parentSign', 'Parent signature line', 2], ['wardenSign', 'Warden signature line', 2], ['studentSign', 'Student signature line', 1]];
+const TEXT_FIELDS: [string, string, number][] = [['title', 'Title', 1], ['intro', 'Line under the title (event and dates)', 2], ['body', 'Main text — placeholders: {studentName} {roll} {branch} {year} {teamId} {teamName}', 9], ['medical', 'Medicines and health box (help desk numbers are added below it on the form)', 3], ['hostel', 'Hosteller box', 2], ['parentContact', 'Parent mobile number line', 1], ['parentSign', 'Parent signature line', 2], ['wardenSign', 'Warden signature line', 2], ['studentSign', 'Student signature line', 1]];
 
 /** Admin → Consent forms: the form text, emails to students, tracking, consent team logins. */
 export function ConsentTab({ call, cfg, saveKey, saveSettings }: { call: Call; cfg: Cfg; saveKey: SaveKey; saveSettings: (s: Record<string, unknown>) => Promise<void> }) {

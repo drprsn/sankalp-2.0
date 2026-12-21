@@ -32,7 +32,7 @@ const MKEYS = ['name', 'roll', 'branch', 'batch', 'year', 'section', 'phone', 'e
 
 const REG_HEADERS = ['Team ID', 'Submitted at', 'Team name', 'Problem ID', 'Problem title', 'Team size']
   .concat([1, 2, 3, 4].flatMap((i) => MF.map((f) => 'M' + i + ' ' + f)))
-  .concat(['All roll numbers', 'Team folder', 'PPT link', 'Status', 'Fee paid', 'Modification', 'Emailed', 'Notes', 'Mentor', 'Mentor dept', 'Dashboard code', 'GitHub check', 'PPT change', 'Payment status', 'Transaction ID', 'Payment (JSON)', 'Round 1 rank', 'Round 1 score', 'ID check (JSON)', 'PPT view (PDF)', 'Consent (JSON)']);
+  .concat(['All roll numbers', 'Team folder', 'PPT link', 'Status', 'Fee paid', 'Modification', 'Emailed', 'Notes', 'Mentor', 'Mentor dept', 'Dashboard code', 'GitHub check', 'PPT change', 'Payment status', 'Transaction ID', 'Payment (JSON)', 'Round 1 rank', 'Round 1 score', 'ID check (JSON)', 'PPT view (PDF)', 'Consent (JSON)', 'Event problem (JSON)']);
 const JURY_HEADERS = ['Username', 'Name', 'Designation', 'Rounds', 'Salt', 'Hash', 'Active', 'Created', 'Type', 'Locations (JSON)'];
 /** Evaluation venues for Round 2 (admin-editable in Content → Lab locations). Round 1 is online. */
 const DEFAULT_LABS = ['Babbage Lab', 'Codd Lab', 'Panini Lab', 'Turing Lab', 'Lee Lab'];
@@ -617,9 +617,9 @@ function publicConfig_() {
   const res = { ok: true, config: { settings: pub } };
   // private keys: never sent to the website (logins, password hashes, duties, assignments, templates)
   const hidden = ['settings', 'dayProblems', 'judgeAssign', 'finalOverride', 'viewers', 'finance', 'helpdesk', 'studentShow', 'emailTemplates', 'survivathon', 'svHosts', 'svBonus', 'svRuns',
-    'consentTeam', 'consentText', 'crewAuth', 'crewDuty', 'certs', 'certSigners', 'certDesigns'];
+    'consentTeam', 'consentText', 'crewAuth', 'crewDuty', 'certs', 'certSigners', 'certDesigns', 'teamAlerts'];
   Object.keys(cfg).forEach((k) => { if (hidden.indexOf(k) < 0) res.config[k] = cfg[k]; });
-  if (cfg.dayProblems && now_() >= ms_(s.dayRevealAt, Infinity)) res.config.dayProblems = cfg.dayProblems;
+  // Event-day problem statements are never sent to the public website: teams see them only in the team dashboard.
   // student contact numbers are public only when the student agreed (showPhone)
   // Team fields: the admin decides which details appear (config memberFields; older studentShow still honoured).
   const mf = cfg.memberFields || {}; const ss = cfg.studentShow || {};
@@ -722,6 +722,8 @@ function doPost(e) {
     if (a === 'svHostData') return out_(svHostData_(b));
     if (a === 'svHostControl') { lock.waitLock(20000); return out_(svHostControl_(b)); }
     if (a === 'teamData') return out_(teamData_(b));
+    if (a === 'teamPickProblem') { lock.waitLock(20000); return out_(teamPickProblem_(b)); }
+    if (a === 'crewParentCall') { lock.waitLock(20000); return out_(crewParentCall_(b)); }
     // Update 34: payments, jury PDF, help desk ID check, consent forms, crew, certificates (public parts)
     if (a === 'payLateRequest') { lock.waitLock(20000); return out_(payLateRequest_(b)); }
     if (a === 'judgePpt') return out_(judgePpt_(b));
@@ -786,6 +788,8 @@ function doPost(e) {
     if (a === 'sendResults') { lock.waitLock(28000); return out_(sendResults_(b)); }
     if (a === 'syncScoreTabs') { lock.waitLock(25000); return out_(syncScoreTabs_()); }
     if (a === 'listProgress') return out_(listProgress_());
+    if (a === 'dayAdmin') return out_(dayAdmin_());
+    if (a === 'daySet') { lock.waitLock(20000); return out_(daySet_(b)); }
     if (a === 'sendDashCodes') { lock.waitLock(25000); return out_(sendDashCodes_(b)); }
     if (a === 'reverifyRepos') { lock.waitLock(25000); return out_(reverifyRepos_(b)); }
     if (a === 'passwordOtp') return out_(passwordOtp_(b));
@@ -1381,8 +1385,9 @@ function judgeData_(b) {
   const seen = viewedBy_(j.username, round);
   return {
     ok: true, judge: j, round, criteria: criteria_()[round], assignedCount: mineIds.length,
-    teams: teams.map((r) => ({ teamId: r['Team ID'], team: r['Team name'], problemId: r['Problem ID'], problemTitle: r['Problem title'], size: r['Team size'],
-      branches: members_(r).map((m) => m.branch), github: (fin[r['Team ID']] || {}).github || '', demo: (fin[r['Team ID']] || {}).demo || '', githubStatus: ghOf_(r).status || 'none', locked: round === 'final' && !finalOpen_(r), ppt: fileId_(r['PPT link']) ? 'inline' : '', viewed: !!seen[r['Team ID']], mine: mine[r['Team ID']] || null })),
+    // Round 2: the event-day problem the team chose (Round 1: the screening problem)
+    teams: teams.map((r) => { const ev = round === 'round1' ? {} : dayOf_(r); return { teamId: r['Team ID'], team: r['Team name'], problemId: ev.id || r['Problem ID'], problemTitle: ev.id ? ev.title : r['Problem title'], size: r['Team size'],
+      branches: members_(r).map((m) => m.branch), github: (fin[r['Team ID']] || {}).github || '', demo: (fin[r['Team ID']] || {}).demo || '', githubStatus: ghOf_(r).status || 'none', locked: round === 'final' && !finalOpen_(r), ppt: fileId_(r['PPT link']) ? 'inline' : '', viewed: !!seen[r['Team ID']], mine: mine[r['Team ID']] || null }; }),
   };
 }
 
@@ -1499,7 +1504,7 @@ function crewTeams_() {
     venue[t] = venue[t] || {}; venue[t][rd] = venue[t][rd] || []; if (venue[t][rd].indexOf(l) < 0) venue[t][rd].push(l);
   })));
   return regs_().filter((r) => r['Status'] === 'Shortlisted').map((r) => ({
-    teamId: r['Team ID'], team: r['Team name'], problemId: r['Problem ID'], problemTitle: r['Problem title'], size: members_(r).length, paid: isPaid_(r),
+    teamId: r['Team ID'], team: r['Team name'], problemId: dayOf_(r).id || r['Problem ID'], problemTitle: dayOf_(r).id ? dayOf_(r).title : r['Problem title'], size: members_(r).length, paid: isPaid_(r),
     members: members_(r).map((m) => ({ name: m.name, branch: m.branch, year: m.year })),
     venues: { day1: ((venue[r['Team ID']] || {}).day1 || []).join(', '), day2: ((venue[r['Team ID']] || {}).day2 || []).join(', '), final: ((venue[r['Team ID']] || {}).final || []).join(', ') },
   })).sort((a, b) => String(a.teamId).localeCompare(String(b.teamId)));
@@ -1515,8 +1520,8 @@ function newDashCode_(r) {
   return code;
 }
 function dashCodeHtml_(r, code) {
-  return '<p><b>Team dashboard (team leader only)</b><br>Link: <a href="' + SITE_URL + '/team">' + SITE_URL + '/team</a><br>Login email: <b>' + esc_(leaderEmail_(r)[0] || '') + '</b><br>Access code: <b style="font-size:18px;letter-spacing:3px">' + code + '</b></p>' +
-    '<p>Use the dashboard during the 24 hours to post progress at each checkpoint and to submit your public GitHub repository at the end. Keep the code private; if you lose it, ask the organisers to resend it.</p>';
+  return '<p><b>Team dashboard (team leader only)</b><br>Link: <a href="' + SITE_URL + '/team">' + SITE_URL + '/team</a><br>Team ID: <b>' + esc_(r['Team ID']) + '</b><br>Access code: <b style="font-size:18px;letter-spacing:3px">' + code + '</b></p>' +
+    '<p>On 8 January the <b>event-day problem statements</b> open only in this dashboard: choose one within the time given (any department’s problem). The choice is final and cannot be changed. Use the dashboard during the 24 hours to post progress at each checkpoint and to submit your public GitHub repository at the end. The same Team ID and code also open <b>Survivathon</b> (team leader only). Keep the code private; if you lose it, ask the organisers to resend it.</p>';
 }
 /** Admin: email a (new) dashboard code to the leader of each given shortlisted team, or to every shortlisted team without a code. */
 function sendDashCodes_(b) {
@@ -1529,18 +1534,32 @@ function sendDashCodes_(b) {
   });
   return { ok: true, sent, failed, quotaLeft: MailApp.getRemainingDailyQuota() };
 }
+/**
+ * Team leader credentials, shared by the team dashboard and Survivathon: Team ID (or the leader's email) + the 6-digit
+ * dashboard code emailed to the leader. Also accepts the admin's test codes (Progress → Test the team dashboard).
+ */
+function dashAuth_(who, code) {
+  who = clean_(who, 120).toLowerCase().replace(/\s+/g, ''); code = String(code || '').replace(/\D/g, '');
+  if (!who || code.length !== 6) return null;
+  const byMail = /@/.test(who); const all = regs_();
+  const tests = dashTests_();
+  const tk = Object.keys(tests).filter((k) => tests[k].exp >= now_() && (byMail ? k === who : String(tests[k].teamId).toLowerCase() === who));
+  for (let i = 0; i < tk.length; i++) {
+    const t = tests[tk[i]];
+    if (hash_(t.salt, code) === t.hash) { const r = all.find((x) => x['Team ID'] === t.teamId); if (r) return { r, test: true }; }
+  }
+  const r = all.find((x) => x['Status'] === 'Shortlisted' && (byMail ? (leaderEmail_(x)[0] || '') === who : String(x['Team ID']).toLowerCase() === who));
+  const parts = String(r ? r['Dashboard code'] || '' : '').split(':');
+  if (!r || !parts[0] || hash_(parts[0], code) !== parts[1]) return null;
+  return { r, test: false };
+}
 function teamLogin_(b) {
   const c = CacheService.getScriptCache(); const fails = Number(c.get('tfails') || 0);
   if (fails >= 30) return { ok: false, error: 'Too many attempts. Try again in 10 minutes.' };
-  const email = clean_(b.email, 120).toLowerCase(); const code = String(b.code || '').replace(/\D/g, '');
-  const test = dashTestLogin_(email, code); // admin's test access (any email, 24 hours)
-  if (test) { const tk = Utilities.getUuid(); c.put('ttok_' + tk, 'TEST:' + test, 6 * 3600); return { ok: true, token: tk, test: true }; }
-  const r = regs_().find((x) => x['Status'] === 'Shortlisted' && (leaderEmail_(x)[0] || '') === email);
-  const stored = r ? String(r['Dashboard code'] || '') : '';
-  const [salt, h] = stored.split(':');
-  if (!r || !salt || hash_(salt, code) !== h) { c.put('tfails', String(fails + 1), 600); Utilities.sleep(700); return { ok: false, error: 'Wrong email or access code. Only the team leader of a shortlisted team can log in. Lost the code? Ask the organisers to resend it.' }; }
-  const token = Utilities.getUuid(); c.put('ttok_' + token, r['Team ID'], 12 * 3600);
-  return { ok: true, token };
+  const a = dashAuth_(b.teamId || b.email, b.code);
+  if (!a) { c.put('tfails', String(fails + 1), 600); Utilities.sleep(700); return { ok: false, error: 'Wrong Team ID or access code. Only the team leader of a shortlisted team can log in, with the code emailed to the leader. Lost the code? Ask the organisers to resend it.' }; }
+  const token = Utilities.getUuid(); c.put('ttok_' + token, (a.test ? 'TEST:' : '') + a.r['Team ID'], a.test ? 6 * 3600 : 12 * 3600);
+  return { ok: true, token, test: a.test || undefined };
 }
 function team_(token) {
   let id = token && CacheService.getScriptCache().get('ttok_' + token);
@@ -1554,7 +1573,8 @@ function team_(token) {
 function teamData_(b) {
   const r = team_(b.token);
   const mine = {}; table_(SH.PROG, PROG_HEADERS).forEach((x) => { if (x['Team ID'] === r['Team ID']) { try { mine[x['Checkpoint']] = { data: JSON.parse(x['Data (JSON)']), updated: x['Updated'], late: x['Late'] === true }; } catch (e) { /* skip */ } } });
-  return { ok: true, now: new Date().toISOString(), team: { teamId: r['Team ID'], name: r['Team name'], problemId: r['Problem ID'], members: members_(r).map((m) => m.name) }, checkpoints: checkpoints_(), updates: mine, github: ghOf_(r), finalOpen: finalOpen_(r) };
+  return { ok: true, now: new Date().toISOString(), test: !!r._test, team: { teamId: r['Team ID'], name: r['Team name'], problemId: r['Problem ID'], members: members_(r).map((m) => m.name) }, checkpoints: checkpoints_(), updates: mine, github: ghOf_(r), finalOpen: finalOpen_(r),
+    day: dayView_(r), alerts: teamAlerts_(r) };
 }
 function teamUpdate_(b) {
   const r = team_(b.token);
@@ -1620,8 +1640,106 @@ function reverifyRepos_(b) {
 function listProgress_() {
   const rows = table_(SH.PROG, PROG_HEADERS).map((x) => { let d = {}; try { d = JSON.parse(x['Data (JSON)']); } catch (e) { /* skip */ } return { teamId: x['Team ID'], checkpoint: x['Checkpoint'], data: d, updated: x['Updated'] }; });
   const over = getConfig_().finalOverride || [];
-  const teams = regs_().filter((r) => r['Status'] === 'Shortlisted').map((r) => ({ teamId: r['Team ID'], team: r['Team name'], problemId: r['Problem ID'], leader: leaderEmail_(r)[0] || '', hasCode: !!r['Dashboard code'], github: ghOf_(r), override: over.indexOf(r['Team ID']) >= 0 }));
+  const teams = regs_().filter((r) => r['Status'] === 'Shortlisted').map((r) => ({ teamId: r['Team ID'], team: r['Team name'], problemId: r['Problem ID'], leader: leaderEmail_(r)[0] || '', hasCode: !!r['Dashboard code'], github: ghOf_(r), override: over.indexOf(r['Team ID']) >= 0, event: dayOf_(r) }));
   return { ok: true, checkpoints: checkpoints_(), teams, rows };
+}
+
+/* ======================================================== EVENT-DAY PROBLEM STATEMENTS (team dashboard only)
+ * The admin adds the problems (Admin → Event problems; config "dayProblems", never sent to the public website). At the
+ * reveal time (setting dayRevealAt) every shortlisted team sees ALL problems of all departments in its team dashboard
+ * and may pick any one, within the selection time set by the admin (setting daySelectMinutes, default 60). The choice
+ * is final: once confirmed it is locked, the other problems disappear and the dashboard shows only the chosen problem,
+ * its checkpoints and alerts. Only the admin can change or clear a team's problem. Stored in the new column
+ * "Event problem (JSON)": { id, title, track, at, by }.
+ */
+const DAY_REVEAL_DEFAULT = '2027-01-08T13:40:00+05:30';
+const dayOf_ = (r) => { try { return JSON.parse(r['Event problem (JSON)'] || '{}') || {}; } catch (e) { return {}; } };
+const dayList_ = () => { const l = getConfig_().dayProblems; return Array.isArray(l) ? l.filter((p) => p && p.id) : []; };
+function dayWindow_(s) {
+  s = s || settings_(); const at = ms_(s.dayRevealAt || DAY_REVEAL_DEFAULT, Infinity);
+  const mins = Math.max(5, Math.min(600, Number(s.daySelectMinutes) || 60));
+  return { revealAt: at, endsAt: at + mins * 60000, minutes: mins };
+}
+const iso_ = (t) => (isFinite(t) ? new Date(t).toISOString() : '');
+const dayMine_ = (r) => (r._test ? (JSON.parse(CacheService.getScriptCache().get('daytest_' + r['Team ID']) || '{}') || {}) : dayOf_(r));
+function dayView_(r) {
+  const w = dayWindow_(); const t = now_(); const mine = dayMine_(r); const list = dayList_();
+  const res = { revealAt: iso_(w.revealAt), endsAt: iso_(w.endsAt), minutes: w.minutes, revealed: t >= w.revealAt, open: t >= w.revealAt && t <= w.endsAt, chosen: null, problems: null, count: list.length };
+  if (mine.id) res.chosen = Object.assign({}, list.find((p) => p.id === mine.id) || { id: mine.id, title: mine.title, track: mine.track }, { at: mine.at, by: mine.by });
+  else if (res.revealed) res.problems = list; // all departments; any team may pick any one
+  return res;
+}
+/** Team leader picks one problem. Final: no change after this (only the admin can change it). */
+function teamPickProblem_(b) {
+  let r; try { r = team_(b.token); } catch (e) { return { ok: false, error: e.message }; }
+  const w = dayWindow_(); const t = now_();
+  if (t < w.revealAt) return { ok: false, error: 'Problem statements are not revealed yet.' };
+  if (dayMine_(r).id) return { ok: false, error: 'Your team has already chosen a problem. It is locked and cannot be changed.' };
+  if (t > w.endsAt) return { ok: false, error: 'The time to choose a problem is over. Please contact the organisers at the help desk.' };
+  const p = dayList_().find((x) => x.id === String(b.problemId || ''));
+  if (!p) return { ok: false, error: 'Problem not found. Refresh the page.' };
+  if (b.confirm !== true) return { ok: false, error: 'Please confirm your choice.' };
+  const rec = { id: p.id, title: p.title || '', track: p.track || '', at: new Date().toISOString(), by: 'team' };
+  if (r._test) { CacheService.getScriptCache().put('daytest_' + r['Team ID'], JSON.stringify(rec), 6 * 3600); return { ok: true, chosen: rec, test: true }; }
+  setCell_(SH.REG, REG_HEADERS, r._row, 'Event problem (JSON)', JSON.stringify(rec));
+  return { ok: true, chosen: rec };
+}
+/** Admin: problems, the selection window and every shortlisted team's choice. */
+function dayAdmin_() {
+  const w = dayWindow_(); const list = dayList_(); const count = {};
+  const prog = {}; // teamId -> { pct, at, done }
+  table_(SH.PROG, PROG_HEADERS).forEach((x) => { const id = x['Team ID']; const p = prog[id] = prog[id] || { pct: 0, at: 0, done: 0 }; p.done++;
+    let d = {}; try { d = JSON.parse(x['Data (JSON)']); } catch (e) { /* skip */ }
+    const at = ms_(x['Updated'] instanceof Date ? x['Updated'].toISOString() : x['Updated'], 0); if (x['Checkpoint'] !== 'final' && at >= p.at && d.percent !== undefined) { p.pct = Number(d.percent) || 0; p.at = at; } });
+  const teams = regs_().filter((r) => r['Status'] === 'Shortlisted').map((r) => { const d = dayOf_(r); if (d.id) count[d.id] = (count[d.id] || 0) + 1;
+    return { teamId: r['Team ID'], team: r['Team name'], size: members_(r).length, paid: isPaid_(r), leader: (members_(r)[0] || {}).name || '', branches: Array.from(new Set(members_(r).map((m) => m.branch))).join(', '), chosen: d.id ? d : null,
+      progress: (prog[r['Team ID']] || { pct: 0, done: 0 }).pct, updates: (prog[r['Team ID']] || { done: 0 }).done, github: ghOf_(r).status || '' }; });
+  return { ok: true, now: now_(), revealAt: iso_(w.revealAt), endsAt: iso_(w.endsAt), minutes: w.minutes, problems: list.map((p) => ({ id: p.id, title: p.title, track: p.track, teams: count[p.id] || 0 })), teams };
+}
+/** Admin: set, change or clear a team's event-day problem. */
+function daySet_(b) {
+  const r = regs_().find((x) => x['Team ID'] === clean_(b.teamId, 20).toUpperCase()); if (!r) return { ok: false, error: 'Team not found.' };
+  if (!b.problemId) { setCell_(SH.REG, REG_HEADERS, r._row, 'Event problem (JSON)', ''); return { ok: true }; }
+  const p = dayList_().find((x) => x.id === String(b.problemId)); if (!p) return { ok: false, error: 'Problem not found.' };
+  setCell_(SH.REG, REG_HEADERS, r._row, 'Event problem (JSON)', JSON.stringify({ id: p.id, title: p.title || '', track: p.track || '', at: new Date().toISOString(), by: 'Admin' }));
+  return { ok: true };
+}
+/** Alerts from the admin to team dashboards (config "teamAlerts", private): all teams or the listed Team IDs. */
+function teamAlerts_(r) {
+  const list = getConfig_().teamAlerts; if (!Array.isArray(list)) return [];
+  const t = now_(); const id = r['Team ID'];
+  return list.filter((a) => a && a.text && ms_(a.at, 0) <= t && (!Array.isArray(a.teams) || !a.teams.length || a.teams.indexOf(id) >= 0))
+    .sort((a, b) => ms_(b.at, 0) - ms_(a.at, 0)).slice(0, 20).map((a) => ({ id: a.id, at: a.at, text: a.text, level: a.level === 'urgent' ? 'urgent' : 'info' }));
+}
+
+/* ======================================================== PARENT CALLS BY THE CREW (/crew)
+ * Admin → Crew & duties: a crew member can be given the parent-call duty for all teams or for a list or range of Team
+ * IDs (e.g. "201-230, SANKALP245"). Only that person sees the parents' names and numbers of those teams (from the
+ * consent forms) on /crew and records each call; the admin and the consent team see the same call log.
+ */
+function crewScope_(spec) {
+  spec = String(spec || '').trim().toUpperCase(); if (!spec) return null;
+  if (spec === 'ALL') return () => true;
+  const parts = spec.split(/[,;\s]+/).filter(Boolean).map((x) => { const m = x.replace(/SANKALP/g, '').match(/^(\d+)(?:-(\d+))?$/); return m ? [Number(m[1]), Number(m[2] || m[1])] : null; }).filter(Boolean);
+  if (!parts.length) return null;
+  return (teamId) => { const n = Number(String(teamId).replace(/\D/g, '')); return parts.some((p) => n >= Math.min(p[0], p[1]) && n <= Math.max(p[0], p[1])); };
+}
+function crewParents_(spec) {
+  const inScope = crewScope_(spec); if (!inScope) return null;
+  const rows = [];
+  regs_().filter((r) => consentEligible_(r) && inScope(r['Team ID'])).forEach((r) => { const c = consentOf_(r); members_(r).forEach((m) => { const x = c['M' + m.index] || {};
+    rows.push({ teamId: r['Team ID'], team: r['Team name'], index: m.index, name: m.name, roll: m.roll, branch: m.branch, year: m.year,
+      type: x.type || '', hostel: x.hostel || '', room: x.room || '', parentName: x.parentName || '', relation: x.relation || '', parentPhone: String(x.parentPhone || '').replace(/^'/, ''),
+      form: x.state || '', calls: (x.calls || []).map((k) => ({ at: k.at, by: k.by, reached: !!k.reached, note: k.note || '' })) }); }); });
+  return rows;
+}
+function crewParentCall_(b) {
+  const roll = CacheService.getScriptCache().get('crtok_' + String(b.token || ''));
+  const me = roll && crewList_().find((x) => x.roll === roll);
+  if (!me || (crewAuth_()[roll] || {}).blocked) return { ok: false, error: 'Session expired. Please log in again.', expired: true };
+  const inScope = crewScope_((crewDuty_()[roll] || {}).calls);
+  if (!inScope || !inScope(b.teamId)) return { ok: false, error: 'This team is not in your parent-call list.' };
+  return consentUpdate_({ teamId: b.teamId, index: b.index, op: 'call', reached: !!b.reached, note: b.note }, me.name + ' (crew)');
 }
 
 /* ======================================================== ADMIN PASSWORD */
@@ -1954,9 +2072,11 @@ function svTeamLogin_(b) {
   if (!truthy_(cfg.enabled)) return { ok: false, error: (cfg.gameName || 'The game') + ' is not open yet. Wait for the organisers.' };
   const c = CacheService.getScriptCache(); const k = 'svfail_' + clean_(b.teamId, 20).toUpperCase(); const fails = Number(c.get(k) || 0);
   if (fails >= 15) return { ok: false, error: 'Too many attempts. Try again in 10 minutes.' };
-  const r = findTeam_(b.teamId, b.email);
-  if (!r) { c.put(k, String(fails + 1), 600); return { ok: false, error: 'No team found with this Team ID and email.' }; }
-  if (!svAllowed_(r, cfg)) return { ok: false, error: 'Only ' + (cfg.allow === 'paid' ? 'teams whose fee is paid' : 'shortlisted teams') + ' can play.' };
+  // Team leader only: Team ID + the same 6-digit code that opens the team dashboard.
+  const a = dashAuth_(clean_(b.teamId, 20), b.code);
+  if (!a) { c.put(k, String(fails + 1), 600); Utilities.sleep(500); return { ok: false, error: 'Wrong Team ID or access code. Only the team leader can log in, with the team dashboard code emailed to the leader.' }; }
+  const r = a.r;
+  if (!a.test && !svAllowed_(r, cfg)) return { ok: false, error: 'Only ' + (cfg.allow === 'paid' ? 'teams whose fee is paid' : 'shortlisted teams') + ' can play.' };
   const token = Utilities.getUuid();
   c.put('svtok_' + token, JSON.stringify({ teamId: r['Team ID'], team: r['Team name'] }), 14 * 3600);
   return { ok: true, token, teamId: r['Team ID'], team: r['Team name'] };
@@ -2366,7 +2486,7 @@ function dashTest_(b) {
   P().setProperty('DASH_TESTS', JSON.stringify(all));
   const ok = mail_(email, '[TEST] SANKALP 2.0 — Team dashboard test access · ' + r['Team ID'], 'Team dashboard (test access)',
     '<p style="background:#FDE68A;border-radius:8px;padding:8px 12px;font-size:13px"><b>TEST ACCESS</b> made by the admin. It opens the dashboard of team <b>' + esc_(r['Team ID']) + ' · ' + esc_(r['Team name']) + '</b> for 24 hours.</p>' +
-    '<p>Link: <a href="' + SITE_URL + '/team">' + SITE_URL + '/team</a><br>Login email: <b>' + esc_(email) + '</b><br>Access code: <b style="font-size:18px;letter-spacing:3px">' + code + '</b></p>');
+    '<p>Link: <a href="' + SITE_URL + '/team">' + SITE_URL + '/team</a><br>Team ID: <b>' + esc_(r['Team ID']) + '</b> (or this email)<br>Access code: <b style="font-size:18px;letter-spacing:3px">' + code + '</b></p>');
   return ok ? { ok: true, sentTo: email } : { ok: false, error: 'Daily email limit reached.' };
 }
 function dashTestLogin_(email, code) {
@@ -2548,19 +2668,43 @@ const CONSENT_DEFAULT = {
   parentSign: 'Signature of parent / guardian: ____________________   Name: ____________________   Mobile: ______________   Date: __________',
   wardenSign: 'For hostellers — Signature of hostel warden: ____________________   Name: ____________________   Date: __________',
   studentSign: 'Signature of student: ____________________   Date: __________',
+  medical: 'Medicines and health: If my ward is taking any medicines or has any health condition, it is completely my responsibility as the parent / guardian to make sure my ward carries the medicines and takes them on time during the 24 hours. For any help during the event, my ward or I can contact the help desk team (numbers below).',
+  parentContact: 'Parent / guardian mobile number (the organising team may call this number during the event): ______________________',
 };
 const consentOf_ = (r) => { try { return JSON.parse(r['Consent (JSON)'] || '{}') || {}; } catch (e) { return {}; } };
 const consentText_ = () => Object.assign({}, CONSENT_DEFAULT, readConfigKey_('consentText') || {});
+/** Small PNG logos for the consent PDF, read once from the website and kept for 6 hours (the PDF maker needs them inline). */
+function pdfLogo_(name) {
+  const c = CacheService.getScriptCache(); const k = 'pdflogo_' + name; const hit = c.get(k); if (hit) return hit === '-' ? '' : hit;
+  let d = '';
+  try { const res = UrlFetchApp.fetch(SITE_URL + '/logos/' + name, { muteHttpExceptions: true }); if (res.getResponseCode() === 200) d = 'data:image/png;base64,' + Utilities.base64Encode(res.getContent()); } catch (e) { d = ''; }
+  try { c.put(k, d && d.length < 95000 ? d : '-', d ? 21600 : 600); } catch (e) { /* too big to keep */ }
+  return d;
+}
+/** Help desk names and numbers for the consent form: the people and details the admin shows on the website. */
+function helpdeskLines_() {
+  const hd = getConfig_().helpdesk; if (!hd || hd.enabled === false || !Array.isArray(hd.people)) return [];
+  const f = Object.assign({ role: true, phone: true }, hd.fields || {});
+  return hd.people.filter((x) => x && x.name).slice(0, 8).map((x) => esc_(x.name) + (f.role && x.role ? ' (' + esc_(x.role) + ')' : '') + (f.phone && x.phone ? ' — <b>' + esc_(String(x.phone).replace(/^'/, '')) + '</b>' : ''));
+}
 function consentHtml_(r, m) {
   const t = consentText_(); const fill = (x) => esc_(x).replace(/\{(\w+)\}/g, (k, n) => esc_({ studentName: m.name, roll: m.roll, branch: m.branch, year: m.year, section: m.section, teamId: r['Team ID'], teamName: r['Team name'] }[n] || k)).replace(/\n/g, '<br>');
-  return '<html><body style="font-family:Arial,sans-serif;font-size:12pt;line-height:1.55;color:#111;margin:36px">' +
-    '<div style="text-align:center;font-size:11pt">' + esc_(COLLEGE) + ', Vizianagaram</div>' +
+  const mv = pdfLogo_('mvgr-logo-pdf.png'), sk = pdfLogo_('sankalp-logo-pdf.png'); const hd = helpdeskLines_();
+  return '<html><body style="font-family:Arial,sans-serif;font-size:11.5pt;line-height:1.5;color:#111;margin:30px">' +
+    '<table style="width:100%;border-collapse:collapse"><tr>' +
+    '<td style="width:22%;text-align:left;vertical-align:middle">' + (mv ? '<img src="' + mv + '" style="height:70px" alt="MVGR">' : '') + '</td>' +
+    '<td style="text-align:center;vertical-align:middle;font-size:11pt"><b>' + esc_(COLLEGE) + '</b><br>Vizianagaram</td>' +
+    '<td style="width:22%;text-align:right;vertical-align:middle">' + (sk ? '<img src="' + sk + '" style="height:70px" alt="SANKALP 2.0">' : '') + '</td></tr></table>' +
     '<h2 style="text-align:center;margin:10px 0 4px">' + esc_(t.title) + '</h2><div style="text-align:center;font-size:10pt;color:#333">' + esc_(t.intro) + '</div>' +
-    '<table style="margin:16px 0;border-collapse:collapse;font-size:11pt" cellpadding="6" border="1"><tr><td>Student</td><td><b>' + esc_(m.name) + '</b></td><td>Roll No.</td><td><b>' + esc_(m.roll) + '</b></td></tr>' +
+    '<table style="margin:14px 0;border-collapse:collapse;font-size:11pt" cellpadding="6" border="1"><tr><td>Student</td><td><b>' + esc_(m.name) + '</b></td><td>Roll No.</td><td><b>' + esc_(m.roll) + '</b></td></tr>' +
     '<tr><td>Branch / Year</td><td>' + esc_(m.branch) + ' · ' + esc_(m.year) + '</td><td>Team</td><td>' + esc_(r['Team ID']) + ' · ' + esc_(r['Team name']) + '</td></tr></table>' +
-    '<p>' + fill(t.body) + '</p><p style="border:1px solid #999;padding:8px">' + fill(t.hostel) + '</p>' +
-    '<p style="margin-top:28px">' + fill(t.parentSign) + '</p><p style="margin-top:22px">' + fill(t.wardenSign) + '</p><p style="margin-top:22px">' + fill(t.studentSign) + '</p>' +
-    '<p style="margin-top:24px;font-size:9pt;color:#555">Upload a photo or scan of this signed form on ' + SITE_URL + ' (Register → Team status → Consent form) and bring the paper form on 8 January.</p></body></html>';
+    '<p>' + fill(t.body) + '</p>' +
+    (t.medical ? '<p style="border:1px solid #999;padding:8px;background:#f6f6f6">' + fill(t.medical) + '</p>' : '') +
+    '<p style="border:1px solid #999;padding:8px">' + fill(t.hostel) + '</p>' +
+    (t.parentContact ? '<p style="margin-top:14px">' + fill(t.parentContact) + '</p>' : '') +
+    '<p style="margin-top:24px">' + fill(t.parentSign) + '</p><p style="margin-top:20px">' + fill(t.wardenSign) + '</p><p style="margin-top:20px">' + fill(t.studentSign) + '</p>' +
+    (hd.length ? '<div style="margin-top:18px;border:1px solid #1B3A6B;border-radius:6px;padding:8px 10px;font-size:10pt"><b>SANKALP 2.0 help desk</b> (questions, health or any help during the event):<br>' + hd.join('<br>') + '</div>' : '') +
+    '<p style="margin-top:16px;font-size:9pt;color:#555">Upload a photo or scan of this signed form on ' + SITE_URL + ' (Register → Team status → Consent form) and bring the paper form on 8 January.</p></body></html>';
 }
 function consentPdf_(r, m) { return Utilities.newBlob(consentHtml_(r, m), 'text/html', 'consent.html').getAs('application/pdf').setName('SANKALP2_Consent_' + m.roll + '.pdf'); }
 const consentEligible_ = (r) => r['Status'] === 'Shortlisted' && isPaid_(r);
@@ -2701,7 +2845,8 @@ function crewData_(b) {
   if (!me || (crewAuth_()[roll] || {}).blocked) return { ok: false, error: 'Session expired. Please log in again.', expired: true };
   const d = crewDuty_(); const s = settings_();
   const teams = truthy_(s.crewTeams) ? crewTeams_() : null;
-  return { ok: true, me: Object.assign({}, me, { duty: d[roll] || {} }), notice: s.crewNotice || '', teams, people: all.map((x) => ({ roll: x.roll, name: x.name, dept: x.dept, phone: x.phone, level: x.level, duty: (d[x.roll] || {}).duty || '', place: (d[x.roll] || {}).place || '' })) };
+  const parents = crewParents_((d[roll] || {}).calls);
+  return { ok: true, me: Object.assign({}, me, { duty: d[roll] || {} }), notice: s.crewNotice || '', teams, parents, people: all.map((x) => ({ roll: x.roll, name: x.name, dept: x.dept, phone: x.phone, level: x.level, duty: (d[x.roll] || {}).duty || '', place: (d[x.roll] || {}).place || '' })) };
 }
 function crewAdmin_() { const a = crewAuth_(); return { ok: true, people: crewList_().map((x) => Object.assign({}, x, { custom: !!(a[x.roll] && a[x.roll].hash), blocked: !!(a[x.roll] && a[x.roll].blocked) })), duty: crewDuty_() }; }
 function crewSetAuth_(b) {

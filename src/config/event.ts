@@ -50,7 +50,8 @@ export const EVENT = {
   registrationOpens: '2026-12-10T00:00:00+05:30',
   registrationCloses: '2026-12-19T23:59:59+05:30',
   resultsPublishAt: '2026-12-21T10:00:00+05:30', // shortlist becomes visible
-  dayRevealAt: '2027-01-08T13:40:00+05:30', // event-day problem statements revealed
+  dayRevealAt: '2027-01-08T13:40:00+05:30', // event-day problem statements open in the team dashboard
+  daySelectMinutes: 60, // minutes the teams get to choose their event-day problem (admin can change)
   logo: '/logos/sankalp-logo.webp',
   logoSmall: '/logos/sankalp-logo-sm.webp',
   registrationPaused: false,

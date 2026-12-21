@@ -1,4 +1,4 @@
-import { Activity, Award, ClipboardList, FileSignature, LayoutDashboard, Gamepad2, Wallet, Headset, ListChecks, CheckCircle2, Download, Gavel, KeyRound, Repeat2, UserCog, ExternalLink, Eye, EyeOff, FileJson, Image as ImageIcon, Loader2, LogOut, Mail, Megaphone, Plus, RefreshCw, Save, Settings, Trash2, Upload, Users } from 'lucide-react';
+import { Activity, Award, Target, ClipboardList, FileSignature, LayoutDashboard, Gamepad2, Wallet, Headset, ListChecks, CheckCircle2, Download, Gavel, KeyRound, Repeat2, UserCog, ExternalLink, Eye, EyeOff, FileJson, Image as ImageIcon, Loader2, LogOut, Mail, Megaphone, Plus, RefreshCw, Save, Settings, Trash2, Upload, Users } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { API_URL, EVENT } from '../config/event';
@@ -17,6 +17,7 @@ import { OverviewTab } from './OverviewTab';
 import { ConsentTab } from './ConsentTab';
 import { CrewTab } from './CrewTab';
 import { CertTab } from './CertTab';
+import { EventProblemsTab } from './EventProblemsTab';
 import { FileModal, type FileData } from '../components/FileView';
 
 type Row = Record<string, string | number | boolean> & { 'Team ID': string };
@@ -101,7 +102,7 @@ function ShortlistPanel({ call, onDone, saveKey, cfg, saveSettings }: { call: Ca
 
   const apply = async () => {
     if (cutMark != null && tieOk !== tieKey) { alert(`${tied.length} teams have the same marks (${cutMark}) at the cut-off, and only some of them are inside the first ${cutN}.\n\nChoose "Take in all tied teams" (${takeAll}) or "Leave out all tied teams" (${leaveAll}), or tick "Keep ${cutN} anyway".`); return; }
-    if (!confirm(`Save these Round 1 results?\n\nShortlisted: ${sl.length} teams · ${studs(sl)} students\nWaitlisted: ${wlList.length} teams · ${studs(wlList)} students\nNot shortlisted: ${ns.length} teams · ${studs(ns)} students\n\nOnly the statuses are saved. Nothing is shown on the website, to the help desk or the crew, and NO email is sent. You do those in steps 2 and 3.`)) return;
+    if (!confirm(`Save these Round 1 results?\n\nShortlisted: ${sl.length} teams · ${studs(sl)} students\n   (${sizeText(sl)})\nWaitlisted: ${wlList.length} teams · ${studs(wlList)} students\n   (${sizeText(wlList)})\nNot shortlisted: ${ns.length} teams · ${studs(ns)} students\n\nOnly the statuses are saved. Nothing is shown on the website, to the help desk or the crew, and NO email is sent. You do those in steps 2 and 3.`)) return;
     setBusy(true);
     const ranks = scored.map((r) => ({ teamId: r.teamId, rank: rankOf.get(r.teamId), score: r.average }));
     const r = await call<{ updated: number }>({ action: 'applyShortlist', shortlisted: [...inSl], waitlisted: [...inWl], notShortlisted: ns.map((x) => x.teamId), email: false, publish: false, ranks });
@@ -126,13 +127,13 @@ function ShortlistPanel({ call, onDone, saveKey, cfg, saveSettings }: { call: Ca
               <H n={1} t="Save results (statuses only)" done={step1Done} />
               <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
                 <label className="text-xs text-slate-500">How many teams to shortlist?<input type="number" min={0} className={inp + ' mt-1 !text-lg !font-bold'} value={n} onChange={(e) => setN(Number(e.target.value))} />
-                  <span className="mt-1 block text-sm font-semibold text-ink">= {sl.length} teams · {studs(sl)} students</span></label>
+                  <span className="mt-1 block text-sm font-semibold text-ink">= {sl.length} teams · {studs(sl)} students</span><SizeChips l={sl} /></label>
                 <div className="text-xs text-slate-500">Waiting list
                   <label className="mt-2 flex items-center gap-2 text-sm text-ink"><input type="checkbox" checked={wlAll} onChange={(e) => setWlAll(e.target.checked)} /> All the remaining teams</label>
                   {!wlAll && <label className="mt-1 flex items-center gap-2">only the next <input type="number" min={0} className={inp + ' !w-20 !py-1'} value={wl} onChange={(e) => setWl(Number(e.target.value))} /> (the rest: not shortlisted)</label>}
-                  <span className="mt-1 block text-sm font-semibold text-ink">= {wlList.length} teams · {studs(wlList)} students</span>
+                  <span className="mt-1 block text-sm font-semibold text-ink">= {wlList.length} teams · {studs(wlList)} students</span><SizeChips l={wlList} />
                 </div>
-                <div className="text-xs text-slate-500">Not shortlisted<span className="mt-1 block text-sm font-semibold text-ink">{ns.length} teams · {studs(ns)} students</span>
+                <div className="text-xs text-slate-500">Not shortlisted<span className="mt-1 block text-sm font-semibold text-ink">{ns.length} teams · {studs(ns)} students</span><SizeChips l={ns} />
                   {unscored.length > 0 && <span className="mt-1 block text-red-600">Not scored yet: {unscored.length} (left as they are)</span>}
                   {n > scored.length && <span className="mt-1 block text-red-600">Only {scored.length} teams have marks</span>}</div>
               </div>
@@ -171,6 +172,13 @@ function ShortlistPanel({ call, onDone, saveKey, cfg, saveSettings }: { call: Ca
                 <button onClick={apply} disabled={busy || !scored.length} className="btn-primary !py-2 disabled:opacity-40"><CheckCircle2 size={14} /> Save results ({sl.length} shortlisted · {studs(sl)} students)</button>
                 {msg && <span className="text-sm text-brand-lime">{msg}</span>}
               </div>
+              {step1Done && (
+                <div className="mt-3 grid grid-cols-1 gap-2 rounded-xl bg-black/[0.03] p-3 text-xs md:grid-cols-3">
+                  {([['Saved · shortlisted', savedSl], ['Saved · waitlisted', savedWl], ['Saved · not shortlisted', savedNs]] as [string, SumRow[]][]).map(([l, list]) => (
+                    <div key={l}><b className="text-sm text-ink">{l}: {list.length} teams · {studs(list)} students</b><SizeChips l={list} /></div>
+                  ))}
+                </div>
+              )}
             </div>
             <PublishStep H={H} cfg={cfg} saveSettings={saveSettings} disabled={!step1Done} counts={{ sl: savedSl.length, wl: savedWl.length }} sample={savedSl.slice(0, 3)} />
             <EmailStep H={H} call={call} saveKey={saveKey} cfg={cfg} disabled={!step1Done} groups={{ shortlisted: savedSl, waitlisted: savedWl, notShortlisted: savedNs }} studs={studs} />
@@ -182,6 +190,12 @@ function ShortlistPanel({ call, onDone, saveKey, cfg, saveSettings }: { call: Ca
 }
 
 type StepH = (p: { n: number; t: string; done?: boolean }) => JSX.Element;
+/** How many 2-, 3- and 4-member teams are in a list. */
+const sizeSplit = (l: SumRow[]) => [2, 3, 4].map((k) => ({ k, n: l.filter((r) => r.size === k).length }));
+const sizeText = (l: SumRow[]) => sizeSplit(l).map((x) => `${x.k}-member: ${x.n}`).join(' · ');
+function SizeChips({ l }: { l: SumRow[] }) {
+  return <span className="mt-1 flex flex-wrap gap-1">{sizeSplit(l).map((x) => <span key={x.k} className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${x.n ? 'bg-ink text-snow' : 'bg-black/5 text-slate-500'}`}>{x.k}-member teams: {x.n}</span>)}</span>;
+}
 /** Step 2: what the website (and help desk, crew) shows. Review first, then a separate confirm button. */
 function PublishStep({ H, cfg, saveSettings, disabled, counts, sample }: { H: StepH; cfg: Cfg; saveSettings: (s: Record<string, unknown>) => Promise<void>; disabled: boolean; counts: { sl: number; wl: number }; sample: SumRow[] }) {
   const st = (cfg.settings ?? {}) as Record<string, unknown>;
@@ -256,7 +270,7 @@ function EmailStep({ H, call, saveKey, cfg, disabled, groups, studs }: { H: Step
       {disabled ? <p className="mt-2 text-xs text-slate-500">Save the results in step 1 first.</p> : <>
         <div className="mt-2 grid grid-cols-1 gap-3 md:grid-cols-2">
           <div className="text-sm"><p className="text-xs text-slate-500">Who gets an email</p>
-            {(Object.keys(groups) as (keyof typeof groups)[]).map((k) => <label key={k} className="mt-1 flex items-center gap-2"><input type="checkbox" checked={!!pick[k]} onChange={(e) => setPick({ ...pick, [k]: e.target.checked })} /> {label[k]} — {groups[k].length} teams · {studs(groups[k])} students</label>)}
+            {(Object.keys(groups) as (keyof typeof groups)[]).map((k) => <label key={k} className="mt-1 flex items-center gap-2"><input type="checkbox" checked={!!pick[k]} onChange={(e) => setPick({ ...pick, [k]: e.target.checked })} /> {label[k]} — {groups[k].length} teams · {studs(groups[k])} students <span className="text-[11px] text-slate-500">({sizeText(groups[k])})</span></label>)}
           </div>
           <div className="text-sm"><p className="text-xs text-slate-500">Marks in the email</p>
             {([['none', 'No marks — only the result and next steps'], ['total', 'Total marks (out of 50)'], ['criteria', 'Criteria-wise marks + total']] as const).map(([k, l]) => <label key={k} className="mt-1 flex items-center gap-2"><input type="radio" name="metric" checked={metric === k} onChange={() => setMetric(k)} /> {l}</label>)}
@@ -432,7 +446,7 @@ const GROUPS: { title: string; fields: FieldDef[] }[] = [
   ] },
   { title: 'Dates and times (IST)', fields: [
     { k: 'registrationOpens', l: 'Registration opens', type: 'datetime' }, { k: 'registrationCloses', l: 'Registration closes (extend any time)', type: 'datetime' },
-    { k: 'resultsPublishAt', l: 'Shortlist shown from', type: 'datetime' }, { k: 'dayRevealAt', l: 'Event-day problems revealed at', type: 'datetime' },
+    { k: 'resultsPublishAt', l: 'Shortlist shown from', type: 'datetime' }, { k: 'dayRevealAt', l: 'Event-day problems open in team dashboards at', type: 'datetime' }, { k: 'daySelectMinutes', l: 'Minutes to choose the event-day problem (e.g. 30 or 60)', type: 'number' },
     { k: 'start', l: 'Hackathon starts (hour 0)', type: 'datetime' }, { k: 'end', l: 'Code freeze (hour 24)', type: 'datetime' },
     { k: 'changeRequestsCloseAt', l: 'Change requests close', type: 'datetime' },
   ] },
@@ -450,7 +464,7 @@ const GROUPS: { title: string; fields: FieldDef[] }[] = [
     { k: 'paymentEnabled', l: 'Show the Fee payment section on the website', type: 'bool', hint: 'Nothing opens by itself: the section appears only when this is on, and accepts payments until the last date below (extend it any time). Only shortlisted teams (and waitlisted teams, if allowed) can pay. Every payment is verified by the admin in Admin → Payments.' },
     { k: 'paymentShowQr', l: 'Show the QR code', type: 'bool', hint: 'Turn off to hide the QR code (e.g. while changing the account). Teams who already paid can still enter their transaction ID.' },
     { k: 'paymentQr', l: 'Payment QR code', type: 'image', hint: 'Upload a clear image of the UPI QR code. “Upload new” replaces it on the website at once (after Save settings).' },
-    { k: 'paymentPayee', l: 'Payee name shown under the QR (optional)', type: 'text' },
+    { k: 'paymentPayee', l: 'Account holder name — exactly as UPI apps show it after scanning', type: 'text', hint: 'Teams see “your UPI app must show this name” next to the QR, so they know the QR is genuine. Scan your own QR once and copy the name your UPI app shows.' },
     { k: 'paymentUpiId', l: 'UPI ID (needed for the QR code with the exact amount)', type: 'text', hint: 'With a UPI ID (e.g. name@okaxis), the website shows each team a QR code (after the Team ID is entered) with the team’s exact amount filled in (₹600 × members) and the note “SANKALP2 <Team ID>”. Test it once with your own phone before publishing results. Without a UPI ID, the uploaded QR image above is used and teams type the amount.' },
     { k: 'paymentClosesAt', l: 'Last date and time to pay (extend any time)', type: 'datetime', hint: 'After this time, payment closes automatically for every shortlisted team that has not paid. Only the admin can give one team more time (late payment request, or a seat offered from the waitlist).' },
     { k: 'paymentAllowWaitlisted', l: 'Waitlisted teams can also pay now', type: 'bool', hint: 'Turn on when places are offered to the waitlist. A waitlisted team becomes Shortlisted when its payment is confirmed.' },
@@ -643,7 +657,7 @@ const CONTENT: { k: string; l: string; hint: string }[] = [
   { k: 'guidelines', l: 'Register · guidelines', hint: 'Shown next to the registration form. {closes} shows the closing date from Settings.' },
   { k: 'dayFlow', l: 'How it works · on the day', hint: '“What happens on the day” list in the How it works section.' },
   { k: 'problems', l: 'Screening problem statements', hint: 'Round 1 list. Keep the same number per track (4 each).' },
-  { k: 'dayProblems', l: 'Event-day problem statements', hint: 'Kept secret by the server until the reveal time. Use IDs like D-CSE-01.' },
+  { k: 'dayProblems', l: 'Event-day problem statements', hint: 'Never shown on the public website. Teams see them only in the team dashboard at the reveal time (Admin → Event problems). Use IDs like D-CSE-01.' },
   { k: 'keyDates', l: 'Key dates timeline', hint: 'Dates shown in the timeline section.' },
   { k: 'schedule', l: 'Event-day schedule', hint: '' },
   { k: 'partners', l: 'Partners', hint: 'Logos shown in the partners strip.' },
@@ -1038,13 +1052,13 @@ function JuryTab({ call, cfg }: { call: Call; cfg: Cfg; saveKey?: SaveKey }) {
 type CP = { id: string; title: string; opensAt: string; dueAt: string; final?: boolean };
 type PRow = { teamId: string; checkpoint: string; data: Record<string, string | number>; updated: string };
 type GH = { status?: string; message?: string; pushedAt?: string; afterFreeze?: boolean; checkedAt?: string };
-type PTeam = { teamId: string; team: string; problemId: string; leader: string; hasCode: boolean; github: GH; override: boolean };
+type PTeam = { teamId: string; team: string; problemId: string; leader: string; hasCode: boolean; github: GH; override: boolean; event?: { id?: string; title?: string } };
 const ghTone = (s?: string) => (s === 'verified' ? 'bg-green-100 text-green-800' : s === 'pending' ? 'bg-amber-100 text-amber-800' : s ? 'bg-red-100 text-red-700' : 'text-slate-400');
 /** Admin tests the team dashboard as a team leader would: a code for any email address, valid 24 hours. */
 function DashTest({ call, teams, cfg, saveSettings }: { call: Call; teams: { teamId: string; team: string }[]; cfg: Cfg; saveSettings: (s: Record<string, unknown>) => Promise<void> }) {
   const [tid, setTid] = useState(''); const [mail, setMail] = useState(() => localStorage.getItem('sankalp2-test-mail') ?? ''); const [msg, setMsg] = useState('');
   const st = cfg.settings ?? {}; const inMenu = st.teamDashInMenu === true || String(st.teamDashInMenu) === 'true';
-  const go = async () => { setMsg(''); localStorage.setItem('sankalp2-test-mail', mail); const r = await call<{ sentTo: string }>({ action: 'dashTest', teamId: tid.trim().toUpperCase(), email: mail.trim() }); if (r) setMsg(`Test code emailed to ${r.sentTo}. Log in at ${location.origin}/team with that email and code (valid 24 hours).`); };
+  const go = async () => { setMsg(''); localStorage.setItem('sankalp2-test-mail', mail); const r = await call<{ sentTo: string }>({ action: 'dashTest', teamId: tid.trim().toUpperCase(), email: mail.trim() }); if (r) setMsg(`Test code emailed to ${r.sentTo}. Log in at ${location.origin}/team with Team ID ${tid.trim().toUpperCase()} (or that email) and the code — valid 24 hours. The same works at /survivathon.`); };
   return (
     <div className="rounded-2xl border-2 border-ink bg-snow p-5 shadow-[0_4px_0_#0B1D30]">
       <p className="font-display text-lg font-semibold">Test the team dashboard first</p>
@@ -1089,7 +1103,7 @@ function ProgressTab({ call, saveKey, cfg, saveSettings }: { call: Call; saveKey
       <DashTest call={call} cfg={cfg} saveSettings={saveSettings} teams={teams.length ? teams : []} />
       <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
         <p className="font-display text-lg font-semibold">Dashboard access and GitHub check</p>
-        <p className="mt-1 text-xs text-slate-400">Only the team leader logs in, with the leader’s email and a 6-digit code. Codes are NOT sent with the result email: send them here when the dashboard is ready (after testing it above). If a leader loses the code, use “Resend code” (a new code replaces the old one). The final round opens for a team only when its GitHub repository is verified: public, and with code pushed after the hackathon started.</p>
+        <p className="mt-1 text-xs text-slate-400">Only the team leader logs in, with the Team ID and a 6-digit code (the same code opens Survivathon). Codes are NOT sent with the result email: send them here when the dashboard is ready (after testing it above). If a leader loses the code, use “Resend code” (a new code replaces the old one). The final round opens for a team only when its GitHub repository is verified: public, and with code pushed after the hackathon started.</p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <button onClick={() => sendCodes()} className="btn-primary !py-2">Send codes to leaders without one</button>
           <button onClick={() => recheck()} className="btn-ghost !py-2"><RefreshCw size={14} /> Re-check all GitHub links</button>
@@ -1123,7 +1137,7 @@ function ProgressTab({ call, saveKey, cfg, saveSettings }: { call: Call; saveKey
             {teams.map((t) => (
               <>
                 <tr key={t.teamId} className="cursor-pointer hover:bg-white/[0.03]" onClick={() => setOpen(open === t.teamId ? '' : t.teamId)}>
-                  <td className="px-3 py-2"><b>{t.team}</b><div className="font-mono text-xs text-slate-400">{t.teamId}</div></td>
+                  <td className="px-3 py-2"><b>{t.team}</b><div className="font-mono text-xs text-slate-400">{t.teamId}{t.event?.id ? ` · ${t.event.id}` : ''}</div>{t.event?.title && <div className="max-w-[220px] truncate text-xs text-slate-500" title={t.event.title}>{t.event.title}</div>}</td>
                   <td className="px-3 py-2 text-xs" onClick={(e) => e.stopPropagation()}><div className="max-w-[180px] truncate" title={t.leader}>{t.leader}</div><button onClick={() => sendCodes([t.teamId])} className="text-brand-cyan underline">{t.hasCode ? 'Resend code' : 'Send code'}</button></td>
                   {cps.map((c) => { const g = get(t.teamId, c.id); return <td key={c.id} className="px-3 py-2 text-xs">{!g ? <span className="text-slate-600">—</span> : c.final ? <a href={String(g.data.github)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="text-brand-cyan underline">repo</a> : <span className="text-brand-lime">✓ {g.data.percent}%</span>}</td>; })}
                   <td className="px-3 py-2 text-xs" onClick={(e) => e.stopPropagation()}>
@@ -1423,7 +1437,7 @@ function TeamTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Cal
 type Call = <T = Record<string, unknown>>(body: Record<string, unknown>) => Promise<(T & { ok: boolean }) | null>;
 type SaveKey = (key: string, value: unknown) => Promise<boolean>;
 const TABS = [
-  { id: 'overview', l: 'Dashboard', i: LayoutDashboard }, { id: 'regs', l: 'Registrations', i: Users }, { id: 'requests', l: 'Change requests', i: Repeat2 }, { id: 'payments', l: 'Payments', i: Wallet }, { id: 'jury', l: 'Jury', i: Gavel }, { id: 'evaluation', l: 'Evaluation', i: ListChecks }, { id: 'progress', l: 'Progress', i: Activity }, { id: 'survivathon', l: 'Survivathon', i: Gamepad2 }, { id: 'team', l: 'Team & faculty', i: UserCog }, { id: 'helpdesk', l: 'Help desk', i: Headset }, { id: 'consent', l: 'Consent forms', i: FileSignature }, { id: 'crew', l: 'Crew & duties', i: ClipboardList }, { id: 'certs', l: 'Certificates', i: Award }, { id: 'emails', l: 'Emails', i: Mail }, { id: 'settings', l: 'Settings', i: Settings },
+  { id: 'overview', l: 'Dashboard', i: LayoutDashboard }, { id: 'regs', l: 'Registrations', i: Users }, { id: 'requests', l: 'Change requests', i: Repeat2 }, { id: 'payments', l: 'Payments', i: Wallet }, { id: 'jury', l: 'Jury', i: Gavel }, { id: 'evaluation', l: 'Evaluation', i: ListChecks }, { id: 'dayproblems', l: 'Event problems', i: Target }, { id: 'progress', l: 'Progress', i: Activity }, { id: 'survivathon', l: 'Survivathon', i: Gamepad2 }, { id: 'team', l: 'Team & faculty', i: UserCog }, { id: 'helpdesk', l: 'Help desk', i: Headset }, { id: 'consent', l: 'Consent forms', i: FileSignature }, { id: 'crew', l: 'Crew & duties', i: ClipboardList }, { id: 'certs', l: 'Certificates', i: Award }, { id: 'emails', l: 'Emails', i: Mail }, { id: 'settings', l: 'Settings', i: Settings },
   { id: 'updates', l: 'Announcements', i: Megaphone }, { id: 'content', l: 'Content', i: FileJson },
 ] as const;
 
@@ -1487,6 +1501,7 @@ export default function Admin() {
             {tab === 'payments' && <PaymentsTab call={call} cfg={cfg} saveSettings={saveSettings} saveKey={saveKey} />}
             {tab === 'jury' && <JuryTab call={call} cfg={cfg} saveKey={saveKey} />}
             {tab === 'evaluation' && <EvaluationTab call={call} cfg={cfg} saveKey={saveKey} />}
+            {tab === 'dayproblems' && <EventProblemsTab call={call} cfg={cfg} saveKey={saveKey} saveSettings={saveSettings} />}
             {tab === 'progress' && <ProgressTab call={call} saveKey={saveKey} cfg={cfg} saveSettings={saveSettings} />}
             {tab === 'survivathon' && <SurvivathonTab call={call} saveKey={saveKey} />}
             {tab === 'team' && <TeamTab cfg={cfg} saveKey={saveKey} call={call} />}

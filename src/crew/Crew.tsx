@@ -1,14 +1,61 @@
-import { ClipboardList, Loader2, LogOut, MapPin, Phone, RefreshCw, Search } from 'lucide-react';
+import { CheckCircle2, ClipboardList, Loader2, LogOut, MapPin, Phone, PhoneCall, RefreshCw, Search } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EVENT } from '../config/event';
 import { api } from '../lib/api';
 
 /** /crew — student organisers, coordinators and volunteers: own duty for the hackathon day + the crew list (view only). */
-type Duty = { duty?: string; place?: string; shift?: string; note?: string };
+type Duty = { duty?: string; place?: string; shift?: string; note?: string; calls?: string };
 type Me = { roll: string; name: string; dept: string; phone: string; level: string; duty: Duty };
 type P = { roll: string; name: string; dept: string; phone: string; level: string; duty: string; place: string };
 type Team = { teamId: string; team: string; problemId: string; problemTitle: string; size: number; paid: boolean; members: { name: string; branch: string; year: string }[]; venues: { day1: string; day2: string; final: string } };
-type Data = { me: Me; notice: string; people: P[]; teams: Team[] | null };
+type CallLog = { at: string; by: string; reached: boolean; note: string };
+type Parent = { teamId: string; team: string; index: number; name: string; roll: string; branch: string; year: string; type: string; hostel: string; room: string; parentName: string; relation: string; parentPhone: string; form: string; calls: CallLog[] };
+type Data = { me: Me; notice: string; people: P[]; teams: Team[] | null; parents?: Parent[] | null };
+const dt = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+
+/** Parent-call duty: the parents of the teams given to this person (from the consent forms). Log every call. */
+function ParentCalls({ rows, token, onSaved }: { rows: Parent[]; token: string; onSaved: () => void }) {
+  const [q, setQ] = useState(''); const [f, setF] = useState<'all' | 'todo' | 'reached' | 'notreached' | 'nonumber'>('todo'); const [busy, setBusy] = useState(''); const [msg, setMsg] = useState('');
+  const last = (r: Parent) => r.calls[r.calls.length - 1];
+  const shown = rows.filter((r) => (f === 'all' || (f === 'todo' ? !!r.parentPhone && !r.calls.some((c) => c.reached) : f === 'reached' ? r.calls.some((c) => c.reached) : f === 'notreached' ? !!r.calls.length && !r.calls.some((c) => c.reached) : !r.parentPhone))
+    && (!q || `${r.teamId} ${r.team} ${r.name} ${r.roll} ${r.parentName}`.toLowerCase().includes(q.toLowerCase())));
+  const log = async (r: Parent, reached: boolean) => {
+    const note = prompt(reached ? `Call to ${r.parentName || 'parent'} of ${r.name}: reached. Note (optional):` : `Could not reach ${r.parentName || 'the parent'} of ${r.name}. Note (optional, e.g. switched off):`, '');
+    if (note === null) return;
+    setBusy(r.teamId + r.index); const x = await api({ action: 'crewParentCall', token, teamId: r.teamId, index: r.index, reached, note }); setBusy('');
+    if (!x.ok) { setMsg(x.error ?? 'Could not save'); return; } setMsg(`Saved for ${r.name}.`); onSaved();
+  };
+  const reachedN = rows.filter((r) => r.calls.some((c) => c.reached)).length;
+  return (
+    <div className="mt-8">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="mr-auto flex items-center gap-2 font-head text-xl font-bold"><PhoneCall size={20} /> Parent calls ({reachedN}/{rows.length} reached)</p>
+        <select className={inp + ' !w-auto'} value={f} onChange={(e) => setF(e.target.value as typeof f)} aria-label="Filter"><option value="todo">To call</option><option value="notreached">Not reached yet</option><option value="reached">Reached</option><option value="nonumber">No number yet</option><option value="all">All</option></select>
+        <label className="relative"><Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" /><input className={inp + ' !w-56 pl-8'} placeholder="Team, student, parent" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+      </div>
+      <p className="mt-2 text-xs text-slate-500">Call each parent / guardian, tell them about the 24-hour event (8 Jan 2 PM – 9 Jan 2 PM on campus, food and supervised stay arranged), and record the call. Numbers come from the students’ consent forms. Keep them private.</p>
+      {msg && <p className="mt-2 text-xs font-semibold text-green-700">{msg}</p>}
+      <div className="mt-3 overflow-x-auto rounded-2xl border-2 border-ink bg-snow">
+        <table className="w-full min-w-[820px] text-left text-sm">
+          <thead className="border-b-2 border-ink text-xs uppercase text-slate-500"><tr>{['Student', 'Team', 'Parent / guardian', 'Calls', 'Record call'].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr></thead>
+          <tbody className="divide-y divide-ink/10">
+            {shown.map((r) => { const l = last(r); return (
+              <tr key={r.teamId + r.index}>
+                <td className="px-3 py-2"><b>{r.name}</b><div className="font-mono text-xs text-slate-500">{r.roll} · {r.branch} {r.year}</div><div className="text-xs text-slate-500">{r.type === 'hostel' ? `Hosteller · ${r.hostel} ${r.room}` : r.type === 'day' ? 'Day scholar' : ''}</div></td>
+                <td className="px-3 py-2 text-xs"><span className="font-mono">{r.teamId}</span><div>{r.team}</div></td>
+                <td className="px-3 py-2">{r.parentPhone ? <>{r.parentName} <span className="text-xs text-slate-500">({r.relation})</span><a href={'tel:' + r.parentPhone} className="mt-1 flex items-center gap-1 font-mono font-semibold underline"><Phone size={13} /> {r.parentPhone}</a></> : <span className="text-xs text-slate-400">Not given yet (consent form not uploaded)</span>}</td>
+                <td className="px-3 py-2 text-xs">{l ? <><span className={l.reached ? 'font-semibold text-green-700' : 'font-semibold text-amber-700'}>{l.reached ? <><CheckCircle2 size={12} className="inline" /> Reached</> : 'Not reached'}</span><div className="text-slate-500">{dt(l.at)} · {l.by}{l.note ? ` · ${l.note}` : ''}</div>{r.calls.length > 1 && <div className="text-slate-400">{r.calls.length} calls</div>}</> : <span className="text-slate-400">No call yet</span>}</td>
+                <td className="px-3 py-2">{r.parentPhone && <div className="flex gap-1">
+                  <button disabled={!!busy} onClick={() => log(r, true)} className="rounded-lg border-2 border-ink bg-brand-mint px-2 py-1 text-xs font-semibold disabled:opacity-50">{busy === r.teamId + r.index ? <Loader2 size={12} className="animate-spin" /> : 'Reached'}</button>
+                  <button disabled={!!busy} onClick={() => log(r, false)} className="rounded-lg border-2 border-ink/30 px-2 py-1 text-xs disabled:opacity-50">Not reached</button></div>}</td>
+              </tr>); })}
+            {!shown.length && <tr><td colSpan={5} className="px-3 py-6 text-center text-slate-500">Nothing here.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
 const VR = [['day1', '2A Concept Review'], ['day2', '2B Build Review'], ['final', '2C Grand Finale']] as const;
 
 /** Shortlisted teams with their Round 2 venues (shown when the admin turns it on). View only: names, no contacts. */
@@ -121,6 +168,7 @@ export default function Crew() {
               </tbody>
             </table>
           </div>
+          {d.parents && <ParentCalls rows={d.parents} token={token} onSaved={load} />}
           {d.teams && <Teams teams={d.teams} />}
           <p className="mt-6 text-center text-xs text-slate-500">View only. Please keep these phone numbers inside the organising team.</p>
         </>}

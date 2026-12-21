@@ -7,16 +7,16 @@ import { beep, medal, phaseOf, type Board, type GameState } from './lib';
 import { Confetti, PuzzleCard, TimerRing } from './Stage';
 import { useServerClock } from './lib';
 
-/* Survivathon for teams: log in with the Team ID and a member's email. One device per team is enough; more also work.
+/* Survivathon for teams: only the team leader logs in, with the Team ID and the 6-digit team dashboard code emailed to the leader.
    Puzzles open for everyone at the same moment; the fastest correct teams get the most points. */
 const KEY = 'sankalp2-sv';
 const inp = 'w-full rounded-xl border-[3px] border-ink bg-snow px-4 py-3 text-base text-ink placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-brand-yellow/60';
 
 function Login({ onIn }: { onIn: (t: string) => void }) {
-  const [id, setId] = useState(''); const [em, setEm] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const [id, setId] = useState(''); const [code, setCode] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const go = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setErr('');
-    try { const r = await api<{ token: string }>({ action: 'svTeamLogin', teamId: id.trim(), email: em.trim() }); if (!r.ok) throw new Error(r.error); localStorage.setItem(KEY, r.token); onIn(r.token); }
+    try { const r = await api<{ token: string }>({ action: 'svTeamLogin', teamId: id.trim(), code }); if (!r.ok) throw new Error(r.error); localStorage.setItem(KEY, r.token); onIn(r.token); }
     catch (x) { setErr(x instanceof Error ? x.message : 'Login failed'); } finally { setBusy(false); }
   };
   return (
@@ -27,9 +27,10 @@ function Login({ onIn }: { onIn: (t: string) => void }) {
         <h1 className="mt-4 text-center font-display text-4xl font-black tracking-tight">SURVIVATHON</h1>
         <p className="mt-1 text-center text-sm text-slate-500">Puzzle battle · every branch · no coding · fastest wins</p>
         <label className="mt-6 block text-xs font-bold uppercase tracking-wider">Team ID<input className={inp + ' mt-1 font-head uppercase'} placeholder="SANKALP201" value={id} onChange={(e) => setId(e.target.value)} autoCapitalize="characters" /></label>
-        <label className="mt-4 block text-xs font-bold uppercase tracking-wider">Email of any team member<input className={inp + ' mt-1'} type="email" placeholder="name@example.com" value={em} onChange={(e) => setEm(e.target.value)} /></label>
+        <label className="mt-4 block text-xs font-bold uppercase tracking-wider">Access code (team dashboard code)<input className={inp + ' mt-1 text-center font-mono text-xl tracking-[0.4em]'} inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="••••••" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} /></label>
+        <p className="mt-2 text-xs text-slate-500">Team leader only. Use the same 6-digit code that opens your team dashboard (emailed to the team leader). Lost it? Ask the help desk.</p>
         {err && <p className="mt-4 rounded-xl border-2 border-brand-red bg-red-50 px-3 py-2 text-sm font-semibold text-brand-red">{err}</p>}
-        <button disabled={busy || !id || !em} className="btn-primary mt-6 w-full !py-3 text-lg disabled:opacity-50">{busy ? <Loader2 size={18} className="animate-spin" /> : <Gamepad2 size={20} />} Enter the arena</button>
+        <button disabled={busy || !id || code.length !== 6} className="btn-primary mt-6 w-full !py-3 text-lg disabled:opacity-50">{busy ? <Loader2 size={18} className="animate-spin" /> : <Gamepad2 size={20} />} Enter the arena</button>
       </motion.form>
     </div>
   );

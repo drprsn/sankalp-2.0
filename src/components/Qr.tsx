@@ -7,8 +7,19 @@ export function qrDataUrl(text: string, cell = 6, margin = 4) {
   return q.createDataURL(cell, margin);
 }
 
+/**
+ * Sharp, easy-to-scan QR: whole pixels per module (never scaled to an odd size, so no blurred or uneven squares) and a
+ * white quiet zone of 4 modules around it, as scanners expect. `size` is the smallest width wanted on screen.
+ */
+export function qrSharp(text: string, size: number) {
+  const q = qrcode(0, 'M'); q.addData(text); q.make();
+  const n = q.getModuleCount() + 8; // modules + quiet zone (4 on each side)
+  const cell = Math.max(3, Math.ceil(size / n));
+  return { src: q.createDataURL(cell, cell * 4), px: n * cell };
+}
+
 export function Qr({ text, size = 220, label }: { text: string; size?: number; label: string }) {
-  const src = useMemo(() => (text ? qrDataUrl(text, 8, 4) : ''), [text]);
-  if (!src) return null;
-  return <img src={src} width={size} height={size} alt={label} style={{ imageRendering: 'pixelated', background: '#fff' }} />;
+  const q = useMemo(() => (text ? qrSharp(text, size) : null), [text, size]);
+  if (!q) return null;
+  return <img src={q.src} width={q.px} height={q.px} alt={label} style={{ imageRendering: 'pixelated', background: '#fff', maxWidth: '100%', height: 'auto' }} />;
 }
