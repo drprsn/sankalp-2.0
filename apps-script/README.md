@@ -358,3 +358,15 @@ Existing registrations are safe: new columns are added at the right end of the R
 - **Jury → Scores:** criteria-wise averages per team, and each judge's criteria marks in brackets. The CSV export includes the criteria.
 - **Evaluation tab:** assigning teams to judges moved here from the Jury tab.
 - **Crew page:** Admin → Crew & duties → "Shortlisted teams & venues" Show/Hide. Crew see shortlisted teams (names and branches only, no phones or emails) with their Round 2 lab, filtered by round, venue and team size. The lab comes from the judge each team is assigned to in the Evaluation tab.
+
+## Update 36 — results in three confirmed steps, no QR in email
+
+Admin → Registrations → **Round 1 results · shortlist**:
+
+1. **Save results** — type how many teams to shortlist; the panel shows teams *and* students. Confirm to save statuses only. Nothing goes to the website and no email is sent.
+2. **Show results on the website** — tick what the public page shows (shortlist, waitlist, leader, department, problem ID, fee-paid tick, Team status lookup) and whether the **help desk** and **crew** see results (both off by default). *Review what will be shown* → *Confirm: show results now*. Can be hidden again.
+3. **Email the team leaders** — choose groups and marks: none, total, or criteria-wise + total. Preview, then send. Teams already emailed are skipped.
+
+Emails carry **no QR code**. The shortlisted email gives the amount and the link to the website's Fee payment section; there the team enters its Team ID and sees its exact amount and the QR. Turn on the Fee payment section (Payments tab) before step 3.
+
+After pasting Code.gs: run `setup()` once, then Deploy → Manage deployments → Edit → New version. Existing registrations are not changed.

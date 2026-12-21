@@ -6,7 +6,7 @@
  *  Do NOT add phone numbers, emails or roll numbers.
  * ============================================================
  */
-export type TeamRow = { team: string; leader: string; dept?: string; ps?: string; paid?: boolean };
+export type TeamRow = { team: string; leader?: string; dept?: string; ps?: string; paid?: boolean };
 
 /* The time the shortlist becomes visible is EVENT.resultsPublishAt in src/config/event.ts (editable in the admin panel). */
 

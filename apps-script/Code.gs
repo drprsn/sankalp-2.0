@@ -424,7 +424,7 @@ const EMAIL_DEFAULTS = {
     body: 'Dear team,\n\nYour **Round 1 PPT has been submitted successfully** for **SANKALP 2.0**. This email is sent to every team member.\n\n{teamDetails}\n\nScreening problem: **{problemId}** — {problemTitle}\nRound 1 mentor: {mentor}\n\n{members}\n\nKeep your Team ID safe. Shortlisted teams are announced on **{resultsDate}**; the result is emailed to the **team leader**. Any member can check the status on the website with the Team ID and their email.\n\nNeed to change the team name or one member? The team leader can raise **one** change request on the website; it applies only after the organisers approve it.' },
   shortlisted: { label: 'Round 1 result · Shortlisted (to team leader)', title: 'Round 1 result',
     subject: 'SANKALP 2.0 — Round 1 result: Shortlisted · {teamId} · {teamName}',
-    body: 'Dear team leader,\n\n{teamDetails}\n\nCongratulations! Your team is **shortlisted** for the 24-hour SANKALP 2.0 hackathon on **8–9 January 2027** at MVGR College of Engineering.\n\n{scoreLine}\n\n**Your registration and seat are confirmed only after the fee is paid.**\n\n1. Pay **{teamFee}** ({memberCount} members × {fee}) in **one payment by the team leader** by **{payBy}**. Scan the QR code below with any UPI app: the amount is already filled in.\n2. Enter the transaction ID and the payment screenshot in the **Fee payment** section of the website: {paymentLink}\n3. The organisers check every payment with the account statement. After that, the team leader gets the **payment receipt** and the **official WhatsApp group link** by email.\n\n{payQr}\n\nIf the fee is not paid by {payBy}, the seat is offered to the next team on the waitlist. The event-day problem statements are different from the screening problem and are revealed on 8 January.\n\nPlease share this email with your team members.\n\n{members}' },
+    body: 'Dear team leader,\n\n{teamDetails}\n\nCongratulations! Your team is **shortlisted** for the 24-hour SANKALP 2.0 hackathon on **8–9 January 2027** at MVGR College of Engineering. The judges liked your idea — well done to every member of the team!\n\n{scoreLine}\n\n**Next step: pay the fee to confirm your seat.** Your registration and seat are confirmed only after the fee is paid.\n\n1. Open the **Fee payment** section of the website: {paymentLink}\n2. Enter your Team ID **{teamId}**. The website shows the amount for your team — **{teamFee}** ({memberCount} members × {fee}) — and the payment QR code.\n3. The team leader pays **once for the whole team** by **{payBy}**, then enters the transaction ID and uploads the payment screenshot on the same page.\n4. The organisers check every payment with the account statement. After that, the team leader gets the **payment receipt** and the **official WhatsApp group link** by email.\n\nIf the fee is not paid by {payBy}, the seat is offered to the next team on the waitlist. The event-day problem statements are different from the screening problem and are revealed on 8 January.\n\nPlease share this email with your team members.\n\n{members}' },
   waitlisted: { label: 'Round 1 result · Waitlisted (to team leader)', title: 'Round 1 result',
     subject: 'SANKALP 2.0 — Round 1 result: Waitlisted · {teamId} · {teamName}',
     body: 'Dear team leader,\n\n{teamDetails}\n\nYour team is on the **waitlist** for SANKALP 2.0.\n\n{scoreLine}\n\nIf a shortlisted team does not pay the fee by **{payBy}**, its seat is offered to the next team on the waitlist, in the order of the Round 1 marks. If your team gets a seat, the team leader gets an email with the payment details. Please keep an eye on your email.\n\nWaitlist WhatsApp group: {waitlistWhatsapp}\n\nPlease share this email with your team members.\n\n{members}' },
@@ -445,13 +445,13 @@ const EMAIL_DEFAULTS = {
     body: 'Dear team leader,\n\n{teamDetails}\n\nWe could not verify the payment with transaction ID **{transactionId}**.\n\nReason: {adminNote}\n\nPlease check your payment app and submit the correct transaction ID again in the **Fee payment** section of the website: {website}. If you need help, contact the help desk on the website.' },
   promoted: { label: 'Waitlist → seat offered (to team leader)', title: 'A seat is offered to your team',
     subject: 'SANKALP 2.0 — A seat is offered to your team · {teamId} · {teamName}',
-    body: 'Dear team leader,\n\n{teamDetails}\n\nGood news! A seat in the 24-hour SANKALP 2.0 hackathon (8–9 January 2027) is now **offered to your team** from the waitlist.\n\n**Your registration and seat are confirmed only after the fee is paid.** Pay **{teamFee}** ({memberCount} members × {fee}) in one payment by the team leader by **{payBy}**. Scan the QR code below with any UPI app: the amount is already filled in. Then enter the transaction ID and the screenshot in the **Fee payment** section of the website: {paymentLink}\n\n{payQr}\n\nIf the fee is not paid by {payBy}, the seat goes to the next team on the waitlist.\n\nPlease share this email with your team members.\n\n{members}' },
+    body: 'Dear team leader,\n\n{teamDetails}\n\nGood news! A seat in the 24-hour SANKALP 2.0 hackathon (8–9 January 2027) is now **offered to your team** from the waitlist.\n\n**Your registration and seat are confirmed only after the fee is paid.** Open the **Fee payment** section of the website ({paymentLink}) and enter your Team ID **{teamId}**: it shows your amount — **{teamFee}** ({memberCount} members × {fee}) — and the payment QR code. The team leader pays once for the whole team by **{payBy}**, then enters the transaction ID and the screenshot on the same page.\n\nIf the fee is not paid by {payBy}, the seat goes to the next team on the waitlist.\n\nPlease share this email with your team members.\n\n{members}' },
   seatReleased: { label: 'Seat released — fee not paid in time (to team leader)', title: 'Seat released',
     subject: 'SANKALP 2.0 — Seat released · {teamId} · {teamName}',
     body: 'Dear team leader,\n\n{teamDetails}\n\nThe last date to pay the fee for SANKALP 2.0 was **{payBy}**. We did not receive the payment from your team, so the seat has been offered to a team on the waitlist.\n\nIf you paid before the last date and this is a mistake, reply to this email with the transaction ID and the screenshot.\n\nThank you for taking part in Round 1.' },
   latePayApproved: { label: 'Late payment request · approved (to team leader)', title: 'Late payment allowed',
     subject: 'SANKALP 2.0 — Late payment allowed · {teamId} · {teamName}',
-    body: 'Dear team leader,\n\n{teamDetails}\n\nYour request to pay the fee after the last date is **approved**. Pay **{teamFee}** ({memberCount} members × {fee}) by **{payBy}**. Scan the QR code below with any UPI app: the amount is already filled in. Then enter the transaction ID and the screenshot in the **Fee payment** section of the website: {paymentLink}\n\n{payQr}\n\nYour registration and seat are confirmed only after the payment is checked by the organisers.' },
+    body: 'Dear team leader,\n\n{teamDetails}\n\nYour request to pay the fee after the last date is **approved**. Open the **Fee payment** section of the website ({paymentLink}) and enter your Team ID **{teamId}**: it shows your amount — **{teamFee}** ({memberCount} members × {fee}) — and the payment QR code. Pay by **{payBy}**, then enter the transaction ID and the screenshot on the same page.\n\nYour registration and seat are confirmed only after the payment is checked by the organisers.' },
   latePayRejected: { label: 'Late payment request · not approved (to team leader)', title: 'Late payment request',
     subject: 'SANKALP 2.0 — Late payment request · {teamId} · {teamName}',
     body: 'Dear team leader,\n\n{teamDetails}\n\nWe are sorry: your request to pay the fee after the last date could not be approved.\n\nNote from the organisers: {adminNote}' },
@@ -504,7 +504,7 @@ function buildEmail_(key, r, extra) {
   const subject = String(t.subject).replace(/\{(\w+)\}/g, (m, k) => (k in v ? plain_(v[k]) : m));
   const inner = renderTpl_(t.body, v);
   // the QR code travels inside the email (not as a link), so it shows even when images from the web are blocked
-  const inline = inner.indexOf('cid:payqr') >= 0 ? { payqr: payQrBlob_(r) } : null;
+  const inline = null; // no images are attached to emails (the payment QR is shown on the website only)
   return { subject, title: t.title, inner, inline: inline && inline.payqr ? inline : null };
 }
 /** Admin: preview a template for one team (or a sample team) without sending anything. */
@@ -514,11 +514,11 @@ function emailPreview_(b) {
   const all = regs_(); let r = all.find((x) => x['Team ID'] === b.teamId) || (status ? all.find((x) => x['Status'] === status) : null) || (b.key === 'paymentReceipt' ? all.find(isPaid_) : null) || all[0];
   if (!r) r = { 'Team ID': 'SANKALP201', 'Team name': 'Sample Team', 'Problem ID': 'SK-CSE-01', 'Problem title': 'Sample problem', 'Mentor': '', 'M1 Name': 'Sample Leader', 'M1 Roll no': '23331A0501', 'M1 Branch': 'CSE', 'M1 Email': 'leader@example.com' };
   if (b.subject !== undefined || b.body !== undefined) { // preview of unsaved text
-    const v = emailVars_(r, { _preview: true, scoreLine: b.withScore ? scoreLine_(r, key) : '', dashboardAccess: key === 'dashboardCode' ? dashCodeHtml_(r, '123456') : '' });
+    const v = emailVars_(r, { _preview: true, scoreLine: scoreLine_(r, key, metricOf_(b)), dashboardAccess: key === 'dashboardCode' ? dashCodeHtml_(r, '123456') : '' });
     const subject = String(b.subject || '').replace(/\{(\w+)\}/g, (m, k) => (k in v ? plain_(v[k]) : m));
     return { ok: true, teamId: r['Team ID'], team: r['Team name'], to: toOf_(key, r), subject, html: mailHtml_(EMAIL_DEFAULTS[key].title, renderTpl_(b.body, v)), recipients: recipientsOf_(key), list: b.withList ? recipientList_(key, b.teamIds) : undefined };
   }
-  const e = buildEmail_(key, r, { _preview: true, scoreLine: b.withScore ? scoreLine_(r, key) : '', dashboardAccess: key === 'dashboardCode' ? dashCodeHtml_(r, '123456') : '' });
+  const e = buildEmail_(key, r, { _preview: true, scoreLine: scoreLine_(r, key, metricOf_(b)), dashboardAccess: key === 'dashboardCode' ? dashCodeHtml_(r, '123456') : '' });
   return { ok: true, teamId: r['Team ID'], team: r['Team name'], to: toOf_(key, r), subject: e.subject, html: mailHtml_(e.title, e.inner), recipients: recipientsOf_(key), list: b.withList ? recipientList_(key, b.teamIds) : undefined };
 }
 /** Who gets this email for one team: the registration email goes to every member, the others to the team leader. */
@@ -653,10 +653,12 @@ function publicConfig_() {
   }
   const mi = mentorInfo_(); res.config.mentorLoad = mi.load;
   if (s.resultsPublished) {
-    const row = (r) => ({ team: r['Team name'], leader: r['M1 Name'], dept: r['M1 Branch'], ps: r['Problem ID'], paid: r['Fee paid'] === true });
+    const sh = resultsShow_(s);
+    const row = (r) => { const o = { team: r['Team name'] }; if (sh.leader) o.leader = r['M1 Name']; if (sh.dept) o.dept = r['M1 Branch']; if (sh.problem) o.ps = r['Problem ID']; if (sh.paid) o.paid = r['Fee paid'] === true; return o; };
     const all = regs_();
-    res.config.shortlist = all.filter((r) => r['Status'] === 'Shortlisted').map(row);
-    res.config.waitlist = all.filter((r) => r['Status'] === 'Waitlisted').map(row);
+    res.config.resultsShow = sh;
+    if (sh.shortlist) res.config.shortlist = all.filter((r) => r['Status'] === 'Shortlisted').map(row);
+    if (sh.waitlist) res.config.waitlist = all.filter((r) => r['Status'] === 'Waitlisted').map(row);
   }
   return res;
 }
@@ -671,7 +673,7 @@ function status_(teamId, email) {
   const r = findTeam_(teamId, email);
   if (!r) return { ok: false, error: 'No team found with this Team ID and email.' };
   const s = settings_();
-  const published = !!s.resultsPublished;
+  const published = !!s.resultsPublished && resultsShow_(s).teamStatus;
   const st = published ? r['Status'] : 'Submitted';
   const w = pptWindow_(s); const pay = truthy_(s.paymentEnabled);
   const res = { ok: true, team: r['Team name'], teamId: r['Team ID'], problem: r['Problem ID'], status: st, paid: isPaid_(r), published,
@@ -745,7 +747,7 @@ function doPost(e) {
     if (a === 'getConfig') return out_({ ok: true, config: getConfig_() });
     if (a === 'saveConfig') { lock.waitLock(20000); setConfigKey_(clean_(b.key, 40), b.value); return out_({ ok: true }); }
     if (a === 'setStatus') { lock.waitLock(20000); return out_(setStatus_(b.updates || [])); }
-    if (a === 'notify') return out_(notify_(b.status, { teamIds: b.teamIds, withScore: !!b.withScore }));
+    if (a === 'notify') return out_(notify_(b.status, { teamIds: b.teamIds, metric: metricOf_(b) }));
     if (a === 'applyShortlist') { lock.waitLock(25000); return out_(applyShortlist_(b)); }
     if (a === 'resendRegEmails') return out_(resendRegEmails_());
     if (a === 'uploadImage') return out_(uploadImage_(b));
@@ -780,6 +782,8 @@ function doPost(e) {
     if (a === 'deleteViewer') { lock.waitLock(20000); return out_(deleteViewer_(b)); }
     if (a === 'removeJudge') { lock.waitLock(20000); return out_(removeJudge_(b)); }
     if (a === 'scoreSummary') return out_(scoreSummary_(b.round));
+    if (a === 'publishResults') return out_(publishResults_(b));
+    if (a === 'sendResults') { lock.waitLock(28000); return out_(sendResults_(b)); }
     if (a === 'syncScoreTabs') { lock.waitLock(25000); return out_(syncScoreTabs_()); }
     if (a === 'listProgress') return out_(listProgress_());
     if (a === 'sendDashCodes') { lock.waitLock(25000); return out_(sendDashCodes_(b)); }
@@ -1240,7 +1244,7 @@ function notify_(status, opts) {
     const tag = status + ' ✓';
     if (String(r['Emailed']).indexOf(tag) >= 0) { skipped++; return; }
     const key = status === 'Shortlisted' ? 'shortlisted' : status === 'Waitlisted' ? 'waitlisted' : 'notShortlisted';
-    const em = buildEmail_(key, r, { scoreLine: opts.withScore ? scoreLine_(r, key) : '' });
+    const em = buildEmail_(key, r, { scoreLine: scoreLine_(r, key, metricOf_(opts)) });
     if (mail_(leaderEmail_(r), em.subject, em.title, em.inner, em.inline)) { addEmailed_(r, tag); sent++; }
     else failed++;
   });
@@ -1261,14 +1265,15 @@ function applyShortlist_(b) {
       setCell_(SH.REG, REG_HEADERS, r._row, 'Round 1 rank', Number(x.rank) || '');
       setCell_(SH.REG, REG_HEADERS, r._row, 'Round 1 score', x.score == null ? '' : Number(x.score)); });
   }
-  const mail = {}; const o = { withScore: !!b.withScore };
+  const mail = {}; const o = { metric: metricOf_(b) };
   if (b.email) {
     if (sl.length) mail.shortlisted = notify_('Shortlisted', Object.assign({ teamIds: sl }, o));
     if (wl.length) mail.waitlisted = notify_('Waitlisted', Object.assign({ teamIds: wl }, o));
     if (ns.length) mail.notShortlisted = notify_('Not shortlisted', Object.assign({ teamIds: ns }, o));
   }
-  if (b.publish) { const cfg = getConfig_(); const st = cfg.settings || {}; st.resultsPublished = true; setConfigKey_('settings', st); }
-  return { ok: true, updated: updates.length, mail };
+  if (b.publish) publishResults_({ publish: true });
+  const cnt = (ids) => regs_().filter((r) => ids.indexOf(String(r['Team ID'])) >= 0).reduce((a, r) => a + members_(r).length, 0);
+  return { ok: true, updated: updates.length, mail, students: { shortlisted: cnt(sl), waitlisted: cnt(wl), notShortlisted: cnt(ns) } };
 }
 
 /** Admin deletes a response: the sheet row, its Drive folder (PPT + ID cards go to Drive trash), marks and progress. */
@@ -1430,6 +1435,27 @@ function scoreSummary_(round) {
     return { teamId: r['Team ID'], team: r['Team name'], problemId: r['Problem ID'], status: r['Status'], size: members_(r).length, count: list.length, average: r2(avg), crit, judges: list };
   }).sort((a, b2) => (b2.average || -1) - (a.average || -1));
   return { ok: true, round, rows, max, items, judgeCount: Object.keys(judges).length };
+}
+
+/* ---------- Round 1 results: (1) statuses (applyShortlist), (2) website, (3) emails — three separate steps, each
+ * confirmed by the admin. Help desk and crew see results only when the admin allows it (off by default). */
+const RESULTS_SHOW_DEFAULT = { shortlist: true, waitlist: true, leader: true, dept: true, problem: true, paid: true, teamStatus: true };
+function resultsShow_(s) { const o = Object.assign({}, RESULTS_SHOW_DEFAULT, (s || settings_()).resultsShow || {}); Object.keys(o).forEach((k) => { o[k] = o[k] === true || String(o[k]) === 'true'; }); return o; }
+function publishResults_(b) {
+  const cfg = getConfig_(); const st = cfg.settings || {};
+  if (typeof b.publish === 'boolean') st.resultsPublished = b.publish;
+  if (b.show && typeof b.show === 'object') { const o = {}; Object.keys(RESULTS_SHOW_DEFAULT).forEach((k) => { o[k] = b.show[k] === true; }); st.resultsShow = o; }
+  if (typeof b.desk === 'boolean') st.deskResults = b.desk;
+  if (typeof b.crew === 'boolean') st.crewTeams = b.crew;
+  setConfigKey_('settings', st); bust_();
+  return { ok: true, published: !!st.resultsPublished, show: resultsShow_(st), desk: truthy_(st.deskResults), crew: truthy_(st.crewTeams) };
+}
+function sendResults_(b) {
+  const groups = { shortlisted: 'Shortlisted', waitlisted: 'Waitlisted', notShortlisted: 'Not shortlisted' }; const out = {};
+  const ids = Array.isArray(b.teamIds) && b.teamIds.length ? b.teamIds.map(String) : null;
+  (Array.isArray(b.groups) ? b.groups : []).forEach((g) => { if (groups[g]) out[g] = notify_(groups[g], { teamIds: ids, metric: metricOf_(b) }); });
+  if (!Object.keys(out).length) return { ok: false, error: 'Choose at least one group.' };
+  return { ok: true, mail: out };
 }
 
 /* ---------- Criteria-wise score tabs in the sheet: "Round 1 Scores" and "Round 2 Scores" (2A, 2B and 2C).
@@ -1737,16 +1763,17 @@ function viewerLogin_(b) {
 function viewerData_(b) {
   const u = CacheService.getScriptCache().get('vtok_' + String(b.token || ''));
   if (!u || !viewers_().some((v) => v.username === u && v.active !== false)) return { ok: false, error: 'Session expired. Please log in again.', expired: true };
+  const sv = settings_(); const show = truthy_(sv.deskResults); // results (status, payment, ID check) are hidden from the help desk until the admin allows
   const teams = regs_().map((r) => ({
     teamId: r['Team ID'], team: r['Team name'], submittedAt: r['Submitted at'] instanceof Date ? r['Submitted at'].toISOString() : String(r['Submitted at'] || ''),
-    problemId: r['Problem ID'], problemTitle: r['Problem title'], size: r['Team size'], status: r['Status'] || 'Submitted',
-    feePaid: r['Fee paid'] === true || String(r['Fee paid']).toUpperCase() === 'TRUE', mentor: r['Mentor'] || '', mentorDept: r['Mentor dept'] || '',
-    ppt: '', folder: '', paid: isPaid_(r), idCheck: idChecks_(r),
+    problemId: r['Problem ID'], problemTitle: r['Problem title'], size: r['Team size'], status: show ? (r['Status'] || 'Submitted') : 'Submitted',
+    feePaid: show && (r['Fee paid'] === true || String(r['Fee paid']).toUpperCase() === 'TRUE'), mentor: r['Mentor'] || '', mentorDept: r['Mentor dept'] || '',
+    ppt: '', folder: '', paid: show && isPaid_(r), idCheck: show ? idChecks_(r) : {},
     members: members_(r).map((m) => ({ index: m.index, name: m.name, roll: m.roll, branch: m.branch, batch: m.batch, year: m.year, section: m.section, phone: m.phone.replace(/^'/, ''), email: m.email, idCard: m.idCard ? 'inline' : '' })),
   }));
   const s = settings_();
   return { ok: true, name: (viewers_().find((v) => v.username === u) || {}).name || u, teams, at: new Date().toISOString(),
-    idCheckEnabled: truthy_(s.idCheckEnabled), resultsPublished: !!s.resultsPublished };
+    idCheckEnabled: show && truthy_(s.idCheckEnabled), resultsPublished: !!s.resultsPublished, resultsShown: show };
 }
 
 /* ======================================================================== FINANCE TEAM DASHBOARD (/finance)
@@ -2163,6 +2190,14 @@ function upiOf_(r, s) {
 function qrGif_(text) { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createDataURL(6, 8); }
 function payQrBlob_(r) { const u = upiOf_(r); if (!u) return null; return Utilities.newBlob(Utilities.base64Decode(qrGif_(u).split(',')[1]), 'image/gif', 'payment-qr-' + r['Team ID'] + '.gif'); }
 function payQrHtml_(r, preview) {
+  const s = settings_(); const f = feeOf_(r, s);
+  // No QR code in emails (admin's choice): the amount is shown here, the QR only on the website after the Team ID is entered.
+  return '<table cellpadding="0" style="border-collapse:collapse;border:2px solid #0B1530;border-radius:12px"><tr><td style="padding:12px 16px;font-size:14px;line-height:1.7">' +
+    'Amount to pay: <b style="font-size:22px">' + inr_(f.amount) + '</b> (' + f.n + ' members × ' + inr_(f.fee) + ')<br>' +
+    'Pay on the website: <a href="' + SITE_URL + '/#payment"><b>' + SITE_URL + '/#payment</b></a><br>' +
+    'Enter Team ID <b>' + esc_(r['Team ID']) + '</b>: the website shows your amount and the payment QR code.</td></tr></table>';
+}
+function payQrHtmlOld_(r, preview) {
   const s = settings_(); const u = upiOf_(r, s); const f = feeOf_(r, s);
   if (!u) return '<p style="padding:12px;border:1px dashed #94a3b8;border-radius:10px">Pay exactly <b>' + inr_(f.amount) + '</b> with the QR code in the <b>Fee payment</b> section of the website: <a href="' + SITE_URL + '/#payment">' + SITE_URL + '/#payment</a></p>';
   const img = preview ? qrGif_(u) : 'cid:payqr';
@@ -2179,9 +2214,24 @@ function r1Score_(r) {
   const l = table_(SH.SCORES, SCORE_HEADERS).filter((x) => x['Round'] === 'round1' && x['Team ID'] === r['Team ID']);
   return l.length ? Math.round(l.reduce((a, x) => a + Number(x['Total']), 0) / l.length * 100) / 100 : null;
 }
-function scoreLine_(r, key) {
+const metricOf_ = (b) => { const m = String((b && b.metric) || ''); return ['none', 'total', 'criteria'].indexOf(m) >= 0 ? m : (b && b.withScore ? 'total' : 'none'); };
+/** Average Round 1 marks per criterion for one team (all judges). */
+function r1Crit_(r) {
+  const items = criteria_().round1.items; const l = table_(SH.SCORES, SCORE_HEADERS).filter((x) => x['Round'] === 'round1' && x['Team ID'] === r['Team ID']);
+  return items.map((it) => { const v = l.map((x) => { try { return JSON.parse(x['Scores (JSON)'] || '{}')[it[0]]; } catch (e) { return undefined; } }).filter((n) => n !== undefined && n !== '').map(Number);
+    return [it[0], it[1], v.length ? Math.round(v.reduce((a, n) => a + n, 0) / v.length * 100) / 100 : null]; });
+}
+function scoreLine_(r, key, metric) {
+  metric = metric || 'none'; if (metric === 'none') return '';
   const sc = r1Score_(r); if (sc == null) return '';
   const max = criteria_().round1.items.reduce((a, x) => a + Number(x[1]), 0);
+  if (metric === 'criteria') {
+    const rows = r1Crit_(r).map((c) => '<tr><td style="padding:5px 10px;border-bottom:1px solid #e2e8f0">' + esc_(c[0]) + '</td><td style="padding:5px 10px;border-bottom:1px solid #e2e8f0;text-align:right"><b>' + (c[2] == null ? '—' : c[2]) + '</b> / ' + c[1] + '</td></tr>').join('');
+    let pos2 = '';
+    if (key === 'waitlisted' && Number(r['Round 1 rank'])) pos2 = '<p>Waitlist position: <b>' + (regs_().filter((x) => x['Status'] === 'Waitlisted' && Number(x['Round 1 rank']) && Number(x['Round 1 rank']) < Number(r['Round 1 rank'])).length + 1) + '</b></p>';
+    return '<p><b>Your Round 1 marks</b> (average of the judges)</p><table cellpadding="0" style="border-collapse:collapse;border:1px solid #cbd5e1;font-size:14px">' + rows +
+      '<tr style="background:#f1f5f9"><td style="padding:6px 10px"><b>Total</b></td><td style="padding:6px 10px;text-align:right"><b>' + sc + '</b> / ' + max + '</td></tr></table>' + pos2;
+  }
   let pos = '';
   if (key === 'waitlisted' && Number(r['Round 1 rank'])) pos = ' · Waitlist position: <b>' + (regs_().filter((x) => x['Status'] === 'Waitlisted' && Number(x['Round 1 rank']) && Number(x['Round 1 rank']) < Number(r['Round 1 rank'])).length + 1) + '</b>';
   return '<p>Your Round 1 score: <b>' + sc + ' / ' + max + '</b>' + pos + '</p>';
@@ -2299,7 +2349,7 @@ function emailTest_(b) {
   if (!to.length) return { ok: false, error: 'Enter at least one valid email address.' };
   const all = regs_(); const r = all.find((x) => x['Team ID'] === clean_(b.teamId, 20).toUpperCase()) || all[0];
   if (!r) return { ok: false, error: 'There is no team to fill the email with yet.' };
-  const em = buildEmail_(key, r, { scoreLine: b.withScore ? scoreLine_(r, key) : '', dashboardAccess: key === 'dashboardCode' ? dashCodeHtml_(r, '123456') : '' });
+  const em = buildEmail_(key, r, { scoreLine: scoreLine_(r, key, metricOf_(b)), dashboardAccess: key === 'dashboardCode' ? dashCodeHtml_(r, '123456') : '' });
   const banner = '<p style="background:#FDE68A;border:1px solid #92400E;border-radius:8px;padding:8px 12px;font-size:13px"><b>TEST EMAIL</b> sent by the admin to check the text. Filled with team ' + esc_(r['Team ID']) + '. The real email goes to: ' + esc_(toOf_(key, r) || '—') + '.</p>';
   const ok = mail_(to, '[TEST] ' + em.subject, em.title, banner + em.inner, em.inline);
   return ok ? { ok: true, sentTo: to, teamId: r['Team ID'] } : { ok: false, error: 'Daily email limit reached.' };

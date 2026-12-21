@@ -14,7 +14,7 @@ const VAR_HELP: Record<string, string> = {
   teamId: 'Team ID', teamName: 'Team name', leaderName: 'Leader name', problemId: 'Screening problem ID', problemTitle: 'Problem title', mentor: 'Round 1 mentor',
   fee: 'Fee per member', teamFee: 'Fee for the whole team', payBy: 'Payment last date', paymentLink: 'Payment link (Settings)', whatsapp: 'WhatsApp link · shortlisted',
   waitlistWhatsapp: 'WhatsApp link · waitlisted', resultsDate: 'Result date', website: 'Website link', teamDetails: 'Team name + ID box', members: 'Member table', dashboardAccess: 'Dashboard code box',
-  payQr: 'UPI QR code with the exact amount', scoreLine: 'Round 1 marks (only if you tick “include marks”)', idList: 'Students whose ID card must be uploaded again', upiId: 'UPI ID',
+  payQr: 'Amount box + link to pay on the website (no QR image in emails)', scoreLine: 'Round 1 marks (only if you tick “include marks”)', idList: 'Students whose ID card must be uploaded again', upiId: 'UPI ID',
   studentName: 'Student name (consent emails)', roll: 'Roll number (consent emails)', consentLink: 'Website link for the consent form', consentDue: 'Last date for the consent form',
   amount: 'Amount', memberCount: 'Number of members', transactionId: 'Transaction ID', receiptNo: 'Receipt number', paidAt: 'Paid on', receipt: 'Receipt table', adminNote: 'Note from the organisers',
 };

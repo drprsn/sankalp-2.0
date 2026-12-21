@@ -8,7 +8,7 @@ import { FileModal, type FileData } from '../components/FileView';
 type Mem = { index: number; name: string; roll: string; branch: string; batch: string; year: string; section: string; phone: string; email: string; idCard: string };
 type Chk = { state: 'ok' | 'resubmit' | 'resubmitted'; note?: string; by?: string; at?: string; mailed?: string };
 type T = { teamId: string; team: string; submittedAt: string; problemId: string; problemTitle: string; size: string; status: string; feePaid: boolean; paid?: boolean; mentor: string; mentorDept: string; ppt: string; folder: string; members: Mem[]; idCheck?: Record<string, Chk> };
-type Data = { name: string; teams: T[]; at: string; idCheckEnabled?: boolean; resultsPublished?: boolean };
+type Data = { name: string; teams: T[]; at: string; idCheckEnabled?: boolean; resultsPublished?: boolean; resultsShown?: boolean };
 const chkLabel = (c?: Chk) => (!c ? 'not checked' : c.state === 'ok' ? 'OK' : c.state === 'resubmit' ? (c.mailed ? 'asked to upload again (emailed)' : 'upload again — email waits for admin') : 'uploaded again — check again');
 const chkTone = (c?: Chk) => (!c ? 'text-slate-500' : c.state === 'ok' ? 'text-green-700' : c.state === 'resubmit' ? 'text-red-600' : 'text-amber-600');
 const KEY = 'sankalp2-desk';
@@ -111,6 +111,7 @@ export default function Desk() {
           <select value={size} onChange={(e) => setSize(Number(e.target.value))} className={inp + ' !w-auto'} aria-label="Team size"><option value={0}>All team sizes</option>{[2, 3, 4].map((n) => <option key={n} value={n}>{n}-member teams</option>)}</select>
           {d?.idCheckEnabled && <select value={idf} onChange={(e) => setIdf(e.target.value)} className={inp + ' !w-auto'} aria-label="ID card check filter"><option value="all">All ID cards</option><option value="todo">Not checked / uploaded again</option><option value="resubmit">Asked to upload again</option><option value="ok">Checked OK</option></select>}
         </div>
+        {d && !d.resultsShown && <p className="mt-3 rounded-xl border-2 border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">Round 1 results are not shared with the help desk yet, so every team shows as “Submitted”. The admin turns this on after the results are confirmed.</p>}
         {d?.idCheckEnabled ? (
           <p className="mt-3 rounded-xl border-2 border-ink/20 bg-snow p-3 text-xs">ID card check is ON for shortlisted teams: open a team → <b>View</b> each ID card → <b>OK</b> or <b>Upload again</b>. Students asked to upload again get an email (sent by the admin) and re-upload on the website.{toFix.length > 0 && <> Roll numbers to upload again: <b className="font-mono">{toFix.join(', ')}</b></>}</p>
         ) : <p className="mt-3 text-xs text-slate-500">ID cards are view only. The admin turns on ID card checking after shortlisting.</p>}

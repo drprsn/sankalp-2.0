@@ -57,7 +57,7 @@ function Login({ onIn }: { onIn: (t: string) => void }) {
 const STATUSES = ['Submitted', 'Shortlisted', 'Waitlisted', 'Not shortlisted', 'Seat released'];
 const tone: Record<string, string> = { Shortlisted: 'text-brand-lime', Waitlisted: 'text-amber-300', 'Not shortlisted': 'text-slate-400', Submitted: 'text-brand-cyan', 'Seat released': 'text-red-300' };
 
-type SumRow = { teamId: string; team: string; problemId: string; status: string; count: number; average: number | null };
+type SumRow = { teamId: string; team: string; problemId: string; status: string; size?: number; count: number; average: number | null };
 
 /**
  * Build the shortlist from the judges' Round 1 marks. The admin gives the number of teams; teams with the SAME marks are
@@ -65,70 +65,76 @@ type SumRow = { teamId: string; team: string; problemId: string; status: string;
  * The remaining teams go to the waitlist in order of marks. Marks are never shown on the website; the admin decides
  * whether each team's own marks are written in its result email.
  */
-function ShortlistPanel({ call, onDone, saveKey }: { call: Call; onDone: () => void; saveKey: SaveKey }) {
+type Show = { shortlist: boolean; waitlist: boolean; leader: boolean; dept: boolean; problem: boolean; paid: boolean; teamStatus: boolean };
+const SHOW_DEF: Show = { shortlist: true, waitlist: true, leader: true, dept: true, problem: true, paid: true, teamStatus: true };
+const isOn = (v: unknown) => v === true || String(v) === 'true';
+/**
+ * Round 1 results in three separate steps, each confirmed by the admin:
+ * 1. Results: set statuses from marks (nothing is shown or sent).  2. Website: choose what is shown, review, confirm.
+ * 3. Emails: choose groups and what marks to include, check every email, then send. No QR code is ever emailed.
+ */
+function ShortlistPanel({ call, onDone, saveKey, cfg, saveSettings }: { call: Call; onDone: () => void; saveKey: SaveKey; cfg: Cfg; saveSettings: (s: Record<string, unknown>) => Promise<void> }) {
   const [open, setOpen] = useState(false); const [rows, setRows] = useState<SumRow[] | null>(null); const [max, setMax] = useState(50);
   const [n, setN] = useState(100); const [wlAll, setWlAll] = useState(true); const [wl, setWl] = useState(30);
-  const [email, setEmail] = useState(true); const [publish, setPublish] = useState(true); const [withScore, setWithScore] = useState(false);
-  const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(''); const [pv, setPv] = useState(false); const [tieOk, setTieOk] = useState('');
+  const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(''); const [tieOk, setTieOk] = useState('');
   const load = async () => { setBusy(true); const r = await call<{ rows: SumRow[]; max: number }>({ action: 'scoreSummary', round: 'round1' }); if (r) { setRows(r.rows); setMax(r.max); } setBusy(false); };
   useEffect(() => { if (open && !rows) load(); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const scored = (rows ?? []).filter((r) => r.average != null).sort((a, b) => (b.average ?? 0) - (a.average ?? 0));
   const unscored = (rows ?? []).filter((r) => r.average == null);
-  // rank with ties: equal marks share a rank (1, 2, 2, 4 …)
   const rankOf = new Map<string, number>(); scored.forEach((r, i) => rankOf.set(r.teamId, i > 0 && scored[i - 1].average === r.average ? rankOf.get(scored[i - 1].teamId)! : i + 1));
   const cutN = Math.max(0, Math.min(n, scored.length));
   const sl = scored.slice(0, cutN); const inSl = new Set(sl.map((r) => r.teamId));
   const restScored = scored.filter((r) => !inSl.has(r.teamId));
   const wlList = wlAll ? restScored : restScored.slice(0, Math.max(0, wl)); const inWl = new Set(wlList.map((r) => r.teamId));
   const ns = restScored.filter((r) => !inWl.has(r.teamId));
-  // tie at the cut-off: the last shortlisted team and the first one left out have the same marks
+  const studs = (l: SumRow[]) => l.reduce((a, r) => a + (r.size ?? 0), 0);
   const cutMark = cutN > 0 && cutN < scored.length && scored[cutN - 1].average === scored[cutN].average ? scored[cutN].average : null;
   const tied = cutMark == null ? [] : scored.filter((r) => r.average === cutMark);
   const takeAll = cutMark == null ? cutN : scored.filter((r) => (r.average ?? 0) >= cutMark).length;
   const leaveAll = cutMark == null ? cutN : scored.filter((r) => (r.average ?? 0) > cutMark).length;
   const tieKey = `${cutN}|${cutMark}`;
   const proposed = (id: string) => (inSl.has(id) ? 'Shortlisted' : inWl.has(id) ? 'Waitlisted' : 'Not shortlisted');
-  const apply = async (checked = false) => {
+  // what is saved now (after step 1)
+  const saved = (st: string) => (rows ?? []).filter((r) => r.status === st);
+  const savedSl = saved('Shortlisted'), savedWl = saved('Waitlisted'), savedNs = saved('Not shortlisted');
+  const step1Done = savedSl.length + savedWl.length + savedNs.length > 0;
+
+  const apply = async () => {
     if (cutMark != null && tieOk !== tieKey) { alert(`${tied.length} teams have the same marks (${cutMark}) at the cut-off, and only some of them are inside the first ${cutN}.\n\nChoose "Take in all tied teams" (${takeAll}) or "Leave out all tied teams" (${leaveAll}), or tick "Keep ${cutN} anyway".`); return; }
-    if (email && !checked) { setPv(true); return; }
-    if (!confirm(`Shortlisted: ${sl.length} · Waitlisted: ${wlList.length} · Not shortlisted: ${ns.length}.\n${email ? 'Result emails go to the TEAM LEADERS now' + (withScore ? ', with each team’s own Round 1 marks.' : ' (marks are NOT written in the emails).') : 'No emails will be sent.'}${publish ? '\nThe shortlist (team names only, never marks) will be shown on the website.' : ''}\n\nContinue?`)) return;
-    setPv(false); setBusy(true);
+    if (!confirm(`Save these Round 1 results?\n\nShortlisted: ${sl.length} teams · ${studs(sl)} students\nWaitlisted: ${wlList.length} teams · ${studs(wlList)} students\nNot shortlisted: ${ns.length} teams · ${studs(ns)} students\n\nOnly the statuses are saved. Nothing is shown on the website, to the help desk or the crew, and NO email is sent. You do those in steps 2 and 3.`)) return;
+    setBusy(true);
     const ranks = scored.map((r) => ({ teamId: r.teamId, rank: rankOf.get(r.teamId), score: r.average }));
-    const r = await call<{ updated: number; mail: Record<string, { sent: number; failed: number; quotaLeft: number }> }>({ action: 'applyShortlist', shortlisted: [...inSl], waitlisted: [...inWl], notShortlisted: ns.map((x) => x.teamId), email, publish, withScore, ranks });
-    if (r) {
-      const m = Object.entries(r.mail || {}).map(([k, v]) => `${k}: ${v.sent} sent${v.failed ? `, ${v.failed} not sent` : ''}`).join(' · ');
-      setMsg(`Updated ${r.updated} teams.${m ? ' Emails — ' + m + '.' : ''}`); onDone(); await load();
-    }
+    const r = await call<{ updated: number }>({ action: 'applyShortlist', shortlisted: [...inSl], waitlisted: [...inWl], notShortlisted: ns.map((x) => x.teamId), email: false, publish: false, ranks });
+    if (r) { setMsg(`Step 1 done: statuses saved for ${r.updated} teams. Nothing is shown or sent yet.`); onDone(); await load(); }
     setBusy(false);
   };
+
+  const H = ({ n: k, t, done }: { n: number; t: string; done?: boolean }) => <p className="flex items-center gap-2 font-semibold"><span className={`grid h-6 w-6 place-items-center rounded-full text-xs font-bold ${done ? 'bg-green-600 text-white' : 'bg-ink text-snow'}`}>{done ? '✓' : k}</span>{t}</p>;
   return (
     <div className="mt-3 rounded-2xl border-2 border-ink bg-snow p-4 shadow-[0_4px_0_#0B1D30]">
       <button onClick={() => setOpen(!open)} className="flex w-full items-center gap-3 text-left">
         <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-yellow"><ListChecks size={18} /></span>
-        <span className="flex-1"><span className="block font-semibold">Publish Round 1 results (shortlist from marks out of {max})</span><span className="block text-xs text-slate-500">Give the number of teams to shortlist; the rest go to the waitlist in order of marks. Ties are shown, you confirm, you check every email, then it is sent. Marks are never shown on the website.</span></span>
+        <span className="flex-1"><span className="block font-semibold">Round 1 results · shortlist from marks out of {max}</span><span className="block text-xs text-slate-500">Three steps, each confirmed by you: 1. save results · 2. show on the website · 3. email the teams. Nothing is shown or sent until you confirm that step.</span></span>
         <span className="text-sm text-slate-400">{open ? 'Close' : 'Open'}</span>
       </button>
       <AnimatePresence>{open && (
         <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
-          <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-4">
-            <label className="text-xs text-slate-500">How many teams to shortlist?<input type="number" min={0} className={inp + ' mt-1 !text-lg !font-bold'} value={n} onChange={(e) => setN(Number(e.target.value))} /></label>
-            <div className="text-xs text-slate-500">Waiting list
-              <label className="mt-2 flex items-center gap-2 text-sm text-ink"><input type="checkbox" checked={wlAll} onChange={(e) => setWlAll(e.target.checked)} /> All the remaining teams</label>
-              {!wlAll && <label className="mt-1 flex items-center gap-2">only the next <input type="number" min={0} className={inp + ' !w-20 !py-1'} value={wl} onChange={(e) => setWl(Number(e.target.value))} /> (the rest: not shortlisted)</label>}
-            </div>
-            <div className="flex flex-col justify-end gap-1 text-sm md:col-span-2">
-              <label className="flex items-center gap-2"><input type="checkbox" checked={email} onChange={(e) => setEmail(e.target.checked)} /> Email the team leaders (you see every email first)</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={withScore} onChange={(e) => setWithScore(e.target.checked)} disabled={!email} /> Write each team’s own Round 1 marks in its email</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={publish} onChange={(e) => setPublish(e.target.checked)} /> Show the shortlist on the website (names only, no marks)</label>
-            </div>
-          </div>
           {busy && !rows && <p className="mt-4 flex items-center gap-2 text-sm text-slate-400"><Loader2 size={14} className="animate-spin" /> Loading marks…</p>}
-          {rows && (
-            <>
-              <div className="mt-4 flex flex-wrap gap-2 text-xs">
-                <span className="chip">Scored: {scored.length}</span><span className="chip text-brand-lime">Shortlist: {sl.length}</span><span className="chip text-amber-300">Waitlist: {wlList.length}</span><span className="chip">Not shortlisted: {ns.length}</span>
-                {unscored.length > 0 && <span className="chip text-red-300">Not scored yet: {unscored.length} (left as they are — check the Jury tab)</span>}
-                {n > scored.length && <span className="chip text-red-300">Only {scored.length} teams have marks</span>}
+          {rows && <>
+            {/* STEP 1 */}
+            <div className="mt-4 rounded-xl border border-black/10 p-3">
+              <H n={1} t="Save results (statuses only)" done={step1Done} />
+              <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
+                <label className="text-xs text-slate-500">How many teams to shortlist?<input type="number" min={0} className={inp + ' mt-1 !text-lg !font-bold'} value={n} onChange={(e) => setN(Number(e.target.value))} />
+                  <span className="mt-1 block text-sm font-semibold text-ink">= {sl.length} teams · {studs(sl)} students</span></label>
+                <div className="text-xs text-slate-500">Waiting list
+                  <label className="mt-2 flex items-center gap-2 text-sm text-ink"><input type="checkbox" checked={wlAll} onChange={(e) => setWlAll(e.target.checked)} /> All the remaining teams</label>
+                  {!wlAll && <label className="mt-1 flex items-center gap-2">only the next <input type="number" min={0} className={inp + ' !w-20 !py-1'} value={wl} onChange={(e) => setWl(Number(e.target.value))} /> (the rest: not shortlisted)</label>}
+                  <span className="mt-1 block text-sm font-semibold text-ink">= {wlList.length} teams · {studs(wlList)} students</span>
+                </div>
+                <div className="text-xs text-slate-500">Not shortlisted<span className="mt-1 block text-sm font-semibold text-ink">{ns.length} teams · {studs(ns)} students</span>
+                  {unscored.length > 0 && <span className="mt-1 block text-red-600">Not scored yet: {unscored.length} (left as they are)</span>}
+                  {n > scored.length && <span className="mt-1 block text-red-600">Only {scored.length} teams have marks</span>}</div>
               </div>
               {cutMark != null && (
                 <div className="mt-3 rounded-xl border-2 border-red-400 bg-red-50 p-3 text-sm text-red-900">
@@ -141,9 +147,9 @@ function ShortlistPanel({ call, onDone, saveKey }: { call: Call; onDone: () => v
                   <p className="mt-2 text-xs">Tied teams: {tied.map((t) => `${t.teamId} ${t.team}`).join(' · ')}</p>
                 </div>
               )}
-              <div className="mt-3 max-h-80 overflow-auto rounded-xl border border-white/10">
+              <div className="mt-3 max-h-72 overflow-auto rounded-xl border border-white/10">
                 <table className="w-full text-left text-sm">
-                  <thead className="sticky top-0 bg-navy-800 text-xs uppercase tracking-wider text-slate-400"><tr>{['Rank', 'Team ID', 'Team', 'Problem', 'Judges', `Marks / ${max}`, 'Now', 'Will become'].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr></thead>
+                  <thead className="sticky top-0 bg-navy-800 text-xs uppercase tracking-wider text-slate-400"><tr>{['Rank', 'Team ID', 'Team', 'Members', 'Judges', `Marks / ${max}`, 'Now', 'Will become'].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr></thead>
                   <tbody className="divide-y divide-white/5">
                     {[...scored, ...unscored].map((r) => {
                       const p = r.average == null ? '—' : proposed(r.teamId);
@@ -151,7 +157,7 @@ function ShortlistPanel({ call, onDone, saveKey }: { call: Call; onDone: () => v
                         <tr key={r.teamId} className={cutMark != null && r.average === cutMark ? 'bg-red-300/[0.12]' : p === 'Shortlisted' ? 'bg-brand-lime/[0.07]' : p === 'Waitlisted' ? 'bg-amber-300/[0.07]' : ''}>
                           <td className="px-3 py-1.5 text-xs text-slate-500">{r.average == null ? '' : rankOf.get(r.teamId)}</td>
                           <td className="px-3 py-1.5 font-mono text-xs">{r.teamId}</td><td className="px-3 py-1.5 font-semibold">{r.team}</td>
-                          <td className="px-3 py-1.5 font-mono text-xs">{r.problemId}</td><td className="px-3 py-1.5 text-xs">{r.count}</td>
+                          <td className="px-3 py-1.5 text-xs">{r.size ?? ''}</td><td className="px-3 py-1.5 text-xs">{r.count}</td>
                           <td className="px-3 py-1.5 font-mono">{r.average ?? '—'}</td><td className={`px-3 py-1.5 text-xs ${tone[r.status] ?? ''}`}>{r.status}</td>
                           <td className={`px-3 py-1.5 text-xs font-semibold ${tone[p] ?? 'text-slate-500'}`}>{p}</td>
                         </tr>
@@ -162,16 +168,110 @@ function ShortlistPanel({ call, onDone, saveKey }: { call: Call; onDone: () => v
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <button onClick={load} className="btn-ghost !py-2"><RefreshCw size={14} className={busy ? 'animate-spin' : ''} /> Reload marks</button>
-                <button onClick={() => apply()} disabled={busy || !scored.length} className="btn-primary !py-2 disabled:opacity-40"><CheckCircle2 size={14} /> {email ? 'Check the emails, then publish' : 'Apply statuses'}</button>
+                <button onClick={apply} disabled={busy || !scored.length} className="btn-primary !py-2 disabled:opacity-40"><CheckCircle2 size={14} /> Save results ({sl.length} shortlisted · {studs(sl)} students)</button>
                 {msg && <span className="text-sm text-brand-lime">{msg}</span>}
               </div>
-            </>
-          )}
+            </div>
+            <PublishStep H={H} cfg={cfg} saveSettings={saveSettings} disabled={!step1Done} counts={{ sl: savedSl.length, wl: savedWl.length }} sample={savedSl.slice(0, 3)} />
+            <EmailStep H={H} call={call} saveKey={saveKey} cfg={cfg} disabled={!step1Done} groups={{ shortlisted: savedSl, waitlisted: savedWl, notShortlisted: savedNs }} studs={studs} />
+          </>}
         </motion.div>
       )}</AnimatePresence>
-      {pv && <SendPreviewModal fresh call={call} saveKey={saveKey} extra={{ withScore }} note={`Shortlisted: ${sl.length} · Waitlisted: ${wlList.length} · Not shortlisted: ${ns.length}. Statuses are set and these emails go to the team leaders${withScore ? ' with their own Round 1 marks' : ' (no marks in the emails)'}. The shortlisted email has the payment QR code with each team’s exact amount.${publish ? ' The shortlist will also be shown on the website.' : ''}`}
-        items={[{ key: 'shortlisted', count: sl.length, teamIds: [...inSl] }, { key: 'waitlisted', count: wlList.length, teamIds: [...inWl] }, { key: 'notShortlisted', count: ns.length, teamIds: ns.map((x) => x.teamId) }].filter((x) => x.count > 0)}
-        onClose={(go) => { setPv(false); if (go) apply(true); }} />}
+    </div>
+  );
+}
+
+type StepH = (p: { n: number; t: string; done?: boolean }) => JSX.Element;
+/** Step 2: what the website (and help desk, crew) shows. Review first, then a separate confirm button. */
+function PublishStep({ H, cfg, saveSettings, disabled, counts, sample }: { H: StepH; cfg: Cfg; saveSettings: (s: Record<string, unknown>) => Promise<void>; disabled: boolean; counts: { sl: number; wl: number }; sample: SumRow[] }) {
+  const st = (cfg.settings ?? {}) as Record<string, unknown>;
+  const published = isOn(st.resultsPublished);
+  const [show, setShow] = useState<Show>({ ...SHOW_DEF, ...((st.resultsShow as Partial<Show>) ?? {}) });
+  const [desk, setDesk] = useState(isOn(st.deskResults)); const [crew, setCrew] = useState(isOn(st.crewTeams));
+  const [review, setReview] = useState(false); const [msg, setMsg] = useState('');
+  const opts: [keyof Show, string][] = [['shortlist', `Shortlisted teams list (${counts.sl})`], ['waitlist', `Waitlisted teams list (${counts.wl})`], ['leader', 'Team leader name'], ['dept', 'Leader’s department'], ['problem', 'Screening problem ID'], ['paid', '✓ mark for teams whose fee is paid'], ['teamStatus', 'Teams can see their own result in Register → Team status']];
+  const fields = ['Team name', show.leader && 'Leader', show.dept && 'Dept', show.problem && 'Problem'].filter(Boolean) as string[];
+  const confirmPublish = async () => {
+    await saveSettings({ ...st, resultsPublished: true, resultsShow: show, deskResults: desk, crewTeams: crew });
+    setReview(false); setMsg('Results are now on the website with the options above.');
+  };
+  const saveVisibility = async () => { await saveSettings({ ...st, resultsShow: show, deskResults: desk, crewTeams: crew }); setMsg('Saved.'); };
+  return (
+    <div className={`mt-3 rounded-xl border border-black/10 p-3 ${disabled ? 'opacity-50' : ''}`}>
+      <H n={2} t={`Show results on the website ${published ? '· now SHOWN' : '· now hidden'}`} done={published} />
+      {disabled ? <p className="mt-2 text-xs text-slate-500">Save the results in step 1 first.</p> : <>
+        <p className="mt-2 text-xs text-slate-500">Choose what the website shows. Marks are never shown on the website.</p>
+        <div className="mt-2 grid grid-cols-1 gap-1 text-sm md:grid-cols-2">
+          {opts.map(([k, l]) => <label key={k} className="flex items-center gap-2"><input type="checkbox" checked={show[k]} onChange={(e) => setShow({ ...show, [k]: e.target.checked })} /> {l}</label>)}
+        </div>
+        <p className="mt-3 text-xs text-slate-500">Results for the organising team (hidden by default):</p>
+        <div className="mt-1 grid grid-cols-1 gap-1 text-sm md:grid-cols-2">
+          <label className="flex items-center gap-2"><input type="checkbox" checked={desk} onChange={(e) => setDesk(e.target.checked)} /> Help desk sees statuses, payment and ID checks</label>
+          <label className="flex items-center gap-2"><input type="checkbox" checked={crew} onChange={(e) => setCrew(e.target.checked)} /> Crew (/crew) sees shortlisted teams with venues</label>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {!published && <button onClick={() => setReview(true)} className="btn-primary !py-2"><Eye size={14} /> Review what will be shown</button>}
+          {published && <button onClick={saveVisibility} className="btn-primary !py-2"><Save size={14} /> Save these options</button>}
+          {published && <button onClick={async () => { if (confirm('Hide the results from the website? Teams will see "Results are not out yet".')) { await saveSettings({ ...st, resultsPublished: false }); setMsg('Results hidden from the website.'); } }} className="btn-ghost !py-2">Hide results from the website</button>}
+          {msg && <span className="text-sm text-brand-lime">{msg}</span>}
+        </div>
+        {review && (
+          <div className="mt-3 rounded-xl border-2 border-ink bg-brand-yellow/20 p-3 text-sm">
+            <p className="font-semibold">This is what will be shown</p>
+            <ul className="mt-1 list-disc pl-5 text-xs">
+              <li>Website: {[show.shortlist && `shortlisted list (${counts.sl} teams)`, show.waitlist && `waitlisted list (${counts.wl} teams)`].filter(Boolean).join(' and ') || 'no lists (only a “results are out” message)'}{(show.shortlist || show.waitlist) && ` · columns: ${fields.join(', ')}${show.paid ? ', ✓ fee paid' : ''}`}</li>
+              <li>Team status lookup: {show.teamStatus ? 'each team sees its own result' : 'hidden (shows “Submitted”)'}</li>
+              <li>Help desk: {desk ? 'sees results' : 'does not see results'} · Crew: {crew ? 'sees shortlisted teams and venues' : 'does not see teams'}</li>
+              <li>No emails are sent in this step.</li>
+            </ul>
+            {show.shortlist && sample.length > 0 && <p className="mt-2 text-xs">Example rows: {sample.map((r) => r.team).join(' · ')}</p>}
+            <div className="mt-3 flex gap-2">
+              <button onClick={confirmPublish} className="btn-primary !py-2"><CheckCircle2 size={14} /> Confirm: show results now</button>
+              <button onClick={() => setReview(false)} className="btn-ghost !py-2">Back</button>
+            </div>
+          </div>
+        )}
+      </>}
+    </div>
+  );
+}
+
+/** Step 3: result emails. Choose groups and the marks to include, check every email, then send. No QR in emails. */
+function EmailStep({ H, call, saveKey, cfg, disabled, groups, studs }: { H: StepH; call: Call; saveKey: SaveKey; cfg: Cfg; disabled: boolean; groups: Record<'shortlisted' | 'waitlisted' | 'notShortlisted', SumRow[]>; studs: (l: SumRow[]) => number }) {
+  const [pick, setPick] = useState<Record<string, boolean>>({ shortlisted: true, waitlisted: true, notShortlisted: false });
+  const [metric, setMetric] = useState<'none' | 'total' | 'criteria'>('none'); const [pv, setPv] = useState(false); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
+  const st = (cfg.settings ?? {}) as Record<string, unknown>; const payOn = isOn(st.paymentEnabled);
+  const label: Record<string, string> = { shortlisted: 'Shortlisted', waitlisted: 'Waitlisted', notShortlisted: 'Not shortlisted' };
+  const keys = (Object.keys(groups) as (keyof typeof groups)[]).filter((k) => pick[k] && groups[k].length);
+  const send = async () => {
+    setPv(false); setBusy(true);
+    const r = await call<{ mail: Record<string, { sent: number; skipped: number; failed: number }> }>({ action: 'sendResults', groups: keys, metric });
+    if (r) setMsg('Sent — ' + Object.entries(r.mail).map(([k, v]) => `${label[k]}: ${v.sent} sent${v.skipped ? `, ${v.skipped} already emailed` : ''}${v.failed ? `, ${v.failed} failed` : ''}`).join(' · '));
+    setBusy(false);
+  };
+  const mText = { none: 'no marks', total: 'total marks out of 50', criteria: 'marks for each criterion and the total' }[metric];
+  return (
+    <div className={`mt-3 rounded-xl border border-black/10 p-3 ${disabled ? 'opacity-50' : ''}`}>
+      <H n={3} t="Email the team leaders" />
+      {disabled ? <p className="mt-2 text-xs text-slate-500">Save the results in step 1 first.</p> : <>
+        <div className="mt-2 grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div className="text-sm"><p className="text-xs text-slate-500">Who gets an email</p>
+            {(Object.keys(groups) as (keyof typeof groups)[]).map((k) => <label key={k} className="mt-1 flex items-center gap-2"><input type="checkbox" checked={!!pick[k]} onChange={(e) => setPick({ ...pick, [k]: e.target.checked })} /> {label[k]} — {groups[k].length} teams · {studs(groups[k])} students</label>)}
+          </div>
+          <div className="text-sm"><p className="text-xs text-slate-500">Marks in the email</p>
+            {([['none', 'No marks — only the result and next steps'], ['total', 'Total marks (out of 50)'], ['criteria', 'Criteria-wise marks + total']] as const).map(([k, l]) => <label key={k} className="mt-1 flex items-center gap-2"><input type="radio" name="metric" checked={metric === k} onChange={() => setMetric(k)} /> {l}</label>)}
+          </div>
+        </div>
+        <p className="mt-2 text-xs text-slate-500">The shortlisted email congratulates the team and asks them to pay on the website: they enter their Team ID and the website shows their exact amount and the payment QR code. <b>No QR code is sent by email.</b> Teams already emailed are skipped.</p>
+        {!payOn && <p className="mt-1 text-xs font-semibold text-red-600">The Fee payment section on the website is OFF. Turn it on in Settings → Fee payment before emailing shortlisted teams.</p>}
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button onClick={() => setPv(true)} disabled={!keys.length || busy} className="btn-primary !py-2 disabled:opacity-40">{busy ? <Loader2 size={14} className="animate-spin" /> : <Eye size={14} />} Check the emails, then send</button>
+          {msg && <span className="text-sm text-brand-lime">{msg}</span>}
+        </div>
+      </>}
+      {pv && <SendPreviewModal fresh call={call} saveKey={saveKey} extra={{ metric }} note={`These emails go to the team leaders with ${mText}. No QR code is attached. Nothing is sent until you confirm.`}
+        items={keys.map((k) => ({ key: k, count: groups[k].length, teamIds: groups[k].map((x) => x.teamId) }))}
+        onClose={(go) => { if (go) { if (confirm(`Send ${keys.map((k) => `${groups[k].length} ${label[k].toLowerCase()}`).join(', ')} emails now, with ${mText}?`)) send(); else setPv(false); } else setPv(false); }} />}
     </div>
   );
 }
@@ -256,10 +356,8 @@ function Registrations({ call, cfg, saveSettings, saveKey }: { call: Call; cfg: 
       <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.03] p-3 text-sm">
         <DeadlineEdit label="Registration closes" value={String(cfg.settings?.registrationCloses ?? EVENT.registrationCloses)} onSave={(v) => saveSettings({ ...cfg.settings, registrationCloses: v })} />
         <span className="mx-2 hidden h-5 w-px bg-white/15 sm:block" />
-        <span className="mr-2">Results on website: <b className={published ? 'text-brand-lime' : 'text-amber-300'}>{published ? 'PUBLISHED' : 'hidden'}</b></span>
-        <button onClick={() => saveSettings({ ...cfg.settings, resultsPublished: !published })} className="btn-ghost !px-3 !py-1.5 text-xs">{published ? 'Hide results' : 'Publish results'}</button>
+        <span className="mr-2">Results on website: <b className={published ? 'text-brand-lime' : 'text-amber-300'}>{published ? 'SHOWN' : 'hidden'}</b> <span className="text-xs text-slate-500">(publish and email from “Round 1 results” below)</span></span>
         <span className="mx-2 hidden h-5 w-px bg-white/15 sm:block" />
-        {['Shortlisted', 'Waitlisted', 'Not shortlisted'].map((s) => <button key={s} onClick={() => setPvStatus(s)} className="btn-ghost !px-3 !py-1.5 text-xs"><Mail size={12} /> Email {s.toLowerCase()}</button>)}
         <button onClick={async () => { setBusy(true); const r = await call<{ sent: number; left: number; quotaLeft: number }>({ action: 'resendRegEmails' }); if (r) setMsg(`Registration emails sent: ${r.sent}. Still pending: ${r.left}. Quota left today: ${r.quotaLeft}.`); setBusy(false); }} className="btn-ghost !px-3 !py-1.5 text-xs"><Mail size={12} /> Send pending registration emails</button>
       </div>
       {msg && <p className="mt-3 text-sm text-brand-cyan">{msg}</p>}
@@ -271,7 +369,7 @@ function Registrations({ call, cfg, saveSettings, saveKey }: { call: Call; cfg: 
         </motion.div>
       )}</AnimatePresence>
       {nextId && <p className="mt-3 text-xs text-slate-500">Teams: <b className="text-ink">{rows.length}</b> · Next new team gets <b className="font-mono text-ink">{nextId}</b> (change the starting number in Settings → Registration and results). {rows.length > 0 && <button onClick={() => removeMany(rows.map((r) => r['Team ID']))} className="ml-2 text-red-300 underline">Delete all {rows.length} teams…</button>}</p>}
-      <ShortlistPanel call={call} onDone={load} saveKey={saveKey} />
+      <ShortlistPanel call={call} onDone={load} saveKey={saveKey} cfg={cfg} saveSettings={saveSettings} />
       {pvStatus && <SendPreviewModal call={call} saveKey={saveKey} note={`Sends to the team leader of every "${pvStatus}" team that has not been emailed yet.`}
         items={[{ key: pvStatus === 'Shortlisted' ? 'shortlisted' : pvStatus === 'Waitlisted' ? 'waitlisted' : 'notShortlisted', count: (rows ?? []).filter((r) => r['Status'] === pvStatus).length }]}
         onClose={(go) => { const st = pvStatus; setPvStatus(''); if (go) notify(st); }} />}
@@ -353,7 +451,7 @@ const GROUPS: { title: string; fields: FieldDef[] }[] = [
     { k: 'paymentShowQr', l: 'Show the QR code', type: 'bool', hint: 'Turn off to hide the QR code (e.g. while changing the account). Teams who already paid can still enter their transaction ID.' },
     { k: 'paymentQr', l: 'Payment QR code', type: 'image', hint: 'Upload a clear image of the UPI QR code. “Upload new” replaces it on the website at once (after Save settings).' },
     { k: 'paymentPayee', l: 'Payee name shown under the QR (optional)', type: 'text' },
-    { k: 'paymentUpiId', l: 'UPI ID (needed for the QR code with the exact amount)', type: 'text', hint: 'With a UPI ID (e.g. name@okaxis), every shortlisted email and the website show a QR code with the team’s exact amount filled in (₹600 × members) and the note “SANKALP2 <Team ID>”. Test it once with your own phone before publishing results. Without a UPI ID, the uploaded QR image above is used and teams type the amount.' },
+    { k: 'paymentUpiId', l: 'UPI ID (needed for the QR code with the exact amount)', type: 'text', hint: 'With a UPI ID (e.g. name@okaxis), the website shows each team a QR code (after the Team ID is entered) with the team’s exact amount filled in (₹600 × members) and the note “SANKALP2 <Team ID>”. Test it once with your own phone before publishing results. Without a UPI ID, the uploaded QR image above is used and teams type the amount.' },
     { k: 'paymentClosesAt', l: 'Last date and time to pay (extend any time)', type: 'datetime', hint: 'After this time, payment closes automatically for every shortlisted team that has not paid. Only the admin can give one team more time (late payment request, or a seat offered from the waitlist).' },
     { k: 'paymentAllowWaitlisted', l: 'Waitlisted teams can also pay now', type: 'bool', hint: 'Turn on when places are offered to the waitlist. A waitlisted team becomes Shortlisted when its payment is confirmed.' },
     { k: 'paymentNote', l: 'Note under the QR code (optional)', type: 'text' },
@@ -701,7 +799,7 @@ function RequestsTab({ call, cfg, saveSettings }: { call: Call; cfg: Cfg; saveSe
   const decide = async (q: Req, approve: boolean) => {
     let hours = 0;
     if (q['Type'] === 'Late payment' && approve) {
-      const h = prompt(`Allow ${q['Team ID']} · ${q['Team name']} to pay late.\nThe team leader is emailed the payment QR code with the exact amount.\n\nHow many hours to give the team to pay?`, '24');
+      const h = prompt(`Allow ${q['Team ID']} · ${q['Team name']} to pay late.\nThe team leader is emailed the amount and the link to pay on the website (no QR in the email).\n\nHow many hours to give the team to pay?`, '24');
       if (h === null) return; hours = Math.max(1, Math.min(168, Number(h) || 24));
     }
     const note = prompt(approve ? 'Approve — optional note to the team:' : 'Reject — reason for the team:') ?? null;

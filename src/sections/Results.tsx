@@ -12,33 +12,37 @@ import { fmtDay, splitDuration, t } from '../lib/time';
 
 function Table({ rows, kind }: { rows: TeamRow[]; kind: 'Shortlisted' | 'Waitlisted' }) {
   const [q, setQ] = useState('');
+  // the admin decides which details are shown; a column appears only if its data is sent
+  const has = { leader: rows.some((r) => r.leader), dept: rows.some((r) => r.dept), ps: rows.some((r) => r.ps) };
+  const cols = ['3rem', '1.3fr', ...(has.leader ? ['1fr'] : []), ...(has.dept ? ['6rem'] : []), ...(has.ps ? ['6rem'] : [])].join('_');
+  const grid = { gridTemplateColumns: cols.split('_').join(' ') };
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
-    return rows.map((r, i) => ({ ...r, n: i + 1 })).filter((r) => !s || `${r.team} ${r.leader} ${r.dept ?? ''} ${r.ps ?? ''}`.toLowerCase().includes(s));
+    return rows.map((r, i) => ({ ...r, n: i + 1 })).filter((r) => !s || `${r.team} ${r.leader ?? ''} ${r.dept ?? ''} ${r.ps ?? ''}`.toLowerCase().includes(s));
   }, [rows, q]);
   return (
     <div>
       <label className="relative block">
         <span className="sr-only">Search your team</span>
         <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search your team or leader name…" className="w-full rounded-full border border-white/15 bg-white/5 py-3 pl-12 pr-4 text-sm placeholder:text-slate-500 focus:border-brand-cyan/60 focus:outline-none" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={has.leader ? 'Search your team or leader name…' : 'Search your team name…'} className="w-full rounded-full border border-white/15 bg-white/5 py-3 pl-12 pr-4 text-sm placeholder:text-slate-500 focus:border-brand-cyan/60 focus:outline-none" />
       </label>
       <div className="mt-4 overflow-hidden rounded-2xl border border-white/10">
-        <div className="hidden grid-cols-[3rem_1.3fr_1fr_6rem_6rem] gap-3 border-b border-white/10 bg-white/5 px-5 py-3 font-mono text-[11px] uppercase tracking-wider text-slate-400 md:grid">
-          <span>#</span><span>Team name</span><span>Team leader</span><span>Dept</span><span>Problem</span>
+        <div style={grid} className="hidden gap-3 border-b border-white/10 bg-white/5 px-5 py-3 font-mono text-[11px] uppercase tracking-wider text-slate-400 md:grid">
+          <span>#</span><span>Team name</span>{has.leader && <span>Team leader</span>}{has.dept && <span>Dept</span>}{has.ps && <span>Problem</span>}
         </div>
         <ul className="max-h-[520px] divide-y divide-white/5 overflow-y-auto">
           {list.map((r) => (
             <motion.li key={r.n} initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-              className="grid grid-cols-[2.5rem_1fr] gap-x-3 gap-y-1 px-5 py-4 text-sm transition hover:bg-white/[0.04] md:grid-cols-[3rem_1.3fr_1fr_6rem_6rem] md:items-center">
+              className="results-row grid grid-cols-[2.5rem_1fr] gap-x-3 gap-y-1 px-5 py-4 text-sm transition hover:bg-white/[0.04] md:items-center" style={{ ['--cols' as string]: grid.gridTemplateColumns }}>
               <span className="row-span-2 font-mono text-slate-500 md:row-span-1">{String(r.n).padStart(2, '0')}</span>
               <span className="flex items-center gap-2 font-semibold text-white">
                 {r.team}
                 {kind === 'Shortlisted' && r.paid && <CheckCircle2 size={14} className="text-brand-lime" aria-label="Confirmed" />}
               </span>
-              <span className="text-slate-300"><span className="text-slate-500 md:hidden">Leader: </span>{r.leader}</span>
-              <span className="hidden text-slate-400 md:block">{r.dept ?? '—'}</span>
-              <span className="hidden font-mono text-brand-cyan md:block">{r.ps ?? '—'}</span>
+              {has.leader && <span className="text-slate-300"><span className="text-slate-500 md:hidden">Leader: </span>{r.leader}</span>}
+              {has.dept && <span className="hidden text-slate-400 md:block">{r.dept ?? '—'}</span>}
+              {has.ps && <span className="hidden font-mono text-brand-cyan md:block">{r.ps ?? '—'}</span>}
             </motion.li>
           ))}
           {list.length === 0 && <li className="px-5 py-10 text-center text-slate-400">No team matches “{q}”.</li>}
@@ -102,8 +106,8 @@ function Leaderboard() {
 }
 
 export function Results({ now }: { now: number }) {
-  const out = resultsOut(now) && SHORTLISTED.length > 0;
-  const [tab, setTab] = useState<'Shortlisted' | 'Waitlisted'>('Shortlisted');
+  const out = resultsOut(now) && (SHORTLISTED.length > 0 || WAITLISTED.length > 0);
+  const [tab, setTab] = useState<'Shortlisted' | 'Waitlisted'>(SHORTLISTED.length ? 'Shortlisted' : 'Waitlisted');
   const updates = UPDATES.filter((u) => t(u.date) <= now);
   const d = splitDuration(t(EVENT.resultsPublishAt) - now);
 
@@ -118,7 +122,7 @@ export function Results({ now }: { now: number }) {
               <>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-3"><Trophy className="text-brand-lime" /><p className="font-display text-xl font-semibold">Congratulations to the shortlisted teams!</p></div>
-                  {WAITLISTED.length > 0 && (
+                  {WAITLISTED.length > 0 && SHORTLISTED.length > 0 && (
                     <div className="flex rounded-full border border-white/10 bg-white/5 p-1 text-xs">
                       {(['Shortlisted', 'Waitlisted'] as const).map((k) => (
                         <button key={k} onClick={() => setTab(k)} className={`relative rounded-full px-4 py-2 font-semibold ${tab === k ? 'text-ink' : 'text-slate-300'}`}>
@@ -132,6 +136,12 @@ export function Results({ now }: { now: number }) {
                 <p className="mt-2 text-sm text-slate-400">Shortlisted teams: pay the fee by <b className="text-white">25 Dec, 11:59 PM</b> and join the official WhatsApp group. Waitlisted teams may get places from 26–28 Dec.</p>
                 <div className="mt-6"><Table key={tab} rows={tab === 'Shortlisted' ? SHORTLISTED : WAITLISTED} kind={tab} /></div>
               </>
+            ) : PUBLIC.resultsOut ? (
+              <div className="flex h-full flex-col items-center justify-center py-10 text-center">
+                <Trophy size={40} className="text-brand-lime" />
+                <p className="mt-4 font-display text-2xl font-semibold">Round 1 results are out</p>
+                <p className="mt-2 max-w-md text-slate-400">Check your team’s result in <a href="#register" className="font-semibold text-brand-cyan underline">Register → Team status</a> with your Team ID and email. Shortlisted teams also get an email from the organisers.</p>
+              </div>
             ) : (
               <div className="flex h-full flex-col items-center justify-center py-10 text-center">
                 <span className="relative grid h-20 w-20 place-items-center rounded-full bg-brand-cyan/10 text-brand-cyan">

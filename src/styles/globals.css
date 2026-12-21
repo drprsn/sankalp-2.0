@@ -63,3 +63,6 @@ details > summary::-webkit-details-marker { display: none; }
 *::-webkit-scrollbar-track { background: transparent; }
 *::-webkit-scrollbar-thumb { background: rgba(11,29,48,.25); border-radius: 9999px; }
 *::-webkit-scrollbar-thumb:hover { background: rgba(11,29,48,.45); }
+
+/* Results table: columns follow what the admin chose to show */
+@media (min-width: 768px) { .results-row { grid-template-columns: var(--cols) !important; } }
