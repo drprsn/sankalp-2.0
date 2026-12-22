@@ -1220,7 +1220,7 @@ function listPayments_() {
   const rows = regs_().filter((r) => r['Status'] === 'Shortlisted' || r['Status'] === 'Waitlisted' || r['Transaction ID'] || r['Payment status'] || isPaid_(r)).map((r) => {
     const p = payOf_(r); const f = feeOf_(r, s);
     return { teamId: r['Team ID'], team: r['Team name'], status: r['Status'], leader: (members_(r)[0] || {}).name || '', email: leaderEmail_(r)[0] || '', phone: String((members_(r)[0] || {}).phone || '').replace(/^'/, ''),
-      members: f.n, amount: f.amount, paid: isPaid_(r), state: payStateOf_(r), payStatus: String(r['Payment status'] || ''), utr: String(r['Transaction ID'] || p.utr || ''),
+      members: f.n, fee: f.fee, amount: f.amount, submittedAmount: Number(p.amount) || null, received: p.received == null ? null : Number(p.received), receivedNote: p.receivedNote || '', paid: isPaid_(r), state: payStateOf_(r), payStatus: String(r['Payment status'] || ''), utr: String(r['Transaction ID'] || p.utr || ''),
       payer: p.payer || '', at: p.at || '', confirmedAt: p.confirmedAt || '', by: p.by || '', rejectedBy: p.rejectedBy || '', shot: p.shot || '', receipt: String(r['Emailed']).indexOf('Receipt ✓') >= 0, history: p.history || [],
       adminChecked: !!p.adminChecked, checkedAt: p.checkedAt || '', payBy: p.payBy || '', rejectMail: p.rejectMail || '', lateRequest: p.lateRequest || null,
       rank: Number(r['Round 1 rank']) || null, released: r['Status'] === 'Seat released', windowOpen: !isPaid_(r) && !payWindow_(r, s) };
@@ -1236,6 +1236,17 @@ function decidePayment_(b) {
   if (!b.approve && isPaid_(r) && fin) return { ok: false, error: 'A confirmed payment cannot be undone by the finance team. Ask the admin.' };
   if (b.approve) {
     if (isPaid_(r)) return { ok: false, error: 'This team is already marked paid.' };
+    // Amount check: the amount received (from the bank statement) is compared with the amount worked out for the team
+    // (members × fee per person). The finance team can mark paid only when they match and the transaction ID was found;
+    // the admin may accept a different amount only with a written reason.
+    const expected = feeOf_(r).amount; const rec = b.received === '' || b.received == null ? NaN : Number(b.received);
+    const hasUtr = !!(p.utr || r['Transaction ID']);
+    if (fin) {
+      if (!isFinite(rec)) return { ok: false, error: 'Enter the amount received, as shown in the bank statement.' };
+      if (hasUtr && b.utrChecked !== true) return { ok: false, error: 'Tick that the transaction ID was found in the bank statement.' };
+      if (Math.round(rec) !== expected) return { ok: false, error: 'Amount received ₹' + rec + ' does not match the fee ₹' + expected + '. Reject it with the reason, or ask the admin.' };
+    } else if (isFinite(rec) && Math.round(rec) !== expected && !clean_(b.note, 300)) return { ok: false, error: 'The amount received does not match the fee ₹' + expected + '. Write the reason to accept it.' };
+    if (isFinite(rec)) { p.received = Math.round(rec); p.receivedCheckedBy = b.by || 'Admin'; p.receivedNote = Math.round(rec) !== expected ? clean_(b.note, 300) : ''; p.utrChecked = b.utrChecked === true; }
     if (!p.utr && !r['Transaction ID']) { p.utr = ''; p.amount = feeOf_(r).amount; p.at = new Date().toISOString(); }
     confirmPay_(r, p, p.utr || r['Transaction ID'] ? 'verified' : 'manual tick', b.by || 'Admin');
     return { ok: true };

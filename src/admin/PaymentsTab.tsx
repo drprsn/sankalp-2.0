@@ -10,12 +10,14 @@ type Cfg = Record<string, unknown> & { settings?: Record<string, unknown> };
 type SaveKey = (key: string, value: unknown) => Promise<boolean>;
 export type Pay = {
   teamId: string; team: string; status: string; leader: string; email: string; phone: string; members: number; amount: number; paid: boolean;
+  fee?: number; submittedAmount?: number | null; received?: number | null; receivedNote?: string;
   state: 'paid' | 'pending' | 'rejected' | 'unpaid'; payStatus: string; utr: string; payer: string; at: string; confirmedAt: string; by?: string; rejectedBy?: string;
   shot: string; receipt: boolean; history: { utr: string; at: string; note: string }[];
   adminChecked?: boolean; checkedAt?: string; payBy?: string; rejectMail?: string; lateRequest?: { state: string; reason: string; at: string } | null; rank?: number | null; released?: boolean; windowOpen?: boolean;
 };
 export type PayInfo = { open: boolean; closedWhy: string; closesAt: string; enabled: boolean; deadlinePassed?: boolean };
 export type PayData = PayInfo & { rows: Pay[] };
+export type Extra = { received?: number; utrChecked?: boolean };
 
 const inp = 'w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-brand-cyan/70 focus:outline-none';
 const tone: Record<Pay['state'], string> = { paid: 'text-brand-lime', pending: 'text-amber-300', rejected: 'text-red-300', unpaid: 'text-slate-400' };
@@ -29,7 +31,7 @@ const rupee = (n: number) => '₹' + Number(n || 0).toLocaleString('en-IN');
  * Verify (mark paid) / Reject, who verified, CSV for matching with the bank statement. onSend is optional.
  */
 export function PaymentBoard({ load, decide, onSend, top, refreshEvery, check, shot, finance }: {
-  load: () => Promise<PayData | null>; decide: (p: Pay, approve: boolean, note: string) => Promise<boolean>;
+  load: () => Promise<PayData | null>; decide: (p: Pay, approve: boolean, note: string, extra?: Extra) => Promise<boolean>;
   onSend?: (ids: string[] | null, rows: Pay[]) => void; top?: (d: PayData | null, reload: () => Promise<void>) => React.ReactNode; refreshEvery?: number;
   /** admin only: cross-check a payment verified by the finance team before the WhatsApp link is emailed */
   check?: (ids: string[], checked: boolean) => Promise<boolean>;
@@ -45,14 +47,16 @@ export function PaymentBoard({ load, decide, onSend, top, refreshEvery, check, s
   useEffect(() => { reload(); if (!refreshEvery) return; const t = setInterval(reload, refreshEvery * 1000); return () => clearInterval(t); }, [reload, refreshEvery]);
   const rows = d?.rows ?? [];
 
-  const act = async (p: Pay, approve: boolean) => {
-    let note = '';
-    if (!approve) {
+  const [chk, setChk] = useState<Pay | null>(null);
+  const act = async (p: Pay, approve: boolean, extra?: Extra, reason = '') => {
+    let note = reason;
+    if (approve && !extra) { setChk(p); return; } // open the amount check first
+    if (!approve && !note) {
       const n = prompt(`${p.paid ? 'Cancel the payment of' : 'Reject the payment of'} ${p.teamId} · ${p.team}?\nThe fee is marked NOT paid. The email asking the leader to submit a correct transaction ID is sent by the admin after a check.\n\nReason for the team:`, 'The transaction ID could not be found in the account statement.');
       if (n === null) return; note = n;
-    } else if (!confirm(`${p.utr ? `Transaction ${p.utr} (${rupee(p.amount)}) is in the account statement` : 'Fee received another way (no transaction ID)'} — mark ${p.teamId} · ${p.team} as PAID?\n\nIt shows at once as paid in the shortlist. The confirmation email is sent separately.`)) return;
-    setBusy(p.teamId);
-    const ok = await decide(p, approve, note);
+    }
+    setBusy(p.teamId); setChk(null);
+    const ok = await decide(p, approve, note, extra);
     if (ok) setMsg(approve ? `${p.teamId} · ${p.team} marked PAID.${finance ? ' The admin cross-checks it before the WhatsApp link is emailed.' : ''}` : `${p.teamId}: payment rejected. The email to the leader waits for the admin.`);
     setBusy(''); await reload();
   };
@@ -102,7 +106,8 @@ export function PaymentBoard({ load, decide, onSend, top, refreshEvery, check, s
               <tr key={p.teamId} className={p.state === 'pending' ? 'bg-amber-300/[0.05]' : ''}>
                 <td className="px-3 py-2"><span className="font-mono text-xs">{p.teamId}</span><div className="font-semibold">{p.team}</div><div className="text-[11px] text-slate-500">{p.status}</div></td>
                 <td className="px-3 py-2 text-xs">{p.leader}<div className="text-slate-400">{p.phone} · {p.email}</div></td>
-                <td className="px-3 py-2 font-mono">{rupee(p.amount)}<div className="text-[11px] text-slate-500">{p.members} members</div></td>
+                <td className="px-3 py-2 font-mono">{rupee(p.amount)}<div className="text-[11px] text-slate-500">{p.members} × {rupee(p.fee ?? p.amount / Math.max(1, p.members))}</div>
+                  {p.received != null && <div className={`font-sans text-[11px] ${p.received === p.amount ? 'text-brand-lime' : 'text-amber-300'}`}>received {rupee(p.received)}{p.received === p.amount ? ' ✓' : ` · ${p.receivedNote}`}</div>}</td>
                 <td className="px-3 py-2 font-mono text-xs">{p.utr || '—'}{p.payer && <div className="font-sans text-slate-400">by {p.payer}</div>}
                   {p.shot && <div><button onClick={() => setSee(p)} className="mt-0.5 inline-flex items-center gap-1 font-sans text-brand-cyan hover:underline"><Eye size={11} /> Screenshot</button></div>}
                   {p.history.length > 0 && <div className="font-sans text-[11px] text-slate-500" title={p.history.map((h) => `${h.utr} · ${dt(h.at)} · ${h.note}`).join('\n')}>{p.history.length} earlier attempt(s)</div>}</td>
@@ -134,7 +139,49 @@ export function PaymentBoard({ load, decide, onSend, top, refreshEvery, check, s
           </tbody>
         </table>
       </div>
+      {chk && <AmountCheck p={chk} finance={!!finance} onClose={() => setChk(null)} onShot={shot ? () => setSee(chk) : undefined}
+        onVerify={(rec, utrOk, reason) => act(chk, true, { received: rec, utrChecked: utrOk }, reason)}
+        onReject={(reason) => act(chk, false, undefined, reason)} />}
       {see && shot && <FileModal title={`${see.teamId} · ${see.team} · payment screenshot · ${see.utr}`} load={() => shot(see)} onClose={() => setSee(null)} />}
+    </div>
+  );
+}
+
+/** Verify window: the amount worked out for the team vs the amount received in the bank statement. */
+function AmountCheck({ p, finance, onClose, onVerify, onReject, onShot }: { p: Pay; finance: boolean; onClose: () => void; onVerify: (received: number, utrOk: boolean, reason: string) => void; onReject: (reason: string) => void; onShot?: () => void }) {
+  const [rec, setRec] = useState(''); const [utrOk, setUtrOk] = useState(false); const [reason, setReason] = useState('');
+  const n = rec.trim() === '' ? NaN : Number(rec.replace(/[,₹\s]/g, ''));
+  const has = isFinite(n); const match = has && Math.round(n) === p.amount; const diff = has ? Math.round(n) - p.amount : 0;
+  const canVerify = has && (!p.utr || utrOk) && (match || (!finance && reason.trim().length > 3));
+  return (
+    <div className="fixed inset-0 z-[90] grid place-items-center bg-black/60 p-4" role="dialog" aria-modal="true" onClick={onClose}>
+      <div className="w-full max-w-lg rounded-2xl border-2 border-ink bg-snow p-5 text-ink shadow-[6px_6px_0_#0B1D30]" onClick={(e) => e.stopPropagation()}>
+        <p className="font-mono text-xs text-slate-500">{p.teamId}</p>
+        <p className="font-head text-xl font-bold">{p.team}</p>
+        <div className="mt-3 rounded-xl border-2 border-ink bg-brand-yellow/30 p-3">
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-600">Amount to be received (worked out for this team)</p>
+          <p className="font-head text-3xl font-bold">{rupee(p.amount)}</p>
+          <p className="text-xs text-slate-600">{p.members} members × {rupee(p.fee ?? p.amount / Math.max(1, p.members))} per person{p.submittedAmount && p.submittedAmount !== p.amount ? ` · the team saw ${rupee(p.submittedAmount)} when they paid` : ''}</p>
+        </div>
+        <div className="mt-3 text-sm">
+          <p>Transaction ID given by the team: <b className="font-mono">{p.utr || '— (none)'}</b>{p.payer && <> · paid by {p.payer}</>}</p>
+          {p.shot && onShot && <button onClick={onShot} className="mt-1 inline-flex items-center gap-1 text-xs font-semibold underline"><Eye size={12} /> Open the payment screenshot</button>}
+        </div>
+        <label className="mt-4 block text-xs font-semibold">Amount received in the bank statement (₹)
+          <input autoFocus inputMode="numeric" className="mt-1 w-full rounded-lg border-2 border-ink/30 px-3 py-2 font-mono text-lg focus:border-ink focus:outline-none" value={rec} onChange={(e) => setRec(e.target.value)} placeholder={String(p.amount)} /></label>
+        {has && <p className={`mt-2 rounded-lg px-3 py-2 text-sm font-semibold ${match ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-700'}`}>
+          {match ? `✓ Matches the amount ${rupee(p.amount)}` : `Does not match: received ${rupee(Math.round(n))}, expected ${rupee(p.amount)} (${diff > 0 ? 'more' : 'less'} by ${rupee(Math.abs(diff))})`}</p>}
+        {p.utr && <label className="mt-3 flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1 shrink-0" checked={utrOk} onChange={(e) => setUtrOk(e.target.checked)} /> <span>Transaction ID <b className="font-mono">{p.utr}</b> is in the bank statement, with this amount, credited to our account.</span></label>}
+        {has && !match && (finance
+          ? <p className="mt-3 text-xs text-slate-600">The finance team cannot mark a different amount as paid. Reject it with the reason (the admin checks and emails the team), or ask the admin.</p>
+          : <label className="mt-3 block text-xs font-semibold">Reason to accept a different amount (admin only)<input className="mt-1 w-full rounded-lg border-2 border-ink/30 px-3 py-2 text-sm" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. balance ₹600 paid in cash, receipt no. 12" /></label>)}
+        <div className="mt-5 flex flex-wrap gap-2">
+          <button disabled={!canVerify} onClick={() => onVerify(Math.round(n), utrOk, match ? '' : reason)} className="btn-primary !py-2 text-sm disabled:opacity-40"><CheckCircle2 size={14} /> Verify · mark paid</button>
+          {p.state === 'pending' && <button onClick={() => onReject(has && !match ? `Amount received ${rupee(Math.round(n))} does not match the fee ${rupee(p.amount)} for ${p.members} members.` : 'The transaction ID could not be found in the account statement.')} className="btn-ghost !border-red-400 !py-2 text-sm !text-red-600"><XCircle size={14} /> Reject</button>}
+          <button onClick={onClose} className="btn-ghost !py-2 text-sm">Cancel</button>
+        </div>
+        <p className="mt-3 text-[11px] text-slate-500">Mark paid only after you see this credit in the bank statement. The team shows as paid at once; {finance ? 'the admin cross-checks it before the WhatsApp link is emailed.' : 'the confirmation email is sent separately.'}</p>
+      </div>
     </div>
   );
 }
@@ -144,7 +191,7 @@ export function PaymentsTab({ call, cfg, saveSettings, saveKey }: { call: Call; 
   const [pv, setPv] = useState<string[] | null>(null); const [msg, setMsg] = useState(''); const [tick, setTick] = useState(0);
   const st = cfg.settings ?? {};
   const load = useCallback(async () => (await call<PayData>({ action: 'listPayments' })) as PayData | null, [call, tick]); // eslint-disable-line react-hooks/exhaustive-deps
-  const decide = async (p: Pay, approve: boolean, note: string) => !!(await call({ action: 'decidePayment', teamId: p.teamId, approve, note }));
+  const decide = async (p: Pay, approve: boolean, note: string, extra?: Extra) => !!(await call({ action: 'decidePayment', teamId: p.teamId, approve, note, ...(extra ?? {}) }));
   const send = async (ids: string[] | null) => {
     const r = await call<{ sent: number; skipped: number; failed: number; notChecked: number; quotaLeft: number }>({ action: 'sendPayConfirm', teamIds: ids ?? undefined });
     if (r) setMsg(`Confirmation emails sent: ${r.sent}.${r.skipped ? ` Already sent earlier: ${r.skipped}.` : ''}${r.notChecked ? ` Not cross-checked yet (not sent): ${r.notChecked}.` : ''}${r.failed ? ` Not sent: ${r.failed}.` : ''} Email quota left today: ${r.quotaLeft}.`);

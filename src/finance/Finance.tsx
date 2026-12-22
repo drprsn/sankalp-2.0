@@ -2,7 +2,7 @@ import { Eye, EyeOff, Landmark, Loader2, LogOut } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { EVENT } from '../config/event';
 import { api } from '../lib/api';
-import { PaymentBoard, type Pay, type PayData } from '../admin/PaymentsTab';
+import { PaymentBoard, type Extra, type Pay, type PayData } from '../admin/PaymentsTab';
 import type { FileData } from '../components/FileView';
 
 /* Finance team dashboard: logins are created by the admin (Admin → Payments → Finance team logins).
@@ -46,8 +46,8 @@ export default function Finance() {
       setErr(''); if (r.name) setName(r.name); return r;
     } catch { setErr('Network error. Check your internet.'); return null; }
   }, [token, tick]); // eslint-disable-line react-hooks/exhaustive-deps
-  const decide = async (p: Pay, approve: boolean, note: string) => {
-    const r = await api({ action: 'financeDecide', token, teamId: p.teamId, approve, note });
+  const decide = async (p: Pay, approve: boolean, note: string, extra?: Extra) => {
+    const r = await api({ action: 'financeDecide', token, teamId: p.teamId, approve, note, ...(extra ?? {}) });
     if (!r.ok) { setErr(r.error ?? 'Not saved'); if ((r as { expired?: boolean }).expired) out(); return false; }
     return true;
   };
@@ -63,7 +63,7 @@ export default function Finance() {
         </div>
       </header>
       <main className="mx-auto max-w-7xl px-4 py-6">
-        <p className="text-sm text-slate-400">Match each transaction ID and screenshot with the account statement. <b>Verify · mark paid</b> → the team shows as paid at once for the admin and the help desk. A verified payment cannot be undone from here. Wrong ID → <b>Reject</b> (the admin emails the team leader to submit again). The admin cross-checks verified payments and sends the confirmation email with the WhatsApp group link. The list refreshes every minute.</p>
+        <p className="text-sm text-slate-400">For each team the amount to be received is worked out automatically (members × fee per person). Press <b>Verify</b>, open the screenshot, find the transaction ID in the bank statement, type the <b>amount received</b> and tick that the transaction ID was found. <b>Mark paid</b> works only when the amount matches; the team then shows as paid for the admin and the help desk, and a verified payment cannot be undone from here. Wrong ID or a different amount → <b>Reject</b> with the reason (the admin checks it and emails the team).</p>
         {err && <p className="mt-3 rounded-xl border border-red-400/30 bg-red-400/10 px-4 py-2 text-sm text-red-600">{err}</p>}
         {msg && <p className="mt-3 text-sm text-brand-cyan">{msg}</p>}
         <div className="mt-4"><PaymentBoard key={tick} load={load} decide={decide} refreshEvery={60} finance shot={async (p: Pay) => { const r = await api<FileData>({ action: 'financeFile', token, teamId: p.teamId }); return r.ok ? r : null; }} /></div>
