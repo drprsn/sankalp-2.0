@@ -10,7 +10,7 @@ import { EVENT, LINKS } from '../config/event';
 import { SCREENING_PROBLEMS, TRACKS } from '../data/problems';
 import { Reveal, SectionHead } from '../components/ui';
 import { FeeCalc } from './Prizes';
-import { api, apiGet, apiReady, fileToBase64, prepareIdCard } from '../lib/api';
+import { api, apiGet, apiReady, fileToBase64, prepareIdCard, PUBLIC } from '../lib/api';
 import { fmtDay, t } from '../lib/time';
 import { FACULTY, FACULTY_DEPTS } from '../data/faculty';
 import { MENTOR_STATE, capOf, type MentorInfo } from '../lib/mentors';
@@ -423,7 +423,7 @@ function TeamDesk() {
           <p className="mt-1 font-display text-lg font-semibold">{res.team}</p>
           <p className="mt-1 text-xs text-slate-400">{res.members.map((m) => m.name).join(' · ')}</p>
           <p className={`mt-3 font-display text-2xl font-bold ${tone[res.status] ?? 'text-brand-cyan'}`}>{res.published ? res.status : 'Registration received'}</p>
-          {!res.published && <p className="mt-1 text-sm text-slate-400">Results appear here on {fmtDay(EVENT.resultsPublishAt)}.</p>}
+          {!res.published && <p className="mt-1 text-sm text-slate-400">{PUBLIC.resultsOut ? <>Round 1 results are out. See the <a href="#results" className="font-semibold text-brand-cyan underline">Results</a> section; the team leader also gets the result by email.</> : <>Results appear here on {fmtDay(EVENT.resultsPublishAt)}.</>}</p>}
           {res.status === 'Shortlisted' && <p className="mt-2 text-sm text-slate-300">{res.paid ? '✓ Fee received — your registration and seat for SANKALP 2.0 are confirmed.' : res.payState === 'pending' ? 'Payment details received — waiting for verification. The WhatsApp group link comes with the receipt.' : 'Your registration and seat are confirmed only after the fee is paid. The WhatsApp group link is shared after the payment is checked.'}</p>}
           {res.status === 'Seat released' && <p className="mt-2 text-sm text-slate-300">The fee was not paid by the last date, so the seat was offered to a team on the waitlist.</p>}
           {res.pptChange && <p className="mt-2 text-xs text-slate-400">PPT change: {res.pptChange}</p>}

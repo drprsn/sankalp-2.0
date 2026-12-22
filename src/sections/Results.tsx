@@ -106,7 +106,8 @@ function Leaderboard() {
 }
 
 export function Results({ now }: { now: number }) {
-  const out = resultsOut(now) && (SHORTLISTED.length > 0 || WAITLISTED.length > 0);
+  // Shown as soon as the admin publishes (step 2), even before the countdown time.
+  const out = (PUBLIC.resultsOut || resultsOut(now)) && (SHORTLISTED.length > 0 || WAITLISTED.length > 0);
   const [tab, setTab] = useState<'Shortlisted' | 'Waitlisted'>(SHORTLISTED.length ? 'Shortlisted' : 'Waitlisted');
   const updates = UPDATES.filter((u) => t(u.date) <= now);
   const d = splitDuration(t(EVENT.resultsPublishAt) - now);
@@ -140,7 +141,7 @@ export function Results({ now }: { now: number }) {
               <div className="flex h-full flex-col items-center justify-center py-10 text-center">
                 <Trophy size={40} className="text-brand-lime" />
                 <p className="mt-4 font-display text-2xl font-semibold">Round 1 results are out</p>
-                <p className="mt-2 max-w-md text-slate-400">Check your team’s result in <a href="#register" className="font-semibold text-brand-cyan underline">Register → Team status</a> with your Team ID and email. Shortlisted teams also get an email from the organisers.</p>
+                <p className="mt-2 max-w-md text-slate-400">{PUBLIC.teamStatus ? <>Check your team’s result in <a href="#register" className="font-semibold text-brand-cyan underline">Register → Team status</a> with your Team ID and email. The team leader also gets an email from the organisers.</> : <>The team leader of each team gets the result by email from the organisers. Please check the inbox (and spam folder).</>}</p>
               </div>
             ) : (
               <div className="flex h-full flex-col items-center justify-center py-10 text-center">

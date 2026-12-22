@@ -126,7 +126,7 @@ function addTracks() {
 }
 
 /** Lists the server shares only when the admin switches them on. */
-export const PUBLIC: { submissions: RemoteConfig['submissions'] | null; leaderboard: RemoteConfig['leaderboard'] | null; resultsOut: boolean } = { submissions: null, leaderboard: null, resultsOut: false };
+export const PUBLIC: { submissions: RemoteConfig['submissions'] | null; leaderboard: RemoteConfig['leaderboard'] | null; resultsOut: boolean; teamStatus: boolean } = { submissions: null, leaderboard: null, resultsOut: false, teamStatus: false };
 
 export function applyRemote(c: RemoteConfig) {
   const s = c.settings ?? {};
@@ -143,7 +143,8 @@ export function applyRemote(c: RemoteConfig) {
   if (c.mentorCaps && typeof c.mentorCaps === 'object') MENTOR_STATE.caps = c.mentorCaps;
   PUBLIC.submissions = Array.isArray(c.submissions) ? c.submissions : null;
   PUBLIC.leaderboard = Array.isArray(c.leaderboard) ? c.leaderboard : null;
-  PUBLIC.resultsOut = !!(c as Record<string, unknown>).resultsShow;
+  const rs = (c as Record<string, unknown>).resultsShow as Record<string, unknown> | undefined;
+  PUBLIC.resultsOut = !!rs; PUBLIC.teamStatus = !!rs && rs.teamStatus !== false;
   for (const k of LINK_KEYS) if (typeof s[k] === 'string' && s[k] !== 'sankalpmvgrce@gmail.com') ln[k] = s[k];
   Object.assign(FIELDS, normFields(c.memberFields, c.studentShow));
   HELPDESK.title = c.helpdesk?.title ?? ''; HELPDESK.note = c.helpdesk?.note ?? '';
