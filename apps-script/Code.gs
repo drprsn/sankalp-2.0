@@ -614,7 +614,7 @@ function publicConfig_() {
   const cfg = getConfig_();
   const s = cfg.settings || {};
   const pub = {}; Object.keys(s).forEach((k) => { if (PRIVATE_SETTINGS.indexOf(k) < 0) pub[k] = s[k]; });
-  if (s.paymentShowQr === false || String(s.paymentShowQr) === 'false') { delete pub.paymentQr; delete pub.paymentUpiId; } // QR hidden by the admin
+  if (s.paymentShowQr === false || String(s.paymentShowQr) === 'false') { delete pub.paymentQr; delete pub.paymentQrText; delete pub.paymentUpiId; } // QR hidden by the admin
   const res = { ok: true, config: { settings: pub } };
   // private keys: never sent to the website (logins, password hashes, duties, assignments, templates)
   const hidden = ['settings', 'dayProblems', 'judgeAssign', 'finalOverride', 'viewers', 'finance', 'helpdesk', 'studentShow', 'emailTemplates', 'survivathon', 'svHosts', 'svBonus', 'svRuns',

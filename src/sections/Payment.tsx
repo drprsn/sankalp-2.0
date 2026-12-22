@@ -50,7 +50,8 @@ function PayDesk() {
   const [id, setId] = useState(''); const [team, setTeam] = useState<Team | null>(null);
   const [email, setEmail] = useState(''); const [utr, setUtr] = useState(''); const [payer, setPayer] = useState(''); const [shot, setShot] = useState<File | null>(null);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [done, setDone] = useState<Done | null>(null);
-  const [big, setBig] = useState(false);
+  const [big, setBig] = useState<null | { text?: string; img?: string }>(null);
+  const qrText = String(ev.paymentQrText || '');
 
   const find = async () => {
     setErr(''); setTeam(null); setDone(null); setBusy(true);
@@ -121,7 +122,7 @@ function PayDesk() {
             : team?.upi && on(ev.paymentShowQr) ? (
               <div className="mt-4 space-y-4">
                 <div className="flex flex-col items-center gap-4">
-                  <button type="button" onClick={() => setBig(true)} className="group relative shrink-0 rounded-2xl border-[3px] border-ink p-2" style={{ background: '#ffffff' }} title="Tap to enlarge">
+                  <button type="button" onClick={() => setBig({ text: team.upi })} className="group relative shrink-0 rounded-2xl border-[3px] border-ink p-2" style={{ background: '#ffffff' }} title="Tap to enlarge">
                     <Qr text={team.upi} size={300} label={`UPI QR code to pay ${rupee(team.amount)} for ${team.teamId}`} />
                     <span className="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-ink text-snow opacity-80 group-hover:opacity-100"><Maximize2 size={14} /></span>
                   </button>
@@ -130,7 +131,7 @@ function PayDesk() {
                     <p className="mt-1 text-xs text-slate-400">{team.members} members × {rupee(team.fee)} · note: SANKALP2 {team.teamId}</p>
                     {String(ev.paymentUpiId || '') && <p className="mt-2">UPI ID: <b className="font-mono">{String(ev.paymentUpiId)}</b></p>}
                     <div className="mt-3 flex flex-wrap justify-center gap-2">
-                      <button type="button" onClick={() => setBig(true)} className="btn-ghost !px-3 !py-1.5 text-xs"><Maximize2 size={12} /> Enlarge QR</button>
+                      <button type="button" onClick={() => setBig({ text: team.upi })} className="btn-ghost !px-3 !py-1.5 text-xs"><Maximize2 size={12} /> Enlarge QR</button>
                       <a href={qrSharp(team.upi, 720).src} download={`SANKALP2-pay-${team.teamId}.gif`} className="btn-ghost !px-3 !py-1.5 text-xs"><Download size={12} /> Download QR</a>
                       <a href={team.upi} className="btn-primary !px-3 !py-1.5 text-xs md:hidden">Pay {rupee(team.amount)} with a UPI app</a>
                     </div>
@@ -140,13 +141,23 @@ function PayDesk() {
                 <PayeeCheck amount={team.amount} />
               </div>
             ) : staticQr ? (
-              <div className="mt-4 flex flex-col items-center gap-3 sm:flex-row sm:items-start">
-                <span className="rounded-2xl border-2 border-ink p-3" style={{ background: '#ffffff' }}><img src={staticQr} alt="Payment QR code" className="h-56 w-56 object-contain" /></span>
-                <div className="text-sm text-slate-300">
+              <div className="mt-4 flex flex-col items-center gap-4">
+                {/* The uploaded QR is drawn again from what it says (read in the admin panel): large, sharp, with a white border. */}
+                <button type="button" onClick={() => setBig(qrText ? { text: qrText } : { img: staticQr })} className="group relative w-full max-w-[340px] shrink-0 rounded-2xl border-[3px] border-ink p-2" style={{ background: '#ffffff' }} title="Tap to enlarge">
+                  {qrText ? <Qr text={qrText} size={300} label="UPI payment QR code" />
+                    : <img src={staticQr} alt="Payment QR code" className="mx-auto h-auto w-full object-contain" />}
+                  <span className="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-ink text-snow opacity-80 group-hover:opacity-100"><Maximize2 size={14} /></span>
+                </button>
+                <div className="w-full text-center text-sm text-slate-300">
                   {team ? <p>Pay exactly <b className="font-display text-2xl text-brand-lime">{rupee(team.amount)}</b></p> : <p className="text-slate-400">Find your team first to see the exact amount.</p>}
                   {String(ev.paymentPayee || '') && <p className="mt-2">Payee: <b>{String(ev.paymentPayee)}</b></p>}
                   {String(ev.paymentUpiId || '') && <p className="mt-1">UPI ID: <b className="font-mono">{String(ev.paymentUpiId)}</b></p>}
-                  <p className="mt-2 text-xs text-slate-400">Scan with any UPI app (GPay, PhonePe, Paytm, bank app). One payment by the team leader for the whole team.</p>
+                  <div className="mt-3 flex flex-wrap justify-center gap-2">
+                    <button type="button" onClick={() => setBig(qrText ? { text: qrText } : { img: staticQr })} className="btn-ghost !px-3 !py-1.5 text-xs"><Maximize2 size={12} /> Enlarge QR</button>
+                    {qrText && <a href={qrSharp(qrText, 720).src} download="SANKALP2-payment-QR.gif" className="btn-ghost !px-3 !py-1.5 text-xs"><Download size={12} /> Download QR</a>}
+                    {/^upi:/i.test(qrText) && <a href={qrText} className="btn-primary !px-3 !py-1.5 text-xs md:hidden">Pay with a UPI app</a>}
+                  </div>
+                  <p className="mt-3 text-xs text-slate-400">Scan with any UPI app (GPay, PhonePe, Paytm, bank app). Hold the phone 20–30 cm from the screen; if it does not scan, tap <b>Enlarge QR</b>. One payment by the team leader for the whole team.</p>
                 </div>
               </div>
             ) : <p className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-4 text-sm text-slate-400">{team ? 'The payment QR code is not shown right now. Please check again later or contact the help desk.' : 'Find your team in step 1 to see the QR code with your exact amount.'}</p>}
@@ -172,11 +183,12 @@ function PayDesk() {
           </>
         )}
       </div>
-      {big && team?.upi && (
-        <div className="fixed inset-0 z-[80] flex flex-col items-center justify-center gap-4 p-4" style={{ background: '#ffffff' }} role="dialog" aria-modal="true" onClick={() => setBig(false)}>
+      {big && (
+        <div className="fixed inset-0 z-[80] flex flex-col items-center justify-center gap-4 p-4" style={{ background: '#ffffff' }} role="dialog" aria-modal="true" onClick={() => setBig(null)}>
           <button className="absolute right-4 top-4 grid h-11 w-11 place-items-center rounded-full border-2 border-ink text-ink" aria-label="Close"><X size={20} /></button>
-          <p className="text-center font-display text-xl font-bold text-ink">Scan to pay {rupee(team.amount)} · {team.teamId}</p>
-          <img src={qrSharp(team.upi, 720).src} alt={`UPI QR code to pay ${rupee(team.amount)}`} style={{ width: 'min(88vw, 72vh)', height: 'min(88vw, 72vh)', imageRendering: 'pixelated' }} />
+          <p className="text-center font-display text-xl font-bold text-ink">{team ? `Scan to pay ${rupee(team.amount)} · ${team.teamId}` : 'Scan to pay'}</p>
+          {big.text ? <img src={qrSharp(big.text, 720).src} alt="UPI payment QR code" style={{ width: 'min(88vw, 72vh)', height: 'min(88vw, 72vh)', imageRendering: 'pixelated' }} />
+            : <img src={big.img} alt="Payment QR code" style={{ maxWidth: '92vw', maxHeight: '78vh', width: 'auto', height: 'auto', objectFit: 'contain' }} />}
           {String(ev.paymentPayee || '') && <p className="text-center text-sm text-ink">Your UPI app must show the name <b>{String(ev.paymentPayee)}</b> before you pay.</p>}
         </div>
       )}

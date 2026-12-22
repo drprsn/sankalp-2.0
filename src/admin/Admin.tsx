@@ -1,4 +1,4 @@
-import { Activity, Award, Building2, Target, ClipboardList, FileSignature, LayoutDashboard, Gamepad2, Wallet, Headset, ListChecks, CheckCircle2, Download, Gavel, KeyRound, Repeat2, UserCog, ExternalLink, Eye, EyeOff, FileJson, Image as ImageIcon, Loader2, LogOut, Mail, Megaphone, Plus, RefreshCw, Save, Settings, Trash2, Upload, Users } from 'lucide-react';
+import { Activity, Award, Building2, ScanLine, Target, ClipboardList, FileSignature, LayoutDashboard, Gamepad2, Wallet, Headset, ListChecks, CheckCircle2, Download, Gavel, KeyRound, Repeat2, UserCog, ExternalLink, Eye, EyeOff, FileJson, Image as ImageIcon, Loader2, LogOut, Mail, Megaphone, Plus, RefreshCw, Save, Settings, Trash2, Upload, Users } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { API_URL, EVENT } from '../config/event';
@@ -16,6 +16,8 @@ import { DeadlineEdit } from './DeadlineEdit';
 import { OverviewTab } from './OverviewTab';
 import { ConsentTab } from './ConsentTab';
 import { CrewTab } from './CrewTab';
+import { readQr, upiId, upiName } from '../lib/readQr';
+import { Qr } from '../components/Qr';
 import { VenuesTab } from './VenuesTab';
 import { CertTab } from './CertTab';
 import { EventProblemsTab } from './EventProblemsTab';
@@ -521,8 +523,17 @@ function SettingsTab({ cfg, saveSettings, call }: { cfg: Cfg; saveSettings: (s: 
   const set = (k: string, v: unknown) => setS((x) => ({ ...x, [k]: v }));
   const upload = async (k: string, f?: File, doc = false) => {
     if (!f) return; setBusy(k);
+    // Payment QR: read the QR in the uploaded image first, so the website can draw it again large and sharp.
+    const qrText = k === 'paymentQr' ? await readQr(f) : null;
     const r = await call<{ url: string }>({ action: doc ? 'uploadDoc' : 'uploadImage', name: f.name, type: f.type, data: await fileToBase64(f) });
-    if (r) set(k, r.url); setBusy('');
+    if (r) { set(k, r.url); if (k === 'paymentQr') { set('paymentQrText', qrText ?? ''); setMsg(qrText ? 'QR code read from the image. The website will show it large and sharp. Press Save settings.' : 'No QR code could be read from this image. The website will show the image as it is; a clearer, cropped image of only the QR code is better.'); } }
+    setBusy('');
+  };
+  const readCurrentQr = async () => {
+    const url = String(s.paymentQr ?? ''); if (!url) return; setBusy('qrread');
+    const r = await call<{ mime: string; data: string }>({ action: 'certPreview', url });
+    const t = r ? await readQr(`data:${r.mime};base64,${r.data}`) : null; setBusy('');
+    if (t) { set('paymentQrText', t); setMsg('QR code read from the image. Press Save settings.'); } else setMsg('No QR code could be read from the current image. Upload a clearer image of only the QR code.');
   };
   return (
     <div className="space-y-6">
@@ -551,6 +562,14 @@ function SettingsTab({ cfg, saveSettings, call }: { cfg: Cfg; saveSettings: (s: 
                       <input type="file" accept="image/*" className="absolute inset-0 cursor-pointer opacity-0" onChange={(e) => upload(fd.k, e.target.files?.[0])} /></span>
                   </span>
                 )}
+                {fd.k === 'paymentQr' && String(s.paymentQr ?? '') && (() => { const t = String(s.paymentQrText ?? ''); return (
+                  <span className="mt-2 flex flex-wrap items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-2 text-xs">
+                    {t ? <><span className="rounded bg-snow p-1"><Qr text={t} size={96} label="QR as shown on the website" /></span>
+                      <span><b className="text-brand-lime">QR read OK</b> — the website shows it large and sharp.{upiName(t) && <> Payee in the QR: <b>{upiName(t)}</b>.</>}{upiId(t) && <> UPI ID: <b className="font-mono">{upiId(t)}</b>.</>}<br /><span className="text-slate-400">Scan this small preview with your phone once to be sure.</span></span></>
+                      : <span className="text-amber-300">The QR inside this image has not been read yet, so the website shows the image as it is.</span>}
+                    <button type="button" onClick={readCurrentQr} className="btn-ghost !px-3 !py-1.5 text-xs">{busy === 'qrread' ? <Loader2 size={12} className="animate-spin" /> : <ScanLine size={12} />} Read QR from current image</button>
+                    {t && <button type="button" onClick={() => set('paymentQrText', '')} className="text-slate-400 underline">clear</button>}
+                  </span>); })()}
                 {fd.hint && <span className="mt-1 block text-[11px] text-slate-500">{fd.hint}</span>}
               </label>
             ))}

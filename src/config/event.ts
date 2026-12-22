@@ -73,6 +73,7 @@ export const EVENT = {
   paymentEnabled: false as boolean | string,
   paymentShowQr: true as boolean | string,
   paymentQr: '', // QR code image uploaded by the admin
+  paymentQrText: '', // what the uploaded QR says (read in the admin panel), drawn again sharp on the website
   paymentUpiId: '',
   paymentPayee: '',
   paymentNote: '',
