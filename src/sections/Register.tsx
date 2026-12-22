@@ -353,8 +353,24 @@ function RegistrationForm({ now }: { now: number }) {
 
 type Status = { team: string; teamId: string; problem: string; status: string; paid: boolean; published: boolean; whatsapp?: string; paymentLink?: string; members: { index: number; name: string; roll: string; branch: string }[]; modification: string;
   leader?: boolean; pptChange?: string; pptRequestOpen?: boolean; pptUploadOpen?: boolean; pptUploadUntil?: string; payState?: string; payOnSite?: boolean;
-  idResubmit?: { index: number; name: string; roll: string; note: string }[]; memberChangeOpen?: boolean; consent?: Consent | null };
-type Consent = { index: number; name: string; roll: string; type: string; parentName: string; relation: string; parentPhone: string; hostel: string; room: string; state: string; note: string; uploadedAt: string; due: string };
+  idResubmit?: { index: number; name: string; roll: string; note: string }[]; memberChangeOpen?: boolean; consent?: Consent | null;
+  waitlistPosition?: number; marks?: { total: number; max: number; criteria: { label: string; max: number; score: number | null }[] | null } };
+type Consent = { index: number; name: string; roll: string; type: string; parentName: string; relation: string; parentPhone: string; hostel: string; room: string; hostelFor?: string; state: string; note: string; uploadedAt: string; due: string; hostelSingle?: boolean; done?: boolean };
+
+/** Round 1 marks in Team status (shown only if the admin allows: total, and optionally criteria-wise). */
+function Marks({ m }: { m: NonNullable<Status['marks']> }) {
+  return (
+    <div className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-4">
+      <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Your Round 1 marks (average of the judges)</p>
+      {m.criteria && (
+        <table className="mt-2 w-full text-sm">
+          <tbody>{m.criteria.map((c) => <tr key={c.label} className="border-b border-white/5"><td className="py-1.5 pr-3 text-slate-300">{c.label}</td><td className="py-1.5 text-right font-mono"><b className="text-white">{c.score ?? '—'}</b> / {c.max}</td></tr>)}</tbody>
+        </table>
+      )}
+      <p className="mt-2 flex items-baseline justify-between text-sm"><span className="font-semibold">Total</span><span className="font-mono"><b className="font-display text-xl text-white">{m.total}</b> / {m.max}</span></p>
+    </div>
+  );
+}
 
 function TeamDesk() {
   const [mode, setMode] = useState<'status' | 'change' | 'ppt'>('status');
@@ -407,7 +423,7 @@ function TeamDesk() {
           <button key={k} onClick={() => { setMode(k); setErr(''); setMsg(''); setRes(null); }} className={`flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-2 font-semibold ${mode === k ? 'bg-ink text-snow' : 'text-slate-300'}`}><I size={14} />{l}</button>
         ))}
       </div>
-      <p className="mt-4 text-sm text-slate-400">{mode === 'status' ? 'Any member: Team ID + your email. Shortlisted teams get the WhatsApp group link here and by email.' : mode === 'change' ? 'Team leader only, and only once: change the team name or replace one member. Applies after admin approval.' : 'Team leader only, and only once: ask to replace the Round 1 PPT. If the organisers approve, you can upload the new PPT one time.'}</p>
+      <p className="mt-4 text-sm text-slate-400">{mode === 'status' ? 'Any member: Team ID + your email. Shortlisted teams who pay and confirm their slot for the 24-hour hackathon get the WhatsApp group link here and by email.' : mode === 'change' ? 'Team leader only, and only once: change the team name or replace one member. Applies after admin approval.' : 'Team leader only, and only once: ask to replace the Round 1 PPT. If the organisers approve, you can upload the new PPT one time.'}</p>
       <div className="mt-4 space-y-3">
         <input className={inputCls + ' uppercase'} placeholder="Team ID (e.g. SANKALP214)" value={id} onChange={(e) => setId(e.target.value)} />
         <input className={inputCls} type="email" placeholder={mode === 'status' ? 'Your email' : 'Team leader email'} value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -425,6 +441,8 @@ function TeamDesk() {
           <p className={`mt-3 font-display text-2xl font-bold ${tone[res.status] ?? 'text-brand-cyan'}`}>{res.published ? res.status : 'Registration received'}</p>
           {!res.published && <p className="mt-1 text-sm text-slate-400">{PUBLIC.resultsOut ? <>Round 1 results are out. See the <a href="#results" className="font-semibold text-brand-cyan underline">Results</a> section; the team leader also gets the result by email.</> : <>Results appear here on {fmtDay(EVENT.resultsPublishAt)}.</>}</p>}
           {res.status === 'Shortlisted' && <p className="mt-2 text-sm text-slate-300">{res.paid ? '✓ Fee received — your registration and seat for SANKALP 2.0 are confirmed.' : res.payState === 'pending' ? 'Payment details received — waiting for verification. The WhatsApp group link comes with the receipt.' : 'Your registration and seat are confirmed only after the fee is paid. The WhatsApp group link is shared after the payment is checked.'}</p>}
+          {res.published && res.status === 'Waitlisted' && !!res.waitlistPosition && <p className="mt-2 text-sm text-slate-300">Waitlist position: <b className="text-white">{res.waitlistPosition}</b>. Seats that become free go to waitlisted teams in this order.</p>}
+          {res.marks && <Marks m={res.marks} />}
           {res.status === 'Seat released' && <p className="mt-2 text-sm text-slate-300">The fee was not paid by the last date, so the seat was offered to a team on the waitlist.</p>}
           {res.pptChange && <p className="mt-2 text-xs text-slate-400">PPT change: {res.pptChange}</p>}
           {res.modification && <p className="mt-2 text-xs text-slate-400">Change request: {res.modification}</p>}
@@ -549,9 +567,10 @@ function IdAgain({ teamId, email, list, onDone }: { teamId: string; email: strin
 
 /** Each student of a paid team: download the personal consent form, fill in the details and upload the signed form. */
 function ConsentPanel({ teamId, email, c, onDone }: { teamId: string; email: string; c: Consent; onDone: () => void }) {
-  const [f, setF] = useState({ type: c.type || '', parentName: c.parentName, relation: c.relation || 'Father', parentPhone: c.parentPhone, hostel: c.hostel, room: c.room });
+  const [f, setF] = useState({ type: c.type || '', parentName: c.parentName, relation: c.relation || 'Father', parentPhone: c.parentPhone, hostel: c.hostel, room: c.room, hostelFor: c.hostelFor || '' });
   const [file, setFile] = useState<File | null>(null); const [busy, setBusy] = useState(''); const [err, setErr] = useState(''); const [ok, setOk] = useState('');
-  const done = c.state === 'verified'; const sent = c.state === 'submitted';
+  const done = c.state === 'verified' || !!c.done; const sent = c.state === 'submitted'; const covered = c.state === 'hostel';
+  const single = f.type === 'hostel' && c.hostelSingle !== false; // hostellers: one undertaking from the hostel in-charge
   const download = async () => {
     setBusy('dl'); setErr('');
     try { const r = await api<{ name: string; data: string }>({ action: 'consentDownload', teamId, email: email.trim() }); if (!r.ok) throw new Error(r.error);
@@ -563,34 +582,39 @@ function ConsentPanel({ teamId, email, c, onDone }: { teamId: string; email: str
     setErr(''); setOk('');
     if (!f.type) { setErr('Choose day scholar or hosteller.'); return; }
     if (!/^[6-9]\d{9}$/.test(f.parentPhone.replace(/\D/g, ''))) { setErr('Enter a valid 10-digit mobile number of your parent / guardian.'); return; }
-    if (!file) { setErr('Choose the photo or scan of the signed form.'); return; }
+    if (f.type === 'hostel' && (!f.hostelFor || !f.hostel.trim() || !f.room.trim())) { setErr('Choose boys or girls hostel and enter the hostel name and room number.'); return; }
+    if (!file && !single) { setErr('Choose the photo or scan of the signed form.'); return; }
     setBusy('up');
-    try { const r = await api({ action: 'consentSubmit', teamId, email: email.trim(), ...f, file: await prepareIdCard(file) }); if (!r.ok) throw new Error(r.error); setOk('Consent form uploaded. The organisers will check it.'); onDone(); }
+    try { const r = await api({ action: 'consentSubmit', teamId, email: email.trim(), ...f, file: file ? await prepareIdCard(file) : undefined }); if (!r.ok) throw new Error(r.error); setOk(file ? 'Consent form uploaded. The organisers will check it.' : 'Details saved. Your hostel in-charge signs one undertaking for all SANKALP hostellers — nothing more to upload.'); onDone(); }
     catch (e) { setErr(e instanceof Error ? e.message : 'Could not upload.'); } finally { setBusy(''); }
   };
   return (
     <div className="mt-5 rounded-xl border border-white/15 bg-white/[0.04] p-4 text-sm">
       <p className="font-semibold">Consent form · {c.name} ({c.roll})</p>
       <p className={`mt-1 text-xs ${done ? 'text-brand-lime' : c.state === 'redo' ? 'text-red-300' : 'text-slate-400'}`}>
-        {done ? '✓ Verified by the organisers. Bring the signed paper form on 8 January.' : sent ? 'Uploaded — waiting for the organisers to check it.' : c.state === 'redo' ? `Please upload again: ${c.note}` : `Not uploaded yet.${c.due ? ` Last date: ${new Date(c.due).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}.` : ''}`}
+        {done ? (c.type === 'hostel' && c.state !== 'verified' ? '✓ Covered by the undertaking signed by your hostel in-charge.' : '✓ Verified by the organisers. Bring the signed paper form on 8 January.') : covered ? 'Details saved (hosteller). Your hostel in-charge signs one undertaking for all SANKALP hostellers; you need not upload a form.' : sent ? 'Uploaded — waiting for the organisers to check it.' : c.state === 'redo' ? `Please upload again: ${c.note}` : `Not uploaded yet.${c.due ? ` Last date: ${new Date(c.due).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}.` : ''}`}
       </p>
       {!done && (
         <>
           <button onClick={download} disabled={!!busy} className="btn-ghost mt-3 !py-1.5 text-xs">{busy === 'dl' ? <Loader2 size={14} className="animate-spin" /> : null} Download my consent form (PDF)</button>
           <div className="mt-3 flex gap-2 text-xs">
-            {([['day', 'Day scholar — parent signs'], ['hostel', 'Hosteller — hostel warden signs']] as const).map(([k, l]) => <button key={k} onClick={() => setF({ ...f, type: k })} className={`flex-1 rounded-xl border px-3 py-2 font-semibold ${f.type === k ? 'border-brand-cyan bg-brand-cyan/10 text-white' : 'border-white/15 text-slate-300'}`}>{l}</button>)}
+            {([['day', 'Day scholar — parent signs'], ['hostel', 'Hosteller — hostel in-charge signs one undertaking']] as const).map(([k, l]) => <button key={k} onClick={() => setF({ ...f, type: k })} className={`flex-1 rounded-xl border px-3 py-2 font-semibold ${f.type === k ? 'border-brand-cyan bg-brand-cyan/10 text-white' : 'border-white/15 text-slate-300'}`}>{l}</button>)}
           </div>
           <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
             <input className={inputCls} placeholder="Parent / guardian name" value={f.parentName} onChange={(e) => setF({ ...f, parentName: e.target.value })} />
             <select className={inputCls + ' bg-navy-900'} value={f.relation} onChange={(e) => setF({ ...f, relation: e.target.value })}>{['Father', 'Mother', 'Guardian'].map((x) => <option key={x}>{x}</option>)}</select>
             <input className={inputCls} inputMode="numeric" placeholder="Parent mobile number" value={f.parentPhone} onChange={(e) => setF({ ...f, parentPhone: e.target.value })} />
           </div>
-          {f.type === 'hostel' && <div className="mt-2 grid grid-cols-2 gap-2"><input className={inputCls} placeholder="College hostel name" value={f.hostel} onChange={(e) => setF({ ...f, hostel: e.target.value })} /><input className={inputCls} placeholder="Room number" value={f.room} onChange={(e) => setF({ ...f, room: e.target.value })} /></div>}
-          <p className="mt-2 text-xs text-slate-400">{f.type === 'hostel' ? 'Hostellers: the hostel warden signs the form. We may also inform your parent.' : 'Day scholars: your parent or guardian signs the form. Our team may call them.'}</p>
+          {f.type === 'hostel' && <>
+            <div className="mt-2 flex gap-2 text-xs">{([['boys', 'Boys hostel'], ['girls', 'Girls hostel']] as const).map(([k, l]) => <button key={k} onClick={() => setF({ ...f, hostelFor: k })} className={`flex-1 rounded-xl border px-3 py-2 font-semibold ${f.hostelFor === k ? 'border-brand-cyan bg-brand-cyan/10 text-white' : 'border-white/15 text-slate-300'}`}>{l}</button>)}</div>
+            <div className="mt-2 grid grid-cols-2 gap-2"><input className={inputCls} placeholder="Hostel name / block" value={f.hostel} onChange={(e) => setF({ ...f, hostel: e.target.value })} /><input className={inputCls} placeholder="Room number" value={f.room} onChange={(e) => setF({ ...f, room: e.target.value })} /></div>
+          </>}
+          <p className="mt-2 text-xs text-slate-400">{f.type === 'hostel' ? (single ? 'Hostellers: you do not need to upload a form. The organisers take ONE undertaking from the hostel in-charge (boys and girls separately) for all SANKALP hostellers. Fill your details and parent’s number and save. We may also inform your parent.' : 'Hostellers: the hostel warden signs the form. We may also inform your parent.') : 'Day scholars: your parent or guardian signs the form. Our team may call them.'}</p>
           <p className="mt-2 rounded-lg bg-white/[0.05] px-3 py-2 text-xs text-slate-300"><b>Parent’s mobile number is required.</b> Our organising team calls parents to inform them about the 24-hour event. <b>Medicines:</b> if you take any medicines, it is your parent’s responsibility to make sure you carry them. For any help, contact the help desk (numbers on the website and on the form).</p>
-          <label className="mt-2 flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-white/20 px-4 py-3 text-sm text-slate-300 hover:border-brand-cyan/60"><Upload size={16} /> {file ? file.name : 'Photo or scan of the signed form (image or PDF)'}
+          <label className="mt-2 flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-white/20 px-4 py-3 text-sm text-slate-300 hover:border-brand-cyan/60"><Upload size={16} /> {file ? file.name : single ? 'Signed form (optional for hostellers)' : 'Photo or scan of the signed form (image or PDF)'}
             <input type="file" accept="image/*,.pdf" className="hidden" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
-          <button onClick={submit} disabled={!!busy} className="btn-primary mt-3 w-full !py-2 disabled:opacity-60">{busy === 'up' ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />} Upload signed consent form</button>
+          {single && <p className="mt-1 text-[11px] text-slate-500">Optional for hostellers.</p>}
+          <button onClick={submit} disabled={!!busy} className="btn-primary mt-3 w-full !py-2 disabled:opacity-60">{busy === 'up' ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />} {single && !file ? 'Save my details' : 'Upload signed consent form'}</button>
         </>
       )}
       {err && <p className="mt-2 text-xs text-red-300">{err}</p>}

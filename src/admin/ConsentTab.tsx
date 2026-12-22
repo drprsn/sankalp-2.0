@@ -1,5 +1,5 @@
 import { askPassword } from '../lib/askPassword';
-import { CheckCircle2, Download, Eye, KeyRound, Loader2, Mail, Phone, PhoneCall, RefreshCw, RotateCcw, Save, Trash2 } from 'lucide-react';
+import { BedDouble, CheckCircle2, Download, Eye, KeyRound, Loader2, Mail, Phone, PhoneCall, Printer, RefreshCw, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { SendPreviewModal } from './EmailsTab';
 import { FileModal, type FileData } from '../components/FileView';
@@ -11,12 +11,14 @@ export type CRow = {
   teamId: string; team: string; index: number; name: string; roll: string; branch: string; year: string; phone: string; email: string;
   type: string; parentName: string; relation: string; parentPhone: string; hostel: string; room: string; state: string; note: string; by: string;
   uploadedAt: string; mailedAt: string; remindedAt: string; hasFile: boolean; calls: { at: string; by: string; reached: boolean; note: string }[];
+  hostelFor?: string; done?: boolean;
 };
-export type CData = { rows: CRow[]; summary: Record<string, number>; due: string };
+export type Undertaking = { received?: boolean; at?: string; by?: string; note?: string };
+export type CData = { rows: CRow[]; summary: Record<string, number>; due: string; undertakings?: Record<string, Undertaking>; hostelSingle?: boolean };
 const inp = 'w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-brand-cyan/70 focus:outline-none';
 const dt = (s: string) => { const d = new Date(s); return s && !isNaN(+d) ? d.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—'; };
-const stLabel: Record<string, string> = { '': 'Not uploaded', submitted: 'Uploaded — to check', verified: 'Verified', redo: 'Asked to upload again' };
-const stTone: Record<string, string> = { '': 'text-slate-500', submitted: 'text-amber-600', verified: 'text-green-700', redo: 'text-red-600' };
+const stLabel: Record<string, string> = { '': 'Not uploaded', submitted: 'Uploaded — to check', verified: 'Verified', redo: 'Asked to upload again', hostel: 'Hosteller — hostel undertaking' };
+const stTone: Record<string, string> = { '': 'text-slate-500', submitted: 'text-amber-600', verified: 'text-green-700', redo: 'text-red-600', hostel: 'text-blue-700' };
 
 /**
  * The consent tracking table, shared by Admin → Consent forms and the consent team page (/consent): who uploaded,
@@ -40,7 +42,7 @@ export function ConsentBoard({ load, update, file, refreshEvery }: {
   };
   const csv = () => {
     const head = ['Team ID', 'Team', 'Name', 'Roll no', 'Branch', 'Year', 'Student phone', 'Type', 'Hostel', 'Room', 'Parent', 'Relation', 'Parent phone', 'Status', 'Checked by', 'Uploaded', 'Calls'];
-    const body = (d?.rows ?? []).map((r) => [r.teamId, r.team, r.name, r.roll, r.branch, r.year, r.phone, r.type === 'hostel' ? 'Hosteller' : r.type === 'day' ? 'Day scholar' : '', r.hostel, r.room, r.parentName, r.relation, r.parentPhone, stLabel[r.state] ?? r.state, r.by, dt(r.uploadedAt), r.calls.map((c) => `${dt(c.at)} ${c.by} ${c.reached ? 'reached' : 'not reached'} ${c.note}`).join(' | ')]);
+    const body = (d?.rows ?? []).map((r) => [r.teamId, r.team, r.name, r.roll, r.branch, r.year, r.phone, r.type === 'hostel' ? `Hosteller (${r.hostelFor || '?'})` : r.type === 'day' ? 'Day scholar' : '', r.hostel, r.room, r.parentName, r.relation, r.parentPhone, stLabel[r.state] ?? r.state, r.by, dt(r.uploadedAt), r.calls.map((c) => `${dt(c.at)} ${c.by} ${c.reached ? 'reached' : 'not reached'} ${c.note}`).join(' | ')]);
     const text = [head, ...body].map((l) => l.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
     Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob(['\ufeff' + text], { type: 'text/csv' })), download: 'sankalp-consent-forms.csv' }).click();
   };
@@ -69,7 +71,7 @@ export function ConsentBoard({ load, update, file, refreshEvery }: {
               <tr key={r.teamId + r.index}>
                 <td className="px-3 py-2"><b>{r.name}</b><div className="font-mono text-xs text-slate-400">{r.roll} · {r.branch} {r.year}</div>{r.phone && <a href={'tel:' + r.phone} className="text-xs underline">{r.phone}</a>}</td>
                 <td className="px-3 py-2 text-xs"><span className="font-mono">{r.teamId}</span><div>{r.team}</div></td>
-                <td className="px-3 py-2 text-xs">{r.type === 'hostel' ? <>Hosteller<div className="text-slate-400">{r.hostel} · room {r.room}</div></> : r.type === 'day' ? 'Day scholar' : '—'}</td>
+                <td className="px-3 py-2 text-xs">{r.type === 'hostel' ? <>Hosteller{r.hostelFor ? ` (${r.hostelFor === 'girls' ? 'girls' : 'boys'})` : ''}<div className="text-slate-400">{r.hostel} · room {r.room}</div></> : r.type === 'day' ? 'Day scholar' : '—'}</td>
                 <td className="px-3 py-2 text-xs">{r.parentName ? <>{r.parentName} <span className="text-slate-400">({r.relation})</span></> : '—'}{r.parentPhone && <div><a href={'tel:' + r.parentPhone} className="inline-flex items-center gap-1 font-semibold underline"><Phone size={11} /> {r.parentPhone}</a></div>}</td>
                 <td className={`px-3 py-2 text-xs font-semibold ${stTone[r.state] ?? ''}`}>{stLabel[r.state] ?? r.state}{r.by && <div className="font-normal text-slate-400">by {r.by}</div>}{r.uploadedAt && <div className="font-normal text-slate-400">{dt(r.uploadedAt)}</div>}{r.state === 'redo' && r.note && <div className="font-normal text-slate-400">{r.note}</div>}{!r.mailedAt && <div className="font-normal text-amber-600">form not emailed yet</div>}</td>
                 <td className="px-3 py-2 text-xs">{r.calls.length ? r.calls.slice(-2).map((c, i) => <div key={i} className={c.reached ? 'text-green-700' : 'text-red-600'} title={c.note}>{dt(c.at)} · {c.reached ? 'reached' : 'no answer'} · {c.by.replace(/ \(.*\)$/, '')}</div>) : <span className="text-slate-400">not called</span>}</td>
@@ -106,7 +108,8 @@ export function ConsentTab({ call, cfg, saveKey, saveSettings }: { call: Call; c
   useEffect(() => { preview(); call<CData>({ action: 'consentList' }).then((r) => r && setRows(r.rows)); }, [tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const save = async () => { const clean = Object.fromEntries(Object.entries(text).filter(([, v]) => String(v).trim())); if (await saveKey('consentText', clean)) { setMsg('Form text saved.'); setTick((x) => x + 1); } };
   const teamsNotMailed = [...new Set(rows.filter((r) => !r.mailedAt).map((r) => r.teamId))];
-  const teamsPending = [...new Set(rows.filter((r) => r.state !== 'verified' && r.state !== 'submitted').map((r) => r.teamId))];
+  const pendingRow = (r: CRow) => r.state !== 'verified' && r.state !== 'submitted' && r.state !== 'hostel';
+  const teamsPending = [...new Set(rows.filter(pendingRow).map((r) => r.teamId))];
   const send = async (key: string, ids: string[]) => { const r = await call<{ sent: number; failed: number; quotaLeft: number }>({ action: 'sendTemplate', key, teamIds: ids }); if (r) setMsg(`Teams emailed: ${r.sent}${r.failed ? ` · not sent: ${r.failed}` : ''} · email quota left today: ${r.quotaLeft}.`); setTick((x) => x + 1); };
   const load = useCallback(async () => (await call<CData>({ action: 'consentList' })) as CData | null, [call, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
@@ -119,7 +122,7 @@ export function ConsentTab({ call, cfg, saveKey, saveSettings }: { call: Call; c
           <button onClick={() => saveSettings({ ...st, consentEnabled: !on })} className="btn-ghost !px-3 !py-1.5 text-xs">{on ? 'Close' : 'Open'}</button>
           <span className="hidden h-5 w-px bg-white/15 sm:block" />
           <button disabled={!teamsNotMailed.length} onClick={() => setPv({ key: 'consentForm', ids: teamsNotMailed })} className="btn-primary !px-3 !py-1.5 text-xs disabled:opacity-40"><Mail size={12} /> Email the form to students not emailed yet ({rows.filter((r) => !r.mailedAt).length})</button>
-          <button disabled={!teamsPending.length} onClick={() => setPv({ key: 'consentReminder', ids: teamsPending })} className="btn-ghost !px-3 !py-1.5 text-xs disabled:opacity-40"><Mail size={12} /> Reminder to students without a form ({rows.filter((r) => r.state !== 'verified' && r.state !== 'submitted').length})</button>
+          <button disabled={!teamsPending.length} onClick={() => setPv({ key: 'consentReminder', ids: teamsPending })} className="btn-ghost !px-3 !py-1.5 text-xs disabled:opacity-40"><Mail size={12} /> Reminder to students without a form ({rows.filter(pendingRow).length})</button>
           {msg && <span className="text-xs text-brand-lime">{msg}</span>}
         </div>
         {!on && <p className="mt-2 text-xs text-amber-600">Open the upload on the website before emailing the forms. Set the last date in Settings → Consent forms.</p>}
@@ -141,6 +144,8 @@ export function ConsentTab({ call, cfg, saveKey, saveSettings }: { call: Call; c
         </div>
       </div>
 
+      <HostelPanel rows={rows} cfg={cfg} saveKey={saveKey} saveSettings={saveSettings} onSaved={() => setTick((x) => x + 1)} />
+
       <ConsentBoard key={tick} load={load} refreshEvery={120}
         update={async (r, op, extra) => !!(await call({ action: 'consentAdminUpdate', teamId: r.teamId, index: r.index, op, ...(extra ?? {}) }))}
         file={async (r) => (await call<FileData>({ action: 'adminFile', teamId: r.teamId, what: 'consent', index: r.index })) as FileData | null} />
@@ -149,6 +154,71 @@ export function ConsentTab({ call, cfg, saveKey, saveSettings }: { call: Call; c
 
       {pv && <SendPreviewModal fresh call={call} saveKey={saveKey} note={pv.key === 'consentForm' ? 'One email to EACH student of these teams, with their own consent form attached as a PDF.' : 'Reminder to each student of these teams who has not uploaded the form yet.'}
         items={[{ key: pv.key, count: pv.ids.length, teamIds: pv.ids }]} onClose={(go) => { const x = pv; setPv(null); if (go) send(x.key, x.ids); }} />}
+    </div>
+  );
+}
+
+const esc = (x: unknown) => String(x ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
+/** Printable undertaking for the hostel in-charge: one sheet for all SANKALP hostellers of the boys' or girls' hostels. */
+function printUndertaking(kind: 'boys' | 'girls', list: CRow[]) {
+  const word = kind === 'boys' ? 'Boys’' : 'Girls’';
+  const rows = list.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.name)}</td><td>${esc(r.roll)}</td><td>${esc(r.branch)} ${esc(r.year)}</td><td>${esc(r.teamId)} · ${esc(r.team)}</td><td>${esc(r.hostel)}</td><td>${esc(r.room)}</td></tr>`).join('');
+  const w = window.open('', '_blank'); if (!w) return;
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Hostel undertaking — ${word} hostel — SANKALP 2.0</title><style>
+    body{font-family:Arial,sans-serif;font-size:12.5px;color:#111;margin:28px}h2{text-align:center;margin:8px 0 2px}p{line-height:1.55}
+    table{border-collapse:collapse;width:100%;margin:12px 0}td,th{border:1px solid #555;padding:5px 7px;text-align:left}th{background:#eee}
+    .hd{display:flex;align-items:center;justify-content:space-between}.hd img{height:64px}.sig{margin-top:34px;display:grid;grid-template-columns:1fr 1fr;gap:28px}
+    @media print{button{display:none}}</style></head><body>
+    <div class="hd"><img src="/logos/mvgr-logo-pdf.png" alt="MVGR"><div style="text-align:center"><b>Maharaj Vijayaram Gajapathi Raj College of Engineering (Autonomous)</b><br>Vizianagaram</div><img src="/logos/sankalp-logo-pdf.png" alt="SANKALP 2.0"></div>
+    <h2>Undertaking by the Hostel In-charge — ${word} Hostel</h2>
+    <p style="text-align:center;margin:0">SANKALP 2.0 · 24-hour Innovation Hackathon · 8 January 2027, 2:00 PM to 9 January 2027, 2:00 PM</p>
+    <p>I, ________________________________, in-charge of the ${word.toLowerCase()} hostel(s) of MVGR College of Engineering (A), confirm that the hostel students listed below are permitted to take part in SANKALP 2.0, a 24-hour hackathon held on the college campus, including the overnight stay in the event area under the supervision of the organising faculty. The students will return to the hostel after the event. Their parents / guardians have been informed by the students and may also be contacted by the organising team.</p>
+    <p>Number of students: <b>${list.length}</b></p>
+    <table><thead><tr><th>#</th><th>Student</th><th>Roll No.</th><th>Branch / Year</th><th>Team</th><th>Hostel</th><th>Room</th></tr></thead><tbody>${rows || '<tr><td colspan="7">No students yet</td></tr>'}</tbody></table>
+    <div class="sig"><div>Signature of hostel in-charge: ______________________<br><br>Name: ______________________<br><br>Designation: ______________________</div><div>Date: ______________<br><br>Seal of the hostel office<br><br><br>Received by (SANKALP organiser): ______________________</div></div>
+    <p style="margin-top:22px"><button onclick="window.print()">Print</button></p></body></html>`);
+  w.document.close();
+}
+
+/** Hostellers of shortlisted (paid) teams, boys and girls separately, with one undertaking from each hostel in-charge. */
+function HostelPanel({ rows, cfg, saveKey, saveSettings, onSaved }: { rows: CRow[]; cfg: Cfg; saveKey: SaveKey; saveSettings: (s: Record<string, unknown>) => Promise<void>; onSaved: () => void }) {
+  const st = cfg.settings ?? {}; const single = !(st.hostelSingleUndertaking === false || String(st.hostelSingleUndertaking) === 'false');
+  const und = (cfg.hostelUndertakings ?? {}) as Record<string, Undertaking>;
+  const hostel = rows.filter((r) => r.type === 'hostel');
+  const groups: ['boys' | 'girls', string][] = [['boys', 'Boys hostel'], ['girls', 'Girls hostel']];
+  const notGiven = rows.filter((r) => !r.type).length; const noKind = hostel.filter((r) => !r.hostelFor).length;
+  const mark = async (k: string, received: boolean) => {
+    const note = received ? prompt('Undertaking received. Note (optional, e.g. signed by warden name):', und[k]?.note ?? '') : '';
+    if (received && note === null) return;
+    if (await saveKey('hostelUndertakings', { ...und, [k]: received ? { received: true, at: new Date().toISOString(), note: note ?? '' } : { received: false } })) onSaved();
+  };
+  return (
+    <div className="rounded-2xl border-2 border-ink bg-snow p-5 shadow-[0_4px_0_#0B1D30]">
+      <div className="flex flex-wrap items-center gap-3">
+        <BedDouble size={20} />
+        <p className="font-display text-lg font-semibold">Hostel students — one undertaking from the hostel in-charge</p>
+        <label className="ml-auto flex items-center gap-2 text-xs"><input type="checkbox" checked={single} onChange={(e) => saveSettings({ ...st, hostelSingleUndertaking: e.target.checked })} /> Hostellers need no form of their own</label>
+      </div>
+      <p className="mt-1 text-xs text-slate-500">Students of shortlisted, paid teams say on the website whether they are day scholars or hostellers (boys or girls hostel), with hostel, room and parent’s number. Print one undertaking for each hostel in-charge listing all SANKALP hostellers, get it signed, and mark it received: those students then count as done. {notGiven ? `${notGiven} student(s) have not filled in their details yet.` : ''} {noKind ? `${noKind} hosteller(s) did not choose boys or girls.` : ''}</p>
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        {groups.map(([k, l]) => { const list = hostel.filter((r) => r.hostelFor === k); const u = und[k] ?? {}; return (
+          <div key={k} className="rounded-xl border border-black/10 p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="font-semibold">{l}: <span className="font-display text-xl">{list.length}</span> students</p>
+              <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${u.received ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>{u.received ? `Undertaking received ${dt(u.at ?? '')}` : 'Undertaking pending'}</span>
+              <button onClick={() => printUndertaking(k, list)} className="btn-ghost ml-auto !px-3 !py-1.5 text-xs"><Printer size={12} /> Print undertaking</button>
+              <button onClick={() => mark(k, !u.received)} className={`${u.received ? 'btn-ghost' : 'btn-primary'} !px-3 !py-1.5 text-xs`}>{u.received ? 'Mark not received' : 'Mark received'}</button>
+            </div>
+            {u.note && <p className="mt-1 text-xs text-slate-500">{u.note}</p>}
+            <div className="mt-2 max-h-64 overflow-y-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="text-slate-500"><tr><th className="py-1">Student</th><th>Team</th><th>Hostel · Room</th><th>Parent</th></tr></thead>
+                <tbody className="divide-y divide-black/5">{list.map((r) => <tr key={r.teamId + r.index}><td className="py-1"><b>{r.name}</b><div className="font-mono text-slate-500">{r.roll} · {r.branch}</div></td><td>{r.teamId}</td><td>{r.hostel} · {r.room}</td><td>{r.parentPhone ? <a href={'tel:' + r.parentPhone} className="underline">{r.parentPhone}</a> : '—'}</td></tr>)}
+                  {!list.length && <tr><td colSpan={4} className="py-4 text-center text-slate-400">No students yet.</td></tr>}</tbody>
+              </table>
+            </div>
+          </div>); })}
+      </div>
     </div>
   );
 }

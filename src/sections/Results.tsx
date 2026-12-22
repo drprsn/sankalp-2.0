@@ -10,45 +10,41 @@ import { resultsOut } from '../lib/phase';
 import { PUBLIC } from '../lib/api';
 import { fmtDay, splitDuration, t } from '../lib/time';
 
+/** Shortlist / waitlist: serial number, team name and Team ID, in the order of the Round 1 marks (set by the server). */
 function Table({ rows, kind }: { rows: TeamRow[]; kind: 'Shortlisted' | 'Waitlisted' }) {
   const [q, setQ] = useState('');
-  // the admin decides which details are shown; a column appears only if its data is sent
-  const has = { leader: rows.some((r) => r.leader), dept: rows.some((r) => r.dept), ps: rows.some((r) => r.ps) };
-  const cols = ['3rem', '1.3fr', ...(has.leader ? ['1fr'] : []), ...(has.dept ? ['6rem'] : []), ...(has.ps ? ['6rem'] : [])].join('_');
-  const grid = { gridTemplateColumns: cols.split('_').join(' ') };
+  const hasId = rows.some((r) => r.teamId);
+  const grid = { gridTemplateColumns: hasId ? '4rem 1fr 9rem' : '4rem 1fr' };
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
-    return rows.map((r, i) => ({ ...r, n: i + 1 })).filter((r) => !s || `${r.team} ${r.leader ?? ''} ${r.dept ?? ''} ${r.ps ?? ''}`.toLowerCase().includes(s));
+    return rows.map((r, i) => ({ ...r, n: r.sno ?? i + 1 })).filter((r) => !s || `${r.team} ${r.teamId ?? ''}`.toLowerCase().includes(s));
   }, [rows, q]);
   return (
     <div>
       <label className="relative block">
         <span className="sr-only">Search your team</span>
         <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={has.leader ? 'Search your team or leader name…' : 'Search your team name…'} className="w-full rounded-full border border-white/15 bg-white/5 py-3 pl-12 pr-4 text-sm placeholder:text-slate-500 focus:border-brand-cyan/60 focus:outline-none" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={hasId ? 'Search your team name or Team ID…' : 'Search your team name…'} className="w-full rounded-full border border-white/15 bg-white/5 py-3 pl-12 pr-4 text-sm placeholder:text-slate-500 focus:border-brand-cyan/60 focus:outline-none" />
       </label>
       <div className="mt-4 overflow-hidden rounded-2xl border border-white/10">
-        <div style={grid} className="hidden gap-3 border-b border-white/10 bg-white/5 px-5 py-3 font-mono text-[11px] uppercase tracking-wider text-slate-400 md:grid">
-          <span>#</span><span>Team name</span>{has.leader && <span>Team leader</span>}{has.dept && <span>Dept</span>}{has.ps && <span>Problem</span>}
+        <div style={grid} className="grid gap-3 border-b border-white/10 bg-white/5 px-5 py-3 font-mono text-[11px] uppercase tracking-wider text-slate-400">
+          <span>S.No</span><span>Team name</span>{hasId && <span>Team ID</span>}
         </div>
         <ul className="max-h-[520px] divide-y divide-white/5 overflow-y-auto">
           {list.map((r) => (
-            <motion.li key={r.n} initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-              className="results-row grid grid-cols-[2.5rem_1fr] gap-x-3 gap-y-1 px-5 py-4 text-sm transition hover:bg-white/[0.04] md:items-center" style={{ ['--cols' as string]: grid.gridTemplateColumns }}>
-              <span className="row-span-2 font-mono text-slate-500 md:row-span-1">{String(r.n).padStart(2, '0')}</span>
-              <span className="flex items-center gap-2 font-semibold text-white">
-                {r.team}
-                {kind === 'Shortlisted' && r.paid && <CheckCircle2 size={14} className="text-brand-lime" aria-label="Confirmed" />}
+            <motion.li key={r.n} initial={{ opacity: 0 }} animate={{ opacity: 1 }} style={grid} className="grid items-center gap-3 px-5 py-3.5 text-sm transition hover:bg-white/[0.04]">
+              <span className="font-mono text-slate-500">{String(r.n).padStart(2, '0')}</span>
+              <span className="flex min-w-0 items-center gap-2 font-semibold text-white">
+                <span className="truncate">{r.team}</span>
+                {kind === 'Shortlisted' && r.paid && <CheckCircle2 size={14} className="shrink-0 text-brand-lime" aria-label="Confirmed" />}
               </span>
-              {has.leader && <span className="text-slate-300"><span className="text-slate-500 md:hidden">Leader: </span>{r.leader}</span>}
-              {has.dept && <span className="hidden text-slate-400 md:block">{r.dept ?? '—'}</span>}
-              {has.ps && <span className="hidden font-mono text-brand-cyan md:block">{r.ps ?? '—'}</span>}
+              {hasId && <span className="font-mono text-xs text-slate-300 sm:text-sm">{r.teamId}</span>}
             </motion.li>
           ))}
           {list.length === 0 && <li className="px-5 py-10 text-center text-slate-400">No team matches “{q}”.</li>}
         </ul>
       </div>
-      <p className="mt-3 text-xs text-slate-500">{rows.length} teams {kind.toLowerCase()} {kind === 'Shortlisted' && rows.some((r) => r.paid) && '· ✓ = fee paid, place confirmed'}</p>
+      <p className="mt-3 text-xs text-slate-500">{rows.length} teams {kind.toLowerCase()}, in the order of Round 1 marks{kind === 'Waitlisted' ? ' — seats that become free go to waitlisted teams in this order' : ''}{kind === 'Shortlisted' && rows.some((r) => r.paid) ? ' · ✓ = fee paid, seat confirmed' : ''}</p>
     </div>
   );
 }
@@ -152,7 +148,7 @@ export function Results({ now }: { now: number }) {
                 <p className="mt-6 font-display text-2xl font-semibold">
                   {now < t(EVENT.resultsPublishAt) ? 'Shortlisted teams will be announced here' : 'Shortlist is being updated'}
                 </p>
-                <p className="mt-2 text-slate-400">{fmtDay(EVENT.resultsPublishAt)} · team name and team leader will be listed</p>
+                <p className="mt-2 text-slate-400">{fmtDay(EVENT.resultsPublishAt)} · team name and Team ID will be listed</p>
                 {now < t(EVENT.resultsPublishAt) && (
                   <div className="mt-6 flex gap-3 font-mono">
                     {[['d', d.days], ['h', d.hours], ['m', d.minutes]].map(([l, v]) => (

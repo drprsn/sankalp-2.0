@@ -617,7 +617,7 @@ function publicConfig_() {
   const res = { ok: true, config: { settings: pub } };
   // private keys: never sent to the website (logins, password hashes, duties, assignments, templates)
   const hidden = ['settings', 'dayProblems', 'judgeAssign', 'finalOverride', 'viewers', 'finance', 'helpdesk', 'studentShow', 'emailTemplates', 'survivathon', 'svHosts', 'svBonus', 'svRuns',
-    'consentTeam', 'consentText', 'crewAuth', 'crewDuty', 'certs', 'certSigners', 'certDesigns', 'teamAlerts'];
+    'consentTeam', 'consentText', 'crewAuth', 'crewDuty', 'certs', 'certSigners', 'certDesigns', 'teamAlerts', 'hostelUndertakings'];
   Object.keys(cfg).forEach((k) => { if (hidden.indexOf(k) < 0) res.config[k] = cfg[k]; });
   // Event-day problem statements are never sent to the public website: teams see them only in the team dashboard.
   // student contact numbers are public only when the student agreed (showPhone)
@@ -654,8 +654,10 @@ function publicConfig_() {
   const mi = mentorInfo_(); res.config.mentorLoad = mi.load;
   if (s.resultsPublished) {
     const sh = resultsShow_(s);
-    const row = (r) => { const o = { team: r['Team name'] }; if (sh.leader) o.leader = r['M1 Name']; if (sh.dept) o.dept = r['M1 Branch']; if (sh.problem) o.ps = r['Problem ID']; if (sh.paid) o.paid = r['Fee paid'] === true; return o; };
-    const all = regs_();
+    // Serial number, team name and Team ID only, in the order of the Round 1 marks (the shortlisting order), so the
+    // waitlist shows who comes next. No problem statement, leader or marks on the website.
+    const all = byRank_(regs_());
+    const row = (r, i) => { const o = { sno: i + 1, team: r['Team name'] }; if (sh.teamId) o.teamId = r['Team ID']; if (sh.paid) o.paid = r['Fee paid'] === true; return o; };
     res.config.resultsShow = sh;
     if (sh.shortlist) res.config.shortlist = all.filter((r) => r['Status'] === 'Shortlisted').map(row);
     if (sh.waitlist) res.config.waitlist = all.filter((r) => r['Status'] === 'Waitlisted').map(row);
@@ -663,6 +665,11 @@ function publicConfig_() {
   return res;
 }
 
+/** Teams in shortlisting order: Round 1 rank saved with the shortlist, then the Round 1 score, then Team ID. */
+function byRank_(list) {
+  const rk = (r) => Number(r['Round 1 rank']) || 1e9; const sc = (r) => (r['Round 1 score'] === '' || r['Round 1 score'] == null ? -1 : Number(r['Round 1 score']));
+  return list.slice().sort((a, b) => rk(a) - rk(b) || sc(b) - sc(a) || String(a['Team ID']).localeCompare(String(b['Team ID'])));
+}
 function findTeam_(teamId, email) {
   teamId = clean_(teamId, 20).toUpperCase().replace(/\s+/g, ''); email = clean_(email, 120).toLowerCase();
   if (!teamId || !email) return null;
@@ -686,6 +693,13 @@ function status_(teamId, email) {
   if (published && st === 'Shortlisted' && isPaid_(r) && payOf_(r).adminChecked) res.whatsapp = s.whatsappShortlisted || '';
   if (published && st === 'Shortlisted') res.paymentLink = s.paymentLink || (pay ? SITE_URL + '/#payment' : '');
   if (published && st === 'Waitlisted') res.whatsapp = s.whatsappWaitlisted || '';
+  if (published && st === 'Waitlisted') { const wl = byRank_(regs_().filter((x) => x['Status'] === 'Waitlisted')); res.waitlistPosition = wl.findIndex((x) => x['Team ID'] === r['Team ID']) + 1; }
+  const sh = resultsShow_(s);
+  if (published && sh.marks) {
+    const sc = r1Score_(r);
+    if (sc != null) res.marks = { total: sc, max: criteria_().round1.items.reduce((a, x) => a + Number(x[1]), 0),
+      criteria: sh.criteria ? r1Crit_(r).map((c) => ({ label: c[0], max: Number(c[1]), score: c[2] })) : null };
+  }
   return res;
 }
 
@@ -1444,7 +1458,7 @@ function scoreSummary_(round) {
 
 /* ---------- Round 1 results: (1) statuses (applyShortlist), (2) website, (3) emails — three separate steps, each
  * confirmed by the admin. Help desk and crew see results only when the admin allows it (off by default). */
-const RESULTS_SHOW_DEFAULT = { shortlist: true, waitlist: true, leader: true, dept: true, problem: true, paid: true, teamStatus: true };
+const RESULTS_SHOW_DEFAULT = { shortlist: true, waitlist: true, teamId: true, paid: false, teamStatus: true, marks: false, criteria: false };
 function resultsShow_(s) { const o = Object.assign({}, RESULTS_SHOW_DEFAULT, (s || settings_()).resultsShow || {}); Object.keys(o).forEach((k) => { o[k] = o[k] === true || String(o[k]) === 'true'; }); return o; }
 function publishResults_(b) {
   const cfg = getConfig_(); const st = cfg.settings || {};
@@ -2708,14 +2722,19 @@ function consentHtml_(r, m) {
 }
 function consentPdf_(r, m) { return Utilities.newBlob(consentHtml_(r, m), 'text/html', 'consent.html').getAs('application/pdf').setName('SANKALP2_Consent_' + m.roll + '.pdf'); }
 const consentEligible_ = (r) => r['Status'] === 'Shortlisted' && isPaid_(r);
-function consentPendingEmails_(r) { const c = consentOf_(r); return members_(r).filter((m) => ['submitted', 'verified'].indexOf((c['M' + m.index] || {}).state) < 0).map((m) => m.email).filter((e) => /@/.test(e)); }
+/** Setting hostelSingleUndertaking (default on): hostellers need no form of their own; the hostel in-charge signs one. */
+const hostelSingle_ = () => { const v = settings_().hostelSingleUndertaking; return !(v === false || String(v) === 'false'); };
+const undertakings_ = () => { const u = getConfig_().hostelUndertakings; return u && typeof u === 'object' ? u : {}; };
+/** A student's consent is complete: own form verified, or a hosteller covered by the received undertaking of their hostel. */
+const consentDone_ = (x) => x.state === 'verified' || (x.type === 'hostel' && !!(undertakings_()[x.hostelFor] || {}).received);
+function consentPendingEmails_(r) { const c = consentOf_(r); return members_(r).filter((m) => ['submitted', 'verified', 'hostel'].indexOf((c['M' + m.index] || {}).state) < 0).map((m) => m.email).filter((e) => /@/.test(e)); }
 /** One email per student, with the personal PDF attached (consentForm) or a reminder (consentReminder). */
 function consentMail_(r, key, b) {
   if (!consentEligible_(r)) return false;
   const c = consentOf_(r); let any = false;
   members_(r).forEach((m) => {
     const st = (c['M' + m.index] || {}).state;
-    if (key === 'consentReminder' && (st === 'submitted' || st === 'verified')) return;
+    if (key === 'consentReminder' && (st === 'submitted' || st === 'verified' || st === 'hostel')) return;
     if (!/@/.test(m.email)) return;
     const em = buildEmail_(key, r, { studentName: esc_(m.name), roll: esc_(m.roll) });
     const o = { to: m.email, subject: em.subject, name: 'SANKALP 2.0 — MVGRCE(A)', htmlBody: mailHtml_(em.title, em.inner) };
@@ -2733,7 +2752,8 @@ function consentStatus_(r, email) {
   const s = settings_(); if (!truthy_(s.consentEnabled)) return null;
   const x = consentOf_(r)['M' + m.index] || {};
   return { index: m.index, name: m.name, roll: m.roll, type: x.type || '', parentName: x.parentName || '', relation: x.relation || '', parentPhone: x.parentPhone || '',
-    hostel: x.hostel || '', room: x.room || '', state: x.state || '', note: x.state === 'redo' ? x.note || '' : '', uploadedAt: x.uploadedAt || '', due: s.consentDueAt || '' };
+    hostel: x.hostel || '', room: x.room || '', hostelFor: x.hostelFor || '', state: x.state || '', note: x.state === 'redo' ? x.note || '' : '', uploadedAt: x.uploadedAt || '', due: s.consentDueAt || '',
+    hostelSingle: hostelSingle_(), done: consentDone_(x) };
 }
 function consentFind_(b) {
   const r = findTeam_(b.teamId, b.email); if (!r) throw new Error('No team found with this Team ID and email.');
@@ -2753,20 +2773,23 @@ function consentSubmit_(b) {
   const parentName = clean_(b.parentName, 80), relation = clean_(b.relation, 30), phone = clean_(b.parentPhone, 15).replace(/\D/g, '');
   if (!parentName || !relation) return { ok: false, error: 'Enter your parent’s / guardian’s name and relation.' };
   if (!/^[6-9]\d{9}$/.test(phone)) return { ok: false, error: 'Enter a valid 10-digit mobile number of your parent / guardian.' };
-  const hostel = clean_(b.hostel, 60), room = clean_(b.room, 20);
-  if (type === 'hostel' && (!hostel || !room)) return { ok: false, error: 'Hostellers: enter the college hostel name and room number.' };
-  if (!b.file || !b.file.data) return { ok: false, error: 'Upload a photo or scan of the signed consent form.' };
-  let file; try { file = saveFile_(DriveApp.getFolderById(fileId_(r['Team folder'])), b.file, r['Team ID'] + '_CONSENT_M' + m.index + '_' + m.roll, ['jpg', 'jpeg', 'png', 'webp', 'pdf'], 5); } catch (e) { return { ok: false, error: e.message }; }
-  c['M' + m.index] = Object.assign({}, cur, { type, parentName, relation, parentPhone: phone, hostel: type === 'hostel' ? hostel : '', room: type === 'hostel' ? room : '', file: file.getUrl(),
-    uploadedAt: new Date().toISOString(), state: 'submitted', note: '' });
+  const hostel = clean_(b.hostel, 60), room = clean_(b.room, 20); const hostelFor = b.hostelFor === 'girls' ? 'girls' : b.hostelFor === 'boys' ? 'boys' : '';
+  if (type === 'hostel' && (!hostel || !room || !hostelFor)) return { ok: false, error: 'Hostellers: choose boys or girls hostel and enter the hostel name and room number.' };
+  // Hostellers are covered by ONE undertaking signed by the hostel in-charge (boys and girls separately), so their own form is optional.
+  const single = type === 'hostel' && hostelSingle_();
+  if (!single && (!b.file || !b.file.data)) return { ok: false, error: 'Upload a photo or scan of the signed consent form.' };
+  let file = null;
+  if (b.file && b.file.data) { try { file = saveFile_(DriveApp.getFolderById(fileId_(r['Team folder'])), b.file, r['Team ID'] + '_CONSENT_M' + m.index + '_' + m.roll, ['jpg', 'jpeg', 'png', 'webp', 'pdf'], 5); } catch (e) { return { ok: false, error: e.message }; } }
+  c['M' + m.index] = Object.assign({}, cur, { type, parentName, relation, parentPhone: phone, hostel: type === 'hostel' ? hostel : '', room: type === 'hostel' ? room : '', hostelFor: type === 'hostel' ? hostelFor : '',
+    file: file ? file.getUrl() : (single ? '' : cur.file || ''), uploadedAt: new Date().toISOString(), state: file ? 'submitted' : 'hostel', note: '' });
   setCell_(SH.REG, REG_HEADERS, r._row, 'Consent (JSON)', JSON.stringify(c));
   return { ok: true };
 }
 function consentSummary_() {
-  const o = { students: 0, mailed: 0, submitted: 0, verified: 0, redo: 0, notYet: 0, hostel: 0, day: 0, called: 0 };
+  const o = { students: 0, mailed: 0, submitted: 0, verified: 0, redo: 0, notYet: 0, hostel: 0, day: 0, called: 0, boys: 0, girls: 0, covered: 0, done: 0 };
   regs_().filter(consentEligible_).forEach((r) => { const c = consentOf_(r); members_(r).forEach((m) => { const x = c['M' + m.index] || {}; o.students++;
-    if (x.mailedAt) o.mailed++; if (x.state === 'submitted') o.submitted++; else if (x.state === 'verified') o.verified++; else if (x.state === 'redo') o.redo++; else o.notYet++;
-    if (x.type === 'hostel') o.hostel++; if (x.type === 'day') o.day++; if ((x.calls || []).length) o.called++; }); });
+    if (x.mailedAt) o.mailed++; if (x.state === 'submitted') o.submitted++; else if (x.state === 'verified') o.verified++; else if (x.state === 'redo') o.redo++; else if (x.state === 'hostel') o.covered++; else o.notYet++;
+    if (x.type === 'hostel') o.hostel++; if (x.type === 'day') o.day++; if (x.hostelFor === 'boys') o.boys++; if (x.hostelFor === 'girls') o.girls++; if ((x.calls || []).length) o.called++; if (consentDone_(x)) o.done++; }); });
   return o;
 }
 /* consent team logins (admin makes them; /consent) */
@@ -2790,8 +2813,8 @@ function consentList_() {
   regs_().filter(consentEligible_).forEach((r) => { const c = consentOf_(r); members_(r).forEach((m) => { const x = c['M' + m.index] || {};
     rows.push({ teamId: r['Team ID'], team: r['Team name'], index: m.index, name: m.name, roll: m.roll, branch: m.branch, year: m.year, phone: m.phone.replace(/^'/, ''), email: m.email,
       type: x.type || '', parentName: x.parentName || '', relation: x.relation || '', parentPhone: String(x.parentPhone || '').replace(/^'/, ''), hostel: x.hostel || '', room: x.room || '',
-      state: x.state || '', note: x.note || '', by: x.by || '', uploadedAt: x.uploadedAt || '', mailedAt: x.mailedAt || '', remindedAt: x.remindedAt || '', hasFile: !!x.file, calls: x.calls || [] }); }); });
-  return { ok: true, rows, summary: consentSummary_(), due: settings_().consentDueAt || '' };
+      hostelFor: x.hostelFor || '', state: x.state || '', note: x.note || '', by: x.by || '', uploadedAt: x.uploadedAt || '', mailedAt: x.mailedAt || '', remindedAt: x.remindedAt || '', hasFile: !!x.file, calls: x.calls || [], done: consentDone_(x) }); }); });
+  return { ok: true, rows, summary: consentSummary_(), due: settings_().consentDueAt || '', undertakings: undertakings_(), hostelSingle: hostelSingle_() };
 }
 function consentData_(b) { let v; try { v = ctUser_(b.token); } catch (e) { return { ok: false, error: e.message, expired: true }; } return Object.assign(consentList_(), { name: v.name }); }
 /** Consent team or admin: verify / ask again / log a call to the parent. */

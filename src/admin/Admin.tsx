@@ -66,8 +66,9 @@ type SumRow = { teamId: string; team: string; problemId: string; status: string;
  * The remaining teams go to the waitlist in order of marks. Marks are never shown on the website; the admin decides
  * whether each team's own marks are written in its result email.
  */
-type Show = { shortlist: boolean; waitlist: boolean; leader: boolean; dept: boolean; problem: boolean; paid: boolean; teamStatus: boolean };
-const SHOW_DEF: Show = { shortlist: true, waitlist: true, leader: true, dept: true, problem: true, paid: true, teamStatus: true };
+type Show = { shortlist: boolean; waitlist: boolean; teamId: boolean; paid: boolean; teamStatus: boolean; marks: boolean; criteria: boolean };
+const SHOW_DEF: Show = { shortlist: true, waitlist: true, teamId: true, paid: false, teamStatus: true, marks: false, criteria: false };
+const SHOW_KEYS = Object.keys(SHOW_DEF) as (keyof Show)[];
 const isOn = (v: unknown) => v === true || String(v) === 'true';
 /**
  * Round 1 results in three separate steps, each confirmed by the admin:
@@ -200,11 +201,12 @@ function SizeChips({ l }: { l: SumRow[] }) {
 function PublishStep({ H, cfg, saveSettings, disabled, counts, sample }: { H: StepH; cfg: Cfg; saveSettings: (s: Record<string, unknown>) => Promise<void>; disabled: boolean; counts: { sl: number; wl: number }; sample: SumRow[] }) {
   const st = (cfg.settings ?? {}) as Record<string, unknown>;
   const published = isOn(st.resultsPublished);
-  const [show, setShow] = useState<Show>({ ...SHOW_DEF, ...((st.resultsShow as Partial<Show>) ?? {}) });
+  const saved = (st.resultsShow as Partial<Show>) ?? {};
+  const [show, setShow] = useState<Show>(Object.fromEntries(SHOW_KEYS.map((k) => [k, saved[k] === undefined ? SHOW_DEF[k] : saved[k] === true || String(saved[k]) === 'true'])) as Show);
   const [desk, setDesk] = useState(isOn(st.deskResults)); const [crew, setCrew] = useState(isOn(st.crewTeams));
   const [review, setReview] = useState(false); const [msg, setMsg] = useState('');
-  const opts: [keyof Show, string][] = [['shortlist', `Shortlisted teams list (${counts.sl})`], ['waitlist', `Waitlisted teams list (${counts.wl})`], ['leader', 'Team leader name'], ['dept', 'Leader’s department'], ['problem', 'Screening problem ID'], ['paid', '✓ mark for teams whose fee is paid'], ['teamStatus', 'Teams can see their own result in Register → Team status']];
-  const fields = ['Team name', show.leader && 'Leader', show.dept && 'Dept', show.problem && 'Problem'].filter(Boolean) as string[];
+  const opts: [keyof Show, string][] = [['shortlist', `Shortlisted teams list (${counts.sl})`], ['waitlist', `Waitlisted teams list (${counts.wl})`], ['teamId', 'Team ID in the lists'], ['paid', '✓ mark for teams whose fee is paid'], ['teamStatus', 'Teams can see their own result in Register → Team status']];
+  const fields = ['S.No', 'Team name', show.teamId && 'Team ID'].filter(Boolean) as string[];
   const confirmPublish = async () => {
     await saveSettings({ ...st, resultsPublished: true, resultsShow: show, deskResults: desk, crewTeams: crew });
     setReview(false); setMsg('Results are now on the website with the options above.');
@@ -217,6 +219,12 @@ function PublishStep({ H, cfg, saveSettings, disabled, counts, sample }: { H: St
         <p className="mt-2 text-xs text-slate-500">Choose what the website shows. Marks are never shown on the website.</p>
         <div className="mt-2 grid grid-cols-1 gap-1 text-sm md:grid-cols-2">
           {opts.map(([k, l]) => <label key={k} className="flex items-center gap-2"><input type="checkbox" checked={show[k]} onChange={(e) => setShow({ ...show, [k]: e.target.checked })} /> {l}</label>)}
+        </div>
+        <p className="mt-1 text-xs text-slate-500">Lists are in the order of Round 1 marks (shortlisting order), so the waitlist shows who comes next. Problem statements, leaders and marks are never shown in the public lists.</p>
+        <p className="mt-3 text-xs text-slate-500">Marks in Register → Team status (each team sees only its own):</p>
+        <div className="mt-1 grid grid-cols-1 gap-1 text-sm md:grid-cols-2">
+          <label className={`flex items-center gap-2 ${show.teamStatus ? '' : 'opacity-40'}`}><input type="checkbox" disabled={!show.teamStatus} checked={show.marks && show.teamStatus} onChange={(e) => setShow({ ...show, marks: e.target.checked, criteria: e.target.checked ? show.criteria : false })} /> Show total Round 1 marks (out of 50)</label>
+          <label className={`flex items-center gap-2 ${show.teamStatus && show.marks ? '' : 'opacity-40'}`}><input type="checkbox" disabled={!show.teamStatus || !show.marks} checked={show.criteria && show.marks && show.teamStatus} onChange={(e) => setShow({ ...show, criteria: e.target.checked })} /> Also show criteria-wise marks</label>
         </div>
         <p className="mt-3 text-xs text-slate-500">Results for the organising team (hidden by default):</p>
         <div className="mt-1 grid grid-cols-1 gap-1 text-sm md:grid-cols-2">
@@ -234,7 +242,7 @@ function PublishStep({ H, cfg, saveSettings, disabled, counts, sample }: { H: St
             <p className="font-semibold">This is what will be shown</p>
             <ul className="mt-1 list-disc pl-5 text-xs">
               <li>Website: {[show.shortlist && `shortlisted list (${counts.sl} teams)`, show.waitlist && `waitlisted list (${counts.wl} teams)`].filter(Boolean).join(' and ') || 'no lists (only a “results are out” message)'}{(show.shortlist || show.waitlist) && ` · columns: ${fields.join(', ')}${show.paid ? ', ✓ fee paid' : ''}`}</li>
-              <li>Team status lookup: {show.teamStatus ? 'each team sees its own result' : 'hidden (shows “Submitted”)'}</li>
+              <li>Team status lookup: {show.teamStatus ? `each team sees its own result${show.marks ? (show.criteria ? ' with criteria-wise marks and total' : ' with total marks') : ' (no marks)'}` : 'hidden (shows “Registration received”)'}</li>
               <li>Help desk: {desk ? 'sees results' : 'does not see results'} · Crew: {crew ? 'sees shortlisted teams and venues' : 'does not see teams'}</li>
               <li>No emails are sent in this step.</li>
             </ul>
