@@ -478,7 +478,6 @@ const GROUPS: { title: string; fields: FieldDef[] }[] = [
     { k: 'paymentPayee', l: 'Account holder name — exactly as UPI apps show it after scanning', type: 'text', hint: 'Teams see “your UPI app must show this name” next to the QR, so they know the QR is genuine. Scan your own QR once and copy the name your UPI app shows.' },
     { k: 'paymentUpiId', l: 'UPI ID (needed for the QR code with the exact amount)', type: 'text', hint: 'With a UPI ID (e.g. name@okaxis), the website shows each team a QR code (after the Team ID is entered) with the team’s exact amount filled in (₹600 × members) and the note “SANKALP2 <Team ID>”. Test it once with your own phone before publishing results. Without a UPI ID, the uploaded QR image above is used and teams type the amount.' },
     { k: 'paymentClosesAt', l: 'Last date and time to pay (extend any time)', type: 'datetime', hint: 'After this time, payment closes automatically for every shortlisted team that has not paid. Only the admin can give one team more time (late payment request, or a seat offered from the waitlist).' },
-    { k: 'paymentAllowWaitlisted', l: 'Waitlisted teams can also pay now', type: 'bool', hint: 'Turn on when places are offered to the waitlist. A waitlisted team becomes Shortlisted when its payment is confirmed.' },
     { k: 'paymentNote', l: 'Note under the QR code (optional)', type: 'text' },
   ] },
   { title: 'Help desk: ID card check (turn on after shortlisting)', fields: [

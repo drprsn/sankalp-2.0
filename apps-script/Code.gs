@@ -1131,8 +1131,10 @@ function payOpen_(s) {
 function payEligible_(r, s) {
   if (!s.resultsPublished) return 'Results are not out yet. Only shortlisted teams pay the fee.';
   if (r['Status'] === 'Shortlisted') return '';
-  if (r['Status'] === 'Waitlisted' && truthy_(s.paymentAllowWaitlisted)) return '';
-  return r['Status'] === 'Waitlisted' ? 'Your team is on the waitlist. Payment opens for waitlisted teams only if places become free.' : 'Only shortlisted teams pay the fee.';
+  // Waitlisted teams pay only after the admin offers them a seat (they then become Shortlisted with their own time to pay).
+  if (r['Status'] === 'Waitlisted') return 'Your team is on the waitlist. If a seat becomes free, the organisers offer it in the order of Round 1 marks and the team leader gets an email; payment opens for your team only then.';
+  if (r['Status'] === 'Seat released') return 'The seat of your team was released because the fee was not paid by the last date. If you paid before the last date, contact the help desk with the transaction ID.';
+  return 'Only shortlisted teams pay the fee.';
 }
 /**
  * Can THIS team pay now? The website section must be on. Before the last date every eligible team can pay. After the
@@ -1982,10 +1984,14 @@ function finUser_(token) {
 }
 function financeData_(b) {
   let v; try { v = finUser_(b.token); } catch (e) { return { ok: false, error: e.message, expired: true }; }
-  return Object.assign(listPayments_(), { name: v.name, canEmail: truthy_(settings_().financeCanEmail), at: new Date().toISOString() });
+  // the finance team works only on shortlisted teams (a team offered a seat from the waitlist becomes Shortlisted)
+  const all = listPayments_(); all.rows = all.rows.filter((x) => x.status === 'Shortlisted');
+  return Object.assign(all, { name: v.name, canEmail: truthy_(settings_().financeCanEmail), at: new Date().toISOString() });
 }
 function financeDecide_(b) {
   let v; try { v = finUser_(b.token); } catch (e) { return { ok: false, error: e.message, expired: true }; }
+  const r = regs_().find((x) => x['Team ID'] === clean_(b.teamId, 20));
+  if (!r || r['Status'] !== 'Shortlisted') return { ok: false, error: 'The finance team handles only shortlisted teams. Ask the admin.' };
   return decidePayment_(Object.assign({}, b, { by: v.name + ' (finance)' }));
 }
 function financeSend_(b) {
