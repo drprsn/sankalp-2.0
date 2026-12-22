@@ -1,4 +1,4 @@
-import { Activity, Award, Target, ClipboardList, FileSignature, LayoutDashboard, Gamepad2, Wallet, Headset, ListChecks, CheckCircle2, Download, Gavel, KeyRound, Repeat2, UserCog, ExternalLink, Eye, EyeOff, FileJson, Image as ImageIcon, Loader2, LogOut, Mail, Megaphone, Plus, RefreshCw, Save, Settings, Trash2, Upload, Users } from 'lucide-react';
+import { Activity, Award, Building2, Target, ClipboardList, FileSignature, LayoutDashboard, Gamepad2, Wallet, Headset, ListChecks, CheckCircle2, Download, Gavel, KeyRound, Repeat2, UserCog, ExternalLink, Eye, EyeOff, FileJson, Image as ImageIcon, Loader2, LogOut, Mail, Megaphone, Plus, RefreshCw, Save, Settings, Trash2, Upload, Users } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { API_URL, EVENT } from '../config/event';
@@ -16,6 +16,7 @@ import { DeadlineEdit } from './DeadlineEdit';
 import { OverviewTab } from './OverviewTab';
 import { ConsentTab } from './ConsentTab';
 import { CrewTab } from './CrewTab';
+import { VenuesTab } from './VenuesTab';
 import { CertTab } from './CertTab';
 import { EventProblemsTab } from './EventProblemsTab';
 import { FileModal, type FileData } from '../components/FileView';
@@ -1445,7 +1446,7 @@ function TeamTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Cal
 type Call = <T = Record<string, unknown>>(body: Record<string, unknown>) => Promise<(T & { ok: boolean }) | null>;
 type SaveKey = (key: string, value: unknown) => Promise<boolean>;
 const TABS = [
-  { id: 'overview', l: 'Dashboard', i: LayoutDashboard }, { id: 'regs', l: 'Registrations', i: Users }, { id: 'requests', l: 'Change requests', i: Repeat2 }, { id: 'payments', l: 'Payments', i: Wallet }, { id: 'jury', l: 'Jury', i: Gavel }, { id: 'evaluation', l: 'Evaluation', i: ListChecks }, { id: 'dayproblems', l: 'Event problems', i: Target }, { id: 'progress', l: 'Progress', i: Activity }, { id: 'survivathon', l: 'Survivathon', i: Gamepad2 }, { id: 'team', l: 'Team & faculty', i: UserCog }, { id: 'helpdesk', l: 'Help desk', i: Headset }, { id: 'consent', l: 'Consent forms', i: FileSignature }, { id: 'crew', l: 'Crew & duties', i: ClipboardList }, { id: 'certs', l: 'Certificates', i: Award }, { id: 'emails', l: 'Emails', i: Mail }, { id: 'settings', l: 'Settings', i: Settings },
+  { id: 'overview', l: 'Dashboard', i: LayoutDashboard }, { id: 'regs', l: 'Registrations', i: Users }, { id: 'requests', l: 'Change requests', i: Repeat2 }, { id: 'payments', l: 'Payments', i: Wallet }, { id: 'jury', l: 'Jury', i: Gavel }, { id: 'evaluation', l: 'Evaluation', i: ListChecks }, { id: 'dayproblems', l: 'Event problems', i: Target }, { id: 'progress', l: 'Progress', i: Activity }, { id: 'survivathon', l: 'Survivathon', i: Gamepad2 }, { id: 'team', l: 'Team & faculty', i: UserCog }, { id: 'helpdesk', l: 'Help desk', i: Headset }, { id: 'consent', l: 'Consent forms', i: FileSignature }, { id: 'crew', l: 'Crew & duties', i: ClipboardList }, { id: 'venues', l: 'Venues & faculty', i: Building2 }, { id: 'certs', l: 'Certificates', i: Award }, { id: 'emails', l: 'Emails', i: Mail }, { id: 'settings', l: 'Settings', i: Settings },
   { id: 'updates', l: 'Announcements', i: Megaphone }, { id: 'content', l: 'Content', i: FileJson },
 ] as const;
 
@@ -1502,6 +1503,7 @@ export default function Admin() {
             {tab === 'overview' && <OverviewTab call={call} onGo={(t) => setTab(t as (typeof TABS)[number]['id'])} />}
             {tab === 'consent' && <ConsentTab call={call} cfg={cfg} saveKey={saveKey} saveSettings={saveSettings} />}
             {tab === 'crew' && <CrewTab call={call} cfg={cfg} saveKey={saveKey} saveSettings={saveSettings} />}
+            {tab === 'venues' && <VenuesTab call={call} cfg={cfg} saveKey={saveKey} saveSettings={saveSettings} />}
             {tab === 'certs' && <CertTab call={call} saveKey={saveKey} />}
             {tab === 'regs' && <Registrations call={call} cfg={cfg} saveSettings={saveSettings} saveKey={saveKey} />}
             {tab === 'emails' && <EmailsTab call={call} saveKey={saveKey} />}

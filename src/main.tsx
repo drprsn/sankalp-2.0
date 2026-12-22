@@ -33,6 +33,8 @@ async function start() {
     Page = (await import('./consent/ConsentPage')).default;
   } else if (path === '/crew') {
     Page = (await import('./crew/Crew')).default;
+  } else if (path === '/faculty') {
+    Page = (await import('./faculty/Faculty')).default;
   } else if (path === '/verify') {
     Page = (await import('./verify/Verify')).default;
   } else {

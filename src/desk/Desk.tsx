@@ -1,4 +1,4 @@
-import { CheckCircle2, ChevronDown, Download, Eye, EyeOff, Headset, IdCard, Loader2, LogOut, Phone, RefreshCw, RotateCcw, Search } from 'lucide-react';
+import { CheckCircle2, ChevronDown, MapPin, Download, Eye, EyeOff, Headset, IdCard, Loader2, LogOut, Phone, RefreshCw, RotateCcw, Search } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EVENT } from '../config/event';
 import { api } from '../lib/api';
@@ -7,8 +7,8 @@ import { FileModal, type FileData } from '../components/FileView';
 /* View-only help desk dashboard. Logins are created by the admin (Admin → Help desk). Nothing can be changed here. */
 type Mem = { index: number; name: string; roll: string; branch: string; batch: string; year: string; section: string; phone: string; email: string; idCard: string };
 type Chk = { state: 'ok' | 'resubmit' | 'resubmitted'; note?: string; by?: string; at?: string; mailed?: string };
-type T = { teamId: string; team: string; submittedAt: string; problemId: string; problemTitle: string; size: string; status: string; feePaid: boolean; paid?: boolean; mentor: string; mentorDept: string; ppt: string; folder: string; members: Mem[]; idCheck?: Record<string, Chk> };
-type Data = { name: string; teams: T[]; at: string; idCheckEnabled?: boolean; resultsPublished?: boolean; resultsShown?: boolean };
+type T = { lab?: string; teamId: string; team: string; submittedAt: string; problemId: string; problemTitle: string; size: string; status: string; feePaid: boolean; paid?: boolean; mentor: string; mentorDept: string; ppt: string; folder: string; members: Mem[]; idCheck?: Record<string, Chk> };
+type Data = { name: string; teams: T[]; at: string; idCheckEnabled?: boolean; resultsPublished?: boolean; resultsShown?: boolean; labs?: { name: string; cap: number; note: string; teams: number; students: number }[] | null };
 const chkLabel = (c?: Chk) => (!c ? 'not checked' : c.state === 'ok' ? 'OK' : c.state === 'resubmit' ? (c.mailed ? 'asked to upload again (emailed)' : 'upload again — email waits for admin') : 'uploaded again — check again');
 const chkTone = (c?: Chk) => (!c ? 'text-slate-500' : c.state === 'ok' ? 'text-green-700' : c.state === 'resubmit' ? 'text-red-600' : 'text-amber-600');
 const KEY = 'sankalp2-desk';
@@ -52,7 +52,7 @@ export default function Desk() {
   const [token, setToken] = useState(() => sessionStorage.getItem(KEY) ?? '');
   const [d, setD] = useState<Data | null>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const [q, setQ] = useState(''); const [status, setStatus] = useState('All'); const [open, setOpen] = useState<string | null>(null);
-  const [view, setView] = useState<{ t: T; m: Mem } | null>(null); const [idf, setIdf] = useState('all'); const [size, setSize] = useState(0);
+  const [view, setView] = useState<{ t: T; m: Mem } | null>(null); const [idf, setIdf] = useState('all'); const [size, setSize] = useState(0); const [labF, setLabF] = useState('');
   const mark = async (t: T, m: Mem, state: 'ok' | 'resubmit' | '') => {
     let note = '';
     if (state === 'resubmit') { const n = prompt(`Ask ${m.name} (${m.roll}) to upload the ID card again?\nThe email is sent by the admin after a check.\n\nReason (shown to the student):`, 'The photo is not clear — name and roll number must be readable.'); if (n === null) return; note = n; }
@@ -71,8 +71,8 @@ export default function Desk() {
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
     const idOk = (t: T) => { if (idf === 'all') return true; const st = t.members.map((m) => t.idCheck?.['M' + m.index]?.state ?? 'none'); return idf === 'todo' ? st.some((x) => x === 'none' || x === 'resubmitted') : st.some((x) => x === idf); };
-    return (d?.teams ?? []).filter((t) => (status === 'All' || t.status === status || (status === 'Paid (seat confirmed)' && t.status === 'Shortlisted' && t.feePaid)) && idOk(t) && (!size || t.members.length === size) && (!s || [t.teamId, t.team, t.problemId, t.problemTitle, ...t.members.flatMap((m) => [m.name, m.roll, m.phone, m.email])].join(' ').toLowerCase().includes(s)));
-  }, [d, q, status, idf, size]);
+    return (d?.teams ?? []).filter((t) => (status === 'All' || t.status === status || (status === 'Paid (seat confirmed)' && t.status === 'Shortlisted' && t.feePaid)) && idOk(t) && (!size || t.members.length === size) && (!labF || t.lab === labF) && (!s || [t.teamId, t.team, t.problemId, t.problemTitle, ...t.members.flatMap((m) => [m.name, m.roll, m.phone, m.email])].join(' ').toLowerCase().includes(s)));
+  }, [d, q, status, idf, size, labF]);
   if (!token) return <Login onIn={setToken} />;
   const statuses = ['All', ...Array.from(new Set((d?.teams ?? []).map((t) => t.status))), 'Paid (seat confirmed)'];
   const people = (d?.teams ?? []).reduce((a, t) => a + t.members.length, 0);
@@ -111,6 +111,10 @@ export default function Desk() {
           <select value={size} onChange={(e) => setSize(Number(e.target.value))} className={inp + ' !w-auto'} aria-label="Team size"><option value={0}>All team sizes</option>{[2, 3, 4].map((n) => <option key={n} value={n}>{n}-member teams</option>)}</select>
           {d?.idCheckEnabled && <select value={idf} onChange={(e) => setIdf(e.target.value)} className={inp + ' !w-auto'} aria-label="ID card check filter"><option value="all">All ID cards</option><option value="todo">Not checked / uploaded again</option><option value="resubmit">Asked to upload again</option><option value="ok">Checked OK</option></select>}
         </div>
+        {d?.labs && <div className="mt-3 grid gap-2 sm:grid-cols-3 lg:grid-cols-5">{d.labs.map((l) => (
+          <button key={l.name} onClick={() => setLabF(labF === l.name ? '' : l.name)} className={`rounded-2xl border-2 border-ink p-3 text-left ${labF === l.name ? 'bg-brand-yellow' : 'bg-snow hover:bg-paper'}`}>
+            <p className="flex items-center gap-1 text-xs font-semibold text-slate-500"><MapPin size={12} /> {l.name}</p><p className="font-head text-xl font-bold">{l.teams} team{l.teams === 1 ? '' : 's'}</p><p className="text-xs text-slate-500">{l.students} / {l.cap} students{l.note ? ` · ${l.note}` : ''}</p>
+          </button>))}</div>}
         {d && !d.resultsShown && <p className="mt-3 rounded-xl border-2 border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">Round 1 results are not shared with the help desk yet, so every team shows as “Submitted”. The admin turns this on after the results are confirmed.</p>}
         {d?.idCheckEnabled ? (
           <p className="mt-3 rounded-xl border-2 border-ink/20 bg-snow p-3 text-xs">ID card check is ON for shortlisted teams: open a team → <b>View</b> each ID card → <b>OK</b> or <b>Upload again</b>. Students asked to upload again get an email (sent by the admin) and re-upload on the website.{toFix.length > 0 && <> Roll numbers to upload again: <b className="font-mono">{toFix.join(', ')}</b></>}</p>
@@ -128,6 +132,7 @@ export default function Desk() {
                   <span className="text-xs text-slate-500">{t.problemId} · {t.members.length} members</span>
                   <span className={`rounded px-2 py-0.5 text-xs font-semibold ${tone(t.status)}`}>{t.status}</span>
                   {t.status === 'Shortlisted' && <span className={`rounded px-2 py-0.5 text-xs font-semibold ${t.feePaid ? 'bg-green-600 text-white' : 'bg-red-100 text-red-700'}`}>{t.feePaid ? 'Paid · seat confirmed' : 'Not paid'}</span>}
+                  {t.lab && <span className="flex items-center gap-1 rounded bg-brand-yellow px-2 py-0.5 text-xs font-semibold"><MapPin size={12} /> {t.lab}</span>}
                   {lead && <span className="ml-auto text-xs text-slate-500">Leader: <b>{lead.name}</b>{lead.phone && <> · {lead.phone}</>}</span>}
                   <ChevronDown size={16} className={`transition ${isOpen ? 'rotate-180' : ''}`} />
                 </button>

@@ -1,4 +1,4 @@
-import { CheckCircle2, ClipboardList, Loader2, LogOut, MapPin, Phone, PhoneCall, RefreshCw, Search } from 'lucide-react';
+import { CheckCircle2, ClipboardList, Download, FileSignature, Loader2, LogOut, MapPin, Phone, PhoneCall, RefreshCw, Search, Upload } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EVENT } from '../config/event';
 import { api } from '../lib/api';
@@ -7,10 +7,58 @@ import { api } from '../lib/api';
 type Duty = { duty?: string; place?: string; shift?: string; note?: string; calls?: string };
 type Me = { roll: string; name: string; dept: string; phone: string; level: string; duty: Duty };
 type P = { roll: string; name: string; dept: string; phone: string; level: string; duty: string; place: string };
-type Team = { teamId: string; team: string; problemId: string; problemTitle: string; size: number; paid: boolean; members: { name: string; branch: string; year: string }[]; venues: { day1: string; day2: string; final: string } };
+type Team = { teamId: string; team: string; problemId: string; problemTitle: string; size: number; paid: boolean; members: { name: string; branch: string; year: string }[]; venues: { day1: string; day2: string; final: string }; lab?: string };
 type CallLog = { at: string; by: string; reached: boolean; note: string };
 type Parent = { teamId: string; team: string; index: number; name: string; roll: string; branch: string; year: string; type: string; hostel: string; room: string; parentName: string; relation: string; parentPhone: string; form: string; calls: CallLog[] };
-type Data = { me: Me; notice: string; people: P[]; teams: Team[] | null; parents?: Parent[] | null };
+type Consent = { type: string; parentName: string; relation: string; parentPhone: string; hostel: string; room: string; hostelFor: string; state: string; note: string; uploadedAt: string; due: string };
+type LabSum = { name: string; cap: number; note: string; teams: number; students: number };
+type Data = { me: Me; notice: string; people: P[]; teams: Team[] | null; parents?: Parent[] | null; consent?: Consent | null; labs?: LabSum[] | null };
+const toB64 = (f: File) => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] ?? ''); r.onerror = rej; r.readAsDataURL(f); });
+
+/** The crew member's own consent form: download, parent details, upload the signed copy. Faculty coordinators verify it. */
+function CrewConsent({ c, token, onSaved }: { c: Consent; token: string; onSaved: () => void }) {
+  const [type, setType] = useState(c.type); const [hf, setHf] = useState(c.hostelFor); const [hostel, setHostel] = useState(c.hostel); const [room, setRoom] = useState(c.room);
+  const [pn, setPn] = useState(c.parentName); const [rel, setRel] = useState(c.relation || 'Father'); const [ph, setPh] = useState(c.parentPhone); const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(''); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
+  const done = c.state === 'verified';
+  const download = async () => { setBusy('dl'); setErr(''); const r = await api<{ name: string; data: string }>({ action: 'crewConsentDownload', token }); setBusy('');
+    if (!r.ok) { setErr(r.error ?? 'Could not make the form'); return; }
+    const a = document.createElement('a'); a.href = 'data:application/pdf;base64,' + r.data; a.download = r.name; a.click(); };
+  const submit = async () => {
+    setErr(''); setMsg(''); if (file && file.size > 5 * 1048576) { setErr('The file is larger than 5 MB.'); return; }
+    setBusy('up'); const f = file ? { name: file.name, type: file.type, data: await toB64(file) } : null;
+    const r = await api({ action: 'crewConsentSubmit', token, type, hostelFor: hf, hostel, room, parentName: pn, relation: rel, parentPhone: ph, file: f }); setBusy('');
+    if (!r.ok) { setErr(r.error ?? 'Could not save'); return; } setMsg('Saved. The faculty coordinators will check your form.'); setFile(null); onSaved();
+  };
+  const tone = done ? 'bg-green-100 text-green-800' : c.state === 'submitted' ? 'bg-amber-100 text-amber-900' : c.state === 'redo' ? 'bg-red-100 text-red-700' : 'bg-[#E2E8F0] text-[#334155]';
+  return (
+    <div className="mt-8 rounded-3xl border-[3px] border-ink bg-snow p-6 shadow-[6px_6px_0_#0B1D30]">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="mr-auto flex items-center gap-2 font-head text-xl font-bold"><FileSignature size={20} /> Your consent form</p>
+        <span className={`rounded-full px-3 py-1 text-xs font-semibold ${tone}`}>{done ? 'Verified by faculty' : c.state === 'submitted' ? 'Uploaded — waiting for faculty check' : c.state === 'redo' ? 'Please upload again' : 'Not uploaded yet'}</span>
+      </div>
+      <p className="mt-2 text-sm text-slate-600">Every student organiser, coordinator and volunteer staying for the 24 hours needs a consent form signed by a parent / guardian. Download your form, get it signed, then upload a clear photo or scan here. Bring the paper form on 8 January.{c.due ? ` Last date: ${new Date(c.due).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}.` : ''}</p>
+      {c.state === 'redo' && c.note && <p className="mt-2 rounded-xl border-2 border-red-300 bg-red-50 p-3 text-sm text-red-700">{c.note}</p>}
+      <button onClick={download} disabled={!!busy} className="btn-ghost mt-3 !py-2 text-sm disabled:opacity-50">{busy === 'dl' ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} Download my consent form (PDF)</button>
+      {!done && <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <div className="flex gap-2 sm:col-span-2">{[['day', 'Day scholar'], ['hostel', 'Hosteller']].map(([k, l]) => <button key={k} onClick={() => setType(k)} className={`rounded-xl border-2 px-4 py-2 text-sm font-semibold ${type === k ? 'border-ink bg-brand-yellow' : 'border-ink/20'}`}>{l}</button>)}</div>
+        {type === 'hostel' && <>
+          <div className="flex gap-2 sm:col-span-2">{[['boys', 'Boys hostel'], ['girls', 'Girls hostel']].map(([k, l]) => <button key={k} onClick={() => setHf(k)} className={`rounded-xl border-2 px-4 py-2 text-sm font-semibold ${hf === k ? 'border-ink bg-brand-mint' : 'border-ink/20'}`}>{l}</button>)}</div>
+          <input className={inp} placeholder="Hostel name" value={hostel} onChange={(e) => setHostel(e.target.value)} />
+          <input className={inp} placeholder="Room number" value={room} onChange={(e) => setRoom(e.target.value)} />
+        </>}
+        <input className={inp} placeholder="Parent / guardian name" value={pn} onChange={(e) => setPn(e.target.value)} />
+        <div className="flex gap-2"><select className={inp + ' !w-auto'} value={rel} onChange={(e) => setRel(e.target.value)} aria-label="Relation">{['Father', 'Mother', 'Guardian'].map((x) => <option key={x}>{x}</option>)}</select>
+          <input className={inp} placeholder="Parent mobile (10 digits)" inputMode="numeric" value={ph} onChange={(e) => setPh(e.target.value.replace(/\D/g, '').slice(0, 10))} /></div>
+        <label className="flex cursor-pointer items-center gap-2 rounded-xl border-2 border-dashed border-ink/30 px-3 py-2 text-sm sm:col-span-2"><Upload size={14} /> {file ? file.name : c.state ? 'Choose a new photo / scan (optional, your earlier file is kept)' : 'Photo or scan of the signed form (image or PDF, max 5 MB)'}
+          <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
+        <button onClick={submit} disabled={!!busy || !type} className="btn-primary !py-2 text-sm disabled:opacity-50 sm:col-span-2 sm:justify-self-start">{busy === 'up' ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />} Save and upload</button>
+      </div>}
+      {err && <p className="mt-3 text-sm font-semibold text-red-600">{err}</p>}
+      {msg && <p className="mt-3 text-sm font-semibold text-green-700">{msg}</p>}
+    </div>
+  );
+}
 const dt = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 
 /** Parent-call duty: the parents of the teams given to this person (from the consent forms). Log every call. */
@@ -61,8 +109,9 @@ const VR = [['day1', '2A Concept Review'], ['day2', '2B Build Review'], ['final'
 /** Shortlisted teams with their Round 2 venues (shown when the admin turns it on). View only: names, no contacts. */
 function Teams({ teams }: { teams: Team[] }) {
   const [rd, setRd] = useState<'day1' | 'day2' | 'final'>('day1'); const [venue, setVenue] = useState('All'); const [q, setQ] = useState(''); const [size, setSize] = useState(0);
-  const venues = ['All', ...[...new Set(teams.flatMap((t) => t.venues[rd].split(', ')).filter(Boolean))].sort(), 'Not assigned'];
-  const shown = teams.filter((t) => (venue === 'All' || (venue === 'Not assigned' ? !t.venues[rd] : t.venues[rd].split(', ').includes(venue))) && (!size || t.size === size)
+  const hasLab = teams.some((t) => t.lab !== undefined);
+  const venues = ['All', ...[...new Set(teams.flatMap((t) => [...t.venues[rd].split(', '), ...(t.lab ? [t.lab] : [])]).filter(Boolean))].sort(), 'Not assigned'];
+  const shown = teams.filter((t) => (venue === 'All' || (venue === 'Not assigned' ? !t.venues[rd] && !t.lab : t.venues[rd].split(', ').includes(venue) || t.lab === venue)) && (!size || t.size === size)
     && (!q || `${t.teamId} ${t.team} ${t.problemId} ${t.members.map((m) => m.name).join(' ')}`.toLowerCase().includes(q.toLowerCase())));
   return (
     <div className="mt-8">
@@ -75,7 +124,7 @@ function Teams({ teams }: { teams: Team[] }) {
       </div>
       <div className="mt-3 overflow-x-auto rounded-2xl border-2 border-ink bg-snow">
         <table className="w-full min-w-[720px] text-left text-sm">
-          <thead className="border-b-2 border-ink text-xs uppercase text-slate-500"><tr>{['Team ID', 'Team', 'Problem', 'Members', `Venue · ${VR.find((v) => v[0] === rd)?.[1]}`].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr></thead>
+          <thead className="border-b-2 border-ink text-xs uppercase text-slate-500"><tr>{['Team ID', 'Team', 'Problem', 'Members', ...(hasLab ? ['Lab'] : []), `Venue · ${VR.find((v) => v[0] === rd)?.[1]}`].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr></thead>
           <tbody className="divide-y divide-ink/10">
             {shown.map((t) => (
               <tr key={t.teamId}>
@@ -83,10 +132,11 @@ function Teams({ teams }: { teams: Team[] }) {
                 <td className="px-3 py-2 font-semibold">{t.team}<div className="text-xs font-normal text-slate-500">{t.size} members{t.paid ? ' · seat confirmed' : ''}</div></td>
                 <td className="px-3 py-2 text-xs">{t.problemId}</td>
                 <td className="px-3 py-2 text-xs">{t.members.map((m) => `${m.name}${m.branch ? ` (${m.branch})` : ''}`).join(', ')}</td>
+                {hasLab && <td className="px-3 py-2 text-xs font-semibold">{t.lab || <span className="font-normal text-slate-400">—</span>}</td>}
                 <td className="px-3 py-2 text-xs font-semibold">{t.venues[rd] || <span className="font-normal text-slate-400">not assigned yet</span>}</td>
               </tr>
             ))}
-            {!shown.length && <tr><td colSpan={5} className="px-3 py-6 text-center text-slate-500">No teams match.</td></tr>}
+            {!shown.length && <tr><td colSpan={hasLab ? 6 : 5} className="px-3 py-6 text-center text-slate-500">No teams match.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -168,6 +218,8 @@ export default function Crew() {
               </tbody>
             </table>
           </div>
+          {d.consent && <CrewConsent c={d.consent} token={token} onSaved={load} />}
+          {d.labs && <div className="mt-8"><p className="font-head text-xl font-bold">Labs</p><div className="mt-3 grid gap-2 sm:grid-cols-3 lg:grid-cols-5">{d.labs.map((l) => <div key={l.name} className="rounded-2xl border-2 border-ink bg-snow p-3"><p className="flex items-center gap-1 text-xs font-semibold text-slate-500"><MapPin size={12} /> {l.name}</p><p className="font-head text-xl font-bold">{l.teams} team{l.teams === 1 ? '' : 's'}</p><p className="text-xs text-slate-500">{l.students} / {l.cap} students{l.note ? ` · ${l.note}` : ''}</p></div>)}</div></div>}
           {d.parents && <ParentCalls rows={d.parents} token={token} onSaved={load} />}
           {d.teams && <Teams teams={d.teams} />}
           <p className="mt-6 text-center text-xs text-slate-500">View only. Please keep these phone numbers inside the organising team.</p>

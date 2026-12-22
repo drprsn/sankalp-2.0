@@ -57,7 +57,8 @@ const DEFAULT_CHECKPOINTS = [
   { id: 'c5', title: 'Morning progress', opensAt: '2027-01-09T06:00:00+05:30', dueAt: '2027-01-09T11:00:00+05:30' },
   { id: 'final', title: 'Final code push (GitHub link)', opensAt: '2027-01-09T10:00:00+05:30', dueAt: '2027-01-09T14:15:00+05:30', final: true },
 ];
-const PRIVATE_SETTINGS = ['whatsappShortlisted', 'whatsappWaitlisted', 'paymentLink', 'financeCanEmail', 'crewNotice'];
+const PRIVATE_SETTINGS = ['whatsappShortlisted', 'whatsappWaitlisted', 'paymentLink', 'financeCanEmail', 'crewNotice',
+  'venueDesk', 'venueCrew', 'facultyEnabled', 'facultyTeams', 'facultyCrew', 'facultyNotice', 'crewConsentEnabled', 'crewConsentDueAt'];
 
 /* =================================================================== SETUP */
 
@@ -147,7 +148,7 @@ function fullBackup_(why) {
   const t0 = Date.now(); const log = [];
   backup_(why); log.push('sheet copied');
   const folder = backupFolder_(); const stamp = Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd HH-mm');
-  const cfg = getConfig_(); delete cfg.viewers; delete cfg.finance; // no password data in the export
+  const cfg = getConfig_(); ['viewers', 'finance', 'consentTeam', 'crewAuth', 'svHosts', 'facultyCo'].forEach((k) => { delete cfg[k]; }); // no password data in the export
   folder.createFile('Backup ' + stamp + ' — website settings and content.json', JSON.stringify(cfg, null, 1), 'application/json'); log.push('settings saved');
   let copied = 0;
   try { copied = backupFiles_(t0); log.push(copied + ' new files copied'); } catch (e) { log.push('files: ' + e); }
@@ -617,7 +618,8 @@ function publicConfig_() {
   const res = { ok: true, config: { settings: pub } };
   // private keys: never sent to the website (logins, password hashes, duties, assignments, templates)
   const hidden = ['settings', 'dayProblems', 'judgeAssign', 'finalOverride', 'viewers', 'finance', 'helpdesk', 'studentShow', 'emailTemplates', 'survivathon', 'svHosts', 'svBonus', 'svRuns',
-    'consentTeam', 'consentText', 'crewAuth', 'crewDuty', 'certs', 'certSigners', 'certDesigns', 'teamAlerts', 'hostelUndertakings'];
+    'consentTeam', 'consentText', 'crewAuth', 'crewDuty', 'certs', 'certSigners', 'certDesigns', 'teamAlerts', 'hostelUndertakings',
+    'venues', 'facultyCo', 'crewConsent', 'crewConsentText'];
   Object.keys(cfg).forEach((k) => { if (hidden.indexOf(k) < 0) res.config[k] = cfg[k]; });
   // Event-day problem statements are never sent to the public website: teams see them only in the team dashboard.
   // student contact numbers are public only when the student agreed (showPhone)
@@ -703,6 +705,13 @@ function status_(teamId, email) {
   return res;
 }
 
+/** Admin panel copy of the settings: login lists without password hashes or salts (they never leave the server). */
+function noSecrets_(cfg) {
+  ['viewers', 'finance', 'consentTeam', 'facultyCo', 'svHosts'].forEach((k) => { if (Array.isArray(cfg[k])) cfg[k] = cfg[k].map((v) => { const o = Object.assign({}, v); delete o.hash; delete o.salt; return o; }); });
+  if (cfg.crewAuth && typeof cfg.crewAuth === 'object') { const o = {}; Object.keys(cfg.crewAuth).forEach((r) => { o[r] = { custom: !!cfg.crewAuth[r].hash, blocked: !!cfg.crewAuth[r].blocked }; }); cfg.crewAuth = o; }
+  return cfg;
+}
+
 /* ==================================================================== POST */
 
 function doPost(e) {
@@ -752,6 +761,12 @@ function doPost(e) {
     if (a === 'consentUpdate') { let v; try { v = ctUser_(b.token); } catch (e) { return out_({ ok: false, error: e.message, expired: true }); } lock.waitLock(20000); return out_(consentUpdate_(b, v.name + ' (consent team)')); }
     if (a === 'crewLogin') return out_(crewLogin_(b));
     if (a === 'crewData') return out_(crewData_(b));
+    if (a === 'crewConsentDownload') return out_(crewConsentDownload_(b));
+    if (a === 'crewConsentSubmit') { lock.waitLock(25000); return out_(crewConsentSubmit_(b)); }
+    if (a === 'facLogin') return out_(facLogin_(b));
+    if (a === 'facData') return out_(facData_(b));
+    if (a === 'facConsentFile') return out_(facConsentFile_(b));
+    if (a === 'facConsentUpdate') { lock.waitLock(20000); return out_(facConsentUpdate_(b)); }
     if (a === 'certVerify') return out_(certVerify_(b));
     if (a === 'teamUpdate') { lock.waitLock(20000); return out_(teamUpdate_(b)); }
     // jury
@@ -760,7 +775,7 @@ function doPost(e) {
     // admin
     checkAdmin_(b.token);
     if (a === 'listRegs') return out_({ ok: true, rows: regs_(), statuses: STATUSES });
-    if (a === 'getConfig') return out_({ ok: true, config: getConfig_() });
+    if (a === 'getConfig') return out_({ ok: true, config: noSecrets_(getConfig_()) });
     if (a === 'saveConfig') { lock.waitLock(20000); setConfigKey_(clean_(b.key, 40), b.value); return out_({ ok: true }); }
     if (a === 'setStatus') { lock.waitLock(20000); return out_(setStatus_(b.updates || [])); }
     if (a === 'notify') return out_(notify_(b.status, { teamIds: b.teamIds, metric: metricOf_(b) }));
@@ -825,6 +840,12 @@ function doPost(e) {
     if (a === 'deleteLogin') { lock.waitLock(20000); return out_(deleteLogin_(b)); }
     if (a === 'crewAdmin') return out_(crewAdmin_());
     if (a === 'crewSetAuth') { lock.waitLock(20000); return out_(crewSetAuth_(b)); }
+    if (a === 'venueAdmin') return out_(venueAdmin_());
+    if (a === 'venueSave') { lock.waitLock(20000); return out_(venueSave_(b)); }
+    if (a === 'crewConsentAdmin') return out_({ ok: true, rows: crewConsentRows_(), body: crewConsentBody_(), defaultBody: CREW_CONSENT_BODY });
+    if (a === 'crewConsentAdminUpdate') { lock.waitLock(20000); return out_(crewConsentUpdate_(b, 'Admin')); }
+    if (a === 'crewConsentAdminFile') return out_(fileOut_((crewConsentAll_()[clean_(b.roll, 20).toUpperCase()] || {}).file, 8));
+    if (a === 'crewConsentPreview') { const p = crewList_()[0] || { roll: '25331A0000', name: 'Sample Student', dept: 'CSE', level: 'Volunteers' }; return out_({ ok: true, html: crewConsentHtml_(p) }); }
     if (a === 'certAdmin') return out_(certAdmin_());
     if (a === 'certSigner') { lock.waitLock(20000); return out_(certSigner_(b)); }
     if (a === 'certPreview') return out_(certPreview_(b));
@@ -1510,7 +1531,7 @@ function syncScoreTabs_() { const o = {}; ['Round 1 Scores', 'Round 2 Scores'].f
 
 /* ---------- Shortlisted teams with their Round 2 venues, for the crew dashboard (names only, no phones or emails). */
 function crewTeams_() {
-  const asg = getConfig_().judgeAssign || {}; const loc = {};
+  const asg = getConfig_().judgeAssign || {}; const loc = {}; const showLab = truthy_(settings_().venueCrew); const labOf = venueCfg_().assign;
   table_(SH.JURY, JURY_HEADERS).forEach((j) => { loc[j['Username']] = jLoc_(j); });
   const venue = {}; // teamId -> round -> [labs]
   Object.keys(asg).forEach((u) => EVENT_ROUNDS.forEach((rd) => ((asg[u] || {})[rd] || []).forEach((t) => {
@@ -1521,6 +1542,7 @@ function crewTeams_() {
     teamId: r['Team ID'], team: r['Team name'], problemId: dayOf_(r).id || r['Problem ID'], problemTitle: dayOf_(r).id ? dayOf_(r).title : r['Problem title'], size: members_(r).length, paid: isPaid_(r),
     members: members_(r).map((m) => ({ name: m.name, branch: m.branch, year: m.year })),
     venues: { day1: ((venue[r['Team ID']] || {}).day1 || []).join(', '), day2: ((venue[r['Team ID']] || {}).day2 || []).join(', '), final: ((venue[r['Team ID']] || {}).final || []).join(', ') },
+    lab: showLab ? (labOf[r['Team ID']] || '') : undefined,
   })).sort((a, b) => String(a.teamId).localeCompare(String(b.teamId)));
 }
 
@@ -1896,16 +1918,17 @@ function viewerData_(b) {
   const u = CacheService.getScriptCache().get('vtok_' + String(b.token || ''));
   if (!u || !viewers_().some((v) => v.username === u && v.active !== false)) return { ok: false, error: 'Session expired. Please log in again.', expired: true };
   const sv = settings_(); const show = truthy_(sv.deskResults); // results (status, payment, ID check) are hidden from the help desk until the admin allows
+  const labs = truthy_(sv.venueDesk) ? venueCfg_() : null; // team venues (labs): only when the admin allows
   const teams = regs_().map((r) => ({
     teamId: r['Team ID'], team: r['Team name'], submittedAt: r['Submitted at'] instanceof Date ? r['Submitted at'].toISOString() : String(r['Submitted at'] || ''),
     problemId: r['Problem ID'], problemTitle: r['Problem title'], size: r['Team size'], status: show ? (r['Status'] || 'Submitted') : 'Submitted',
     feePaid: show && (r['Fee paid'] === true || String(r['Fee paid']).toUpperCase() === 'TRUE'), mentor: r['Mentor'] || '', mentorDept: r['Mentor dept'] || '',
-    ppt: '', folder: '', paid: show && isPaid_(r), idCheck: show ? idChecks_(r) : {},
+    ppt: '', folder: '', paid: show && isPaid_(r), idCheck: show ? idChecks_(r) : {}, lab: labs ? (labs.assign[r['Team ID']] || '') : '',
     members: members_(r).map((m) => ({ index: m.index, name: m.name, roll: m.roll, branch: m.branch, batch: m.batch, year: m.year, section: m.section, phone: m.phone.replace(/^'/, ''), email: m.email, idCard: m.idCard ? 'inline' : '' })),
   }));
   const s = settings_();
   return { ok: true, name: (viewers_().find((v) => v.username === u) || {}).name || u, teams, at: new Date().toISOString(),
-    idCheckEnabled: show && truthy_(s.idCheckEnabled), resultsPublished: !!s.resultsPublished, resultsShown: show };
+    idCheckEnabled: show && truthy_(s.idCheckEnabled), resultsPublished: !!s.resultsPublished, resultsShown: show, labs: labs ? venueLabs_() : null };
 }
 
 /* ======================================================================== FINANCE TEAM DASHBOARD (/finance)
@@ -2867,9 +2890,9 @@ function crewData_(b) {
   const all = crewList_(); const me = roll && all.find((x) => x.roll === roll);
   if (!me || (crewAuth_()[roll] || {}).blocked) return { ok: false, error: 'Session expired. Please log in again.', expired: true };
   const d = crewDuty_(); const s = settings_();
-  const teams = truthy_(s.crewTeams) ? crewTeams_() : null;
+  const teams = truthy_(s.crewTeams) || truthy_(s.venueCrew) ? crewTeams_() : null;
   const parents = crewParents_((d[roll] || {}).calls);
-  return { ok: true, me: Object.assign({}, me, { duty: d[roll] || {} }), notice: s.crewNotice || '', teams, parents, people: all.map((x) => ({ roll: x.roll, name: x.name, dept: x.dept, phone: x.phone, level: x.level, duty: (d[x.roll] || {}).duty || '', place: (d[x.roll] || {}).place || '' })) };
+  return { ok: true, me: Object.assign({}, me, { duty: d[roll] || {} }), notice: s.crewNotice || '', teams, parents, consent: crewConsentStatus_(roll), labs: truthy_(s.venueCrew) ? venueLabs_() : null, people: all.map((x) => ({ roll: x.roll, name: x.name, dept: x.dept, phone: x.phone, level: x.level, duty: (d[x.roll] || {}).duty || '', place: (d[x.roll] || {}).place || '' })) };
 }
 function crewAdmin_() { const a = crewAuth_(); return { ok: true, people: crewList_().map((x) => Object.assign({}, x, { custom: !!(a[x.roll] && a[x.roll].hash), blocked: !!(a[x.roll] && a[x.roll].blocked) })), duty: crewDuty_() }; }
 function crewSetAuth_(b) {
@@ -2880,9 +2903,180 @@ function crewSetAuth_(b) {
   setConfigKey_('crewAuth', a); return { ok: true };
 }
 
+/* ======================================================================== VENUES, FACULTY COORDINATORS, CREW CONSENT (Update 40)
+ * Venues: the admin keeps a list of labs with the number of students each can hold (config "venues", private) and puts
+ * every shortlisted team in a lab (by hand, or with auto-distribute in the admin panel, then Save). Teams are never split.
+ * The help desk (/desk) and the student crew (/crew) see the lab of each team only when the admin turns it on.
+ * Faculty coordinators: ONE login per department, made by the admin (config "facultyCo", passwords as salted hashes).
+ * The admin also decides where each department's faculty stay (lab / place). At /faculty they see their place, the other
+ * departments' places, the teams in their lab (if allowed), the student crew list (if allowed), and they check the consent
+ * forms of the student crew of their department (dept "ALL" = every department).
+ * Crew consent: every student organiser, coordinator and volunteer downloads their form at /crew, fills in parent details
+ * and uploads the signed form (config "crewConsent", files in a private Drive folder). Faculty coordinators or the admin
+ * verify it or ask for it again.
+ */
+const VENUE_DEFAULT_CAP = 80;
+function venueCfg_() {
+  const v = getConfig_().venues || {};
+  const labs = Array.isArray(v.labs) && v.labs.length ? v.labs : DEFAULT_LABS.map((n) => ({ name: n, cap: VENUE_DEFAULT_CAP, note: '' }));
+  return { labs: labs.map((l) => ({ name: String(l.name || ''), cap: Math.max(0, Number(l.cap) || 0), note: String(l.note || '') })).filter((l) => l.name), assign: v.assign && typeof v.assign === 'object' ? v.assign : {} };
+}
+/** Labs with how many teams and students are placed there (shortlisted teams only). */
+function venueLabs_() {
+  const v = venueCfg_(); const sl = regs_().filter((r) => r['Status'] === 'Shortlisted');
+  return v.labs.map((l) => { const t = sl.filter((r) => v.assign[r['Team ID']] === l.name);
+    return { name: l.name, cap: l.cap, note: l.note, teams: t.length, students: t.reduce((a, r) => a + members_(r).length, 0) }; });
+}
+function venueAdmin_() {
+  const v = venueCfg_();
+  const teams = regs_().filter((r) => r['Status'] === 'Shortlisted').map((r) => ({ teamId: r['Team ID'], team: r['Team name'], size: members_(r).length, paid: isPaid_(r),
+    rank: Number(r['Round 1 rank']) || null, score: r1Score_(r), lab: v.assign[r['Team ID']] || '' }))
+    .sort((a, b) => (a.rank || 1e9) - (b.rank || 1e9) || String(a.teamId).localeCompare(String(b.teamId)));
+  const fac = (getConfig_().facultyCo || []).map((x) => ({ username: x.username, name: x.name, dept: x.dept || 'ALL', place: x.place || '', active: x.active !== false }));
+  return { ok: true, labs: v.labs, teams, faculty: fac, summary: venueLabs_() };
+}
+function venueSave_(b) {
+  const labs = []; const seen = {};
+  (Array.isArray(b.labs) ? b.labs : []).forEach((l) => { const name = clean_(l && l.name, 60); if (!name || seen[name.toLowerCase()]) return; seen[name.toLowerCase()] = 1;
+    labs.push({ name, cap: Math.min(2000, Math.max(0, Math.floor(Number(l.cap) || 0))), note: clean_(l.note, 120) }); });
+  if (!labs.length) return { ok: false, error: 'Add at least one lab.' };
+  const ids = {}; regs_().forEach((r) => { if (r['Status'] === 'Shortlisted') ids[r['Team ID']] = members_(r).length; });
+  const names = labs.map((l) => l.name); const assign = {};
+  Object.keys(b.assign || {}).forEach((t) => { const l = String(b.assign[t] || ''); if (ids[t] != null && names.indexOf(l) >= 0) assign[t] = l; });
+  setConfigKey_('venues', { labs, assign });
+  const over = labs.map((l) => ({ name: l.name, cap: l.cap, students: Object.keys(assign).filter((t) => assign[t] === l.name).reduce((a, t) => a + ids[t], 0) })).filter((x) => x.students > x.cap);
+  return { ok: true, placed: Object.keys(assign).length, over };
+}
+
+/* ---------- faculty coordinators (/faculty) */
+const facUsers_ = () => (getConfig_().facultyCo || []);
+function facUser_(token) {
+  const u = CacheService.getScriptCache().get('fctok_' + String(token || ''));
+  const v = u && facUsers_().find((x) => x.username === u && x.active !== false);
+  if (!v || !truthy_(settings_().facultyEnabled)) throw new Error('Session expired. Please log in again.');
+  return v;
+}
+function facLogin_(b) {
+  const c = CacheService.getScriptCache(); const fails = Number(c.get('ffails') || 0);
+  if (fails >= 20) return { ok: false, error: 'Too many attempts. Try again in 10 minutes.' };
+  if (!truthy_(settings_().facultyEnabled)) return { ok: false, error: 'The faculty coordinator dashboard is not open yet.' };
+  const v = facUsers_().find((x) => x.username === String(b.username || '').trim().toLowerCase() && x.active !== false);
+  if (!v || !v.hash || hash_(v.salt, String(b.password || '')) !== v.hash) { c.put('ffails', String(fails + 1), 600); Utilities.sleep(700); return { ok: false, error: 'Wrong username or password, or access removed.' }; }
+  const token = Utilities.getUuid(); c.put('fctok_' + token, v.username, 12 * 3600);
+  return { ok: true, token, name: v.name };
+}
+const facInScope_ = (v, dept) => { const d = String(v.dept || 'ALL').toUpperCase(); return d === 'ALL' || d.split(/[,/ ]+/).filter(Boolean).indexOf(String(dept || '').toUpperCase()) >= 0; };
+function facData_(b) {
+  let v; try { v = facUser_(b.token); } catch (e) { return { ok: false, error: e.message, expired: true }; }
+  const s = settings_(); const vc = venueCfg_(); const duty = crewDuty_();
+  const me = { name: v.name, dept: v.dept || 'ALL', people: v.people || '', place: v.place || '' };
+  const others = facUsers_().filter((x) => x.active !== false).map((x) => ({ name: x.name, dept: x.dept || 'ALL', people: x.people || '', place: x.place || '' }));
+  let teams = null;
+  if (truthy_(s.facultyTeams)) {
+    teams = regs_().filter((r) => r['Status'] === 'Shortlisted' && (String(me.dept).toUpperCase() === 'ALL' || (!!me.place && vc.assign[r['Team ID']] === me.place)))
+      .map((r) => ({ teamId: r['Team ID'], team: r['Team name'], size: members_(r).length, paid: isPaid_(r), lab: vc.assign[r['Team ID']] || '', members: members_(r).map((m) => ({ name: m.name, branch: m.branch, year: m.year })) }))
+      .sort((a, b2) => String(a.lab).localeCompare(String(b2.lab)) || String(a.teamId).localeCompare(String(b2.teamId)));
+  }
+  const crew = truthy_(s.facultyCrew) ? crewList_().map((x) => ({ roll: x.roll, name: x.name, dept: x.dept, phone: x.phone, level: x.level, duty: (duty[x.roll] || {}).duty || '', place: (duty[x.roll] || {}).place || '' })) : null;
+  return { ok: true, me, faculty: others, notice: s.facultyNotice || '', teams, crew, labs: venueLabs_(), consent: crewConsentRows_().filter((x) => facInScope_(v, x.dept)) };
+}
+function facConsentUpdate_(b) {
+  let v; try { v = facUser_(b.token); } catch (e) { return { ok: false, error: e.message, expired: true }; }
+  const p = crewList_().find((x) => x.roll === clean_(b.roll, 20).toUpperCase()); if (!p) return { ok: false, error: 'Student not found.' };
+  if (!facInScope_(v, p.dept)) return { ok: false, error: 'This student is not in your department.' };
+  return crewConsentUpdate_(b, v.name + ' (faculty)');
+}
+function facConsentFile_(b) {
+  let v; try { v = facUser_(b.token); } catch (e) { return { ok: false, error: e.message, expired: true }; }
+  const p = crewList_().find((x) => x.roll === clean_(b.roll, 20).toUpperCase()); if (!p || !facInScope_(v, p.dept)) return { ok: false, error: 'Student not found.' };
+  return fileOut_((crewConsentAll_()[p.roll] || {}).file, 8);
+}
+
+/* ---------- consent forms of the student crew */
+const crewConsentAll_ = () => { const c = getConfig_().crewConsent; return c && typeof c === 'object' ? c : {}; };
+const CREW_CONSENT_BODY = 'I, ______________________________ (name of parent / guardian), am the parent / guardian of {studentName}, Roll No. {roll}, {branch}, a student of MVGR College of Engineering (A).\n\nI give my consent for my ward to serve as {role} of SANKALP 2.0, the 24-hour hackathon held on the college campus from 8 January 2027, 2:00 PM to 9 January 2027, 2:00 PM, including the overnight stay on the campus for the duties given by the organisers. I understand that the college arranges food and a supervised stay with faculty coordinators, and separate rest rooms for women students.\n\nI understand that my ward must follow the instructions of the faculty coordinators and the rules of the college during the event.';
+const crewConsentBody_ = () => String((readConfigKey_('crewConsentText') || {}).body || CREW_CONSENT_BODY);
+function crewConsentStatus_(roll) {
+  if (!truthy_(settings_().crewConsentEnabled)) return null;
+  const x = crewConsentAll_()[roll] || {};
+  return { type: x.type || '', parentName: x.parentName || '', relation: x.relation || '', parentPhone: x.parentPhone || '', hostel: x.hostel || '', room: x.room || '', hostelFor: x.hostelFor || '',
+    state: x.state || '', note: x.state === 'redo' ? x.note || '' : '', uploadedAt: x.uploadedAt || '', due: settings_().crewConsentDueAt || '' };
+}
+function crewConsentRows_() {
+  const all = crewConsentAll_();
+  return crewList_().map((p) => { const x = all[p.roll] || {};
+    return { roll: p.roll, name: p.name, dept: p.dept, level: p.level, phone: p.phone, type: x.type || '', parentName: x.parentName || '', relation: x.relation || '', parentPhone: String(x.parentPhone || ''),
+      hostel: x.hostel || '', room: x.room || '', hostelFor: x.hostelFor || '', state: x.state || '', note: x.note || '', by: x.by || '', uploadedAt: x.uploadedAt || '', verifiedAt: x.verifiedAt || '', hasFile: !!x.file }; });
+}
+function crewConsentHtml_(p) {
+  const t = consentText_(); const role = String(p.func || p.role || p.level || 'a student organiser');
+  const fill = (x) => esc_(x).replace(/\{(\w+)\}/g, (k, n) => esc_({ studentName: p.name, roll: p.roll, branch: p.dept, role, year: '', section: '', teamId: '', teamName: '' }[n] || k)).replace(/\n/g, '<br>');
+  const mv = pdfLogo_('mvgr-logo-pdf.png'), sk = pdfLogo_('sankalp-logo-pdf.png'); const hd = helpdeskLines_();
+  return '<html><body style="font-family:Arial,sans-serif;font-size:11.5pt;line-height:1.5;color:#111;margin:30px">' +
+    '<table style="width:100%;border-collapse:collapse"><tr>' +
+    '<td style="width:22%;text-align:left;vertical-align:middle">' + (mv ? '<img src="' + mv + '" style="height:70px" alt="MVGR">' : '') + '</td>' +
+    '<td style="text-align:center;vertical-align:middle;font-size:11pt"><b>' + esc_(COLLEGE) + '</b><br>Vizianagaram</td>' +
+    '<td style="width:22%;text-align:right;vertical-align:middle">' + (sk ? '<img src="' + sk + '" style="height:70px" alt="SANKALP 2.0">' : '') + '</td></tr></table>' +
+    '<h2 style="text-align:center;margin:10px 0 4px">' + esc_(t.title) + ' — Student Organising Team</h2><div style="text-align:center;font-size:10pt;color:#333">' + esc_(t.intro) + '</div>' +
+    '<table style="margin:14px 0;border-collapse:collapse;font-size:11pt" cellpadding="6" border="1"><tr><td>Student</td><td><b>' + esc_(p.name) + '</b></td><td>Roll No.</td><td><b>' + esc_(p.roll) + '</b></td></tr>' +
+    '<tr><td>Department</td><td>' + esc_(p.dept) + '</td><td>Role</td><td>' + esc_(role) + '</td></tr></table>' +
+    '<p>' + fill(crewConsentBody_()) + '</p>' +
+    (t.medical ? '<p style="border:1px solid #999;padding:8px;background:#f6f6f6">' + fill(t.medical) + '</p>' : '') +
+    '<p style="border:1px solid #999;padding:8px">' + fill(t.hostel) + '</p>' +
+    (t.parentContact ? '<p style="margin-top:14px">' + fill(t.parentContact) + '</p>' : '') +
+    '<p style="margin-top:24px">' + fill(t.parentSign) + '</p><p style="margin-top:20px">' + fill(t.wardenSign) + '</p><p style="margin-top:20px">' + fill(t.studentSign) + '</p>' +
+    (hd.length ? '<div style="margin-top:18px;border:1px solid #1B3A6B;border-radius:6px;padding:8px 10px;font-size:10pt"><b>SANKALP 2.0 help desk</b>:<br>' + hd.join('<br>') + '</div>' : '') +
+    '<p style="margin-top:16px;font-size:9pt;color:#555">Upload a photo or scan of this signed form at ' + SITE_URL + '/crew (log in → Consent form) and bring the paper form on 8 January. Faculty coordinators check every form.</p></body></html>';
+}
+function crewMe_(b) {
+  const roll = CacheService.getScriptCache().get('crtok_' + String(b.token || ''));
+  const me = roll && crewList_().find((x) => x.roll === roll);
+  if (!me || (crewAuth_()[roll] || {}).blocked) throw new Error('Session expired. Please log in again.');
+  if (!truthy_(settings_().crewConsentEnabled)) throw new Error('Consent forms for the crew are not open yet.');
+  return me;
+}
+function crewConsentDownload_(b) {
+  let me; try { me = crewMe_(b); } catch (e) { return { ok: false, error: e.message, expired: /Session/.test(e.message) }; }
+  const pdf = Utilities.newBlob(crewConsentHtml_(me), 'text/html', 'consent.html').getAs('application/pdf').setName('SANKALP2_Crew_Consent_' + me.roll + '.pdf');
+  return { ok: true, name: pdf.getName(), data: Utilities.base64Encode(pdf.getBytes()) };
+}
+function crewConsentFolder_() {
+  const p = P(); const id = p.getProperty('CREW_CONSENT_FOLDER_ID');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) { /* make again */ } }
+  const f = DriveApp.createFolder('SANKALP 2.0 — Crew consent forms'); p.setProperty('CREW_CONSENT_FOLDER_ID', f.getId()); return f;
+}
+function crewConsentSubmit_(b) {
+  let me; try { me = crewMe_(b); } catch (e) { return { ok: false, error: e.message, expired: /Session/.test(e.message) }; }
+  const all = crewConsentAll_(); const cur = all[me.roll] || {};
+  if (cur.state === 'verified') return { ok: false, error: 'Your consent form is already verified. Nothing more to do.' };
+  const type = b.type === 'hostel' ? 'hostel' : b.type === 'day' ? 'day' : '';
+  if (!type) return { ok: false, error: 'Choose day scholar or hosteller.' };
+  const parentName = clean_(b.parentName, 80), relation = clean_(b.relation, 30), phone = clean_(b.parentPhone, 15).replace(/\D/g, '');
+  if (!parentName || !relation) return { ok: false, error: 'Enter your parent’s / guardian’s name and relation.' };
+  if (!/^[6-9]\d{9}$/.test(phone)) return { ok: false, error: 'Enter a valid 10-digit mobile number of your parent / guardian.' };
+  const hostel = clean_(b.hostel, 60), room = clean_(b.room, 20); const hostelFor = b.hostelFor === 'girls' ? 'girls' : b.hostelFor === 'boys' ? 'boys' : '';
+  if (type === 'hostel' && (!hostel || !room || !hostelFor)) return { ok: false, error: 'Hostellers: choose boys or girls hostel and enter the hostel name and room number.' };
+  if ((!b.file || !b.file.data) && !cur.file) return { ok: false, error: 'Upload a photo or scan of the signed consent form.' };
+  let url = cur.file || '';
+  if (b.file && b.file.data) { try { url = saveFile_(crewConsentFolder_(), b.file, 'CREW_CONSENT_' + me.roll, ['jpg', 'jpeg', 'png', 'webp', 'pdf'], 5).getUrl(); } catch (e) { return { ok: false, error: e.message }; } }
+  all[me.roll] = Object.assign({}, cur, { type, parentName, relation, parentPhone: phone, hostel: type === 'hostel' ? hostel : '', room: type === 'hostel' ? room : '', hostelFor: type === 'hostel' ? hostelFor : '',
+    file: url, uploadedAt: new Date().toISOString(), state: 'submitted', note: '' });
+  setConfigKey_('crewConsent', all);
+  return { ok: true };
+}
+/** Faculty coordinator or admin: verify the form or ask for it again. */
+function crewConsentUpdate_(b, who) {
+  const roll = clean_(b.roll, 20).toUpperCase(); const all = crewConsentAll_(); const x = all[roll];
+  if (!x || !x.file) return { ok: false, error: 'No form uploaded yet.' };
+  if (b.op === 'verify') { x.state = 'verified'; x.by = who; x.verifiedAt = new Date().toISOString(); x.note = ''; }
+  else if (b.op === 'redo') { x.state = 'redo'; x.by = who; x.note = clean_(b.note, 200) || 'Please upload a clear photo of the fully signed form.'; }
+  else return { ok: false, error: 'Unknown action.' };
+  all[roll] = x; setConfigKey_('crewConsent', all); return { ok: true };
+}
+
 /* ---------- logins made by the admin for other teams (kind: consentTeam). Passwords are stored only as salted hashes. */
-const LOGIN_KINDS = ['consentTeam'];
-function listLogins_(kind) { if (LOGIN_KINDS.indexOf(kind) < 0) return { ok: false, error: 'Unknown kind.' }; return { ok: true, users: (getConfig_()[kind] || []).map((v) => ({ username: v.username, name: v.name, active: v.active !== false, created: v.created })) }; }
+const LOGIN_KINDS = ['consentTeam', 'facultyCo'];
+function listLogins_(kind) { if (LOGIN_KINDS.indexOf(kind) < 0) return { ok: false, error: 'Unknown kind.' }; return { ok: true, users: (getConfig_()[kind] || []).map((v) => ({ username: v.username, name: v.name, active: v.active !== false, created: v.created, dept: v.dept || '', people: v.people || '', place: v.place || '' })) }; }
 function saveLogin_(b) {
   if (LOGIN_KINDS.indexOf(b.kind) < 0) return { ok: false, error: 'Unknown kind.' };
   const u = clean_(b.username, 40).toLowerCase().replace(/[^a-z0-9._-]/g, '');
@@ -2891,6 +3085,7 @@ function saveLogin_(b) {
   if (!ex && String(b.password || '').length < 6) return { ok: false, error: 'Password: at least 6 characters.' };
   const v = ex || { username: u, created: new Date().toISOString() };
   v.name = clean_(b.name, 80) || v.name || u; v.active = b.active !== false;
+  if (b.kind === 'facultyCo') { v.dept = clean_(b.dept, 30).toUpperCase() || v.dept || 'ALL'; v.people = clean_(b.people, 400); v.place = clean_(b.place, 80); }
   if (b.password) { if (String(b.password).length < 6) return { ok: false, error: 'Password: at least 6 characters.' }; v.salt = Utilities.getUuid().slice(0, 8); v.hash = hash_(v.salt, String(b.password)); }
   if (!ex) list.push(v);
   setConfigKey_(b.kind, list); return { ok: true };
