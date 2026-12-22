@@ -1,4 +1,4 @@
-import { Eye, EyeOff, Landmark, Loader2, LogOut } from 'lucide-react';
+import { Eye, EyeOff, Landmark, Loader2, LogOut, Send, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { EVENT } from '../config/event';
 import { api } from '../lib/api';
@@ -36,7 +36,18 @@ function Login({ onIn }: { onIn: (t: string, name: string) => void }) {
 
 export default function Finance() {
   const [token, setToken] = useState(() => sessionStorage.getItem(KEY) ?? ''); const [name, setName] = useState(() => sessionStorage.getItem(KEY + '-n') ?? '');
-  const [err, setErr] = useState(''); const msg = ''; const tick = 0;
+  const [err, setErr] = useState(''); const msg = ''; const [tick, setTick] = useState(0);
+  const [rm, setRm] = useState<{ p: Pay; to?: string; subject?: string; html?: string; busy?: boolean; done?: string; error?: string } | null>(null);
+  const openReject = async (p: Pay) => {
+    setRm({ p, busy: true });
+    const r = await api<{ to: string; subject: string; html: string }>({ action: 'financeSend', token, key: 'paymentRejected', teamId: p.teamId, preview: true });
+    setRm(r.ok ? { p, to: r.to, subject: r.subject, html: r.html } : { p, error: r.error ?? 'Could not load the email' });
+  };
+  const sendReject = async () => {
+    if (!rm) return; setRm({ ...rm, busy: true });
+    const r = await api<{ sent: number }>({ action: 'financeSend', token, key: 'paymentRejected', teamId: rm.p.teamId });
+    setRm({ ...rm, busy: false, done: r.ok && r.sent ? `Emailed to ${rm.to}.` : '', error: r.ok && r.sent ? '' : r.error ?? 'Not sent (daily email limit?)' }); if (r.ok) setTick((t) => t + 1);
+  };
   const out = () => { sessionStorage.removeItem(KEY); sessionStorage.removeItem(KEY + '-n'); setToken(''); };
   useEffect(() => { document.title = 'Finance · SANKALP 2.0'; }, []);
   const load = useCallback(async () => {
@@ -63,11 +74,29 @@ export default function Finance() {
         </div>
       </header>
       <main className="mx-auto max-w-7xl px-4 py-6">
-        <p className="text-sm text-slate-400">For each team the amount to be received is worked out automatically (members × fee per person). Press <b>Verify</b>, open the screenshot, find the transaction ID in the bank statement, type the <b>amount received</b> and tick that the transaction ID was found. <b>Mark paid</b> works only when the amount matches; the team then shows as paid for the admin and the help desk, and a verified payment cannot be undone from here. Wrong ID or a different amount → <b>Reject</b> with the reason (the admin checks it and emails the team).</p>
+        <p className="text-sm text-slate-400">For each team the amount to be received is worked out automatically (members × fee per person). Press <b>Verify</b>, open the screenshot, find the transaction ID in the bank statement, type the <b>amount received</b> and tick that the transaction ID was found. <b>Mark paid</b> works only when the amount matches; the team then shows as paid for the admin and the help desk, and a verified payment cannot be undone from here. Wrong ID or a different amount → <b>Reject</b> with the reason, then <b>email the reason</b> to the team leader from here (you see the email first). Only the admin sends the confirmation email with the WhatsApp group link, after your verification.</p>
         {err && <p className="mt-3 rounded-xl border border-red-400/30 bg-red-400/10 px-4 py-2 text-sm text-red-600">{err}</p>}
         {msg && <p className="mt-3 text-sm text-brand-cyan">{msg}</p>}
-        <div className="mt-4"><PaymentBoard key={tick} load={load} decide={decide} refreshEvery={60} finance shot={async (p: Pay) => { const r = await api<FileData>({ action: 'financeFile', token, teamId: p.teamId }); return r.ok ? r : null; }} /></div>
+        <div className="mt-4"><PaymentBoard key={tick} load={load} decide={decide} refreshEvery={60} finance mailReject={openReject} shot={async (p: Pay) => { const r = await api<FileData>({ action: 'financeFile', token, teamId: p.teamId }); return r.ok ? r : null; }} /></div>
       </main>
+      {rm && (
+        <div className="fixed inset-0 z-[90] grid place-items-center bg-black/60 p-4" role="dialog" aria-modal="true">
+          <div className="flex max-h-[92vh] w-full max-w-2xl flex-col rounded-2xl border-2 border-ink bg-snow p-5 text-ink">
+            <div className="flex items-start gap-2">
+              <div className="mr-auto"><p className="font-head text-lg font-bold">Email the reason to the team leader</p><p className="text-xs text-slate-500">{rm.p.teamId} · {rm.p.team} · to {rm.to ?? '…'}</p></div>
+              <button onClick={() => setRm(null)} className="rounded-full border-2 border-ink p-1.5" aria-label="Close"><X size={14} /></button>
+            </div>
+            {rm.subject && <p className="mt-3 text-sm"><b>Subject:</b> {rm.subject}</p>}
+            <div className="mt-2 min-h-[260px] flex-1 overflow-hidden rounded-xl border border-ink/20">{rm.html ? <iframe title="Email preview" srcDoc={rm.html} sandbox="" className="h-[50vh] w-full" /> : <p className="p-4 text-sm text-slate-500">{rm.busy ? 'Loading…' : ''}</p>}</div>
+            {rm.error && <p className="mt-2 text-sm font-semibold text-red-600">{rm.error}</p>}
+            {rm.done && <p className="mt-2 text-sm font-semibold text-green-700">{rm.done}</p>}
+            <div className="mt-3 flex gap-2">
+              {!rm.done && <button disabled={!rm.html || rm.busy} onClick={sendReject} className="btn-primary !py-2 text-sm disabled:opacity-40">{rm.busy ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} Send to the team leader</button>}
+              <button onClick={() => setRm(null)} className="btn-ghost !py-2 text-sm">{rm.done ? 'Close' : 'Not now'}</button>
+            </div>
+            <p className="mt-2 text-[11px] text-slate-500">Only this email can be sent from the finance page. The confirmation email with the WhatsApp group link is sent by the admin.</p>
+          </div>
+        </div>)}
     </div>
   );
 }

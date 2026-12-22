@@ -1,5 +1,6 @@
 import { CheckCircle2, Eye, Loader2, Pencil, RotateCcw, Save, Search, Send, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { ScoreMail } from './ScoreMail';
 
 type Call = <T = Record<string, unknown>>(body: Record<string, unknown>) => Promise<(T & { ok: boolean }) | null>;
 type SaveKey = (key: string, value: unknown) => Promise<boolean>;
@@ -102,30 +103,35 @@ export function EmailsTab({ call, saveKey }: { call: Call; saveKey: SaveKey }) {
       </div>
       <div className="mt-5"><TemplateEditor t={t} vars={vars} call={call} save={save} /></div>
       <SendNow call={call} saveKey={saveKey} list={list} />
+      <ScoreMail call={call} />
     </div>
   );
 }
 
-type RegLite = { id: string; name: string; status: string; paid: boolean };
+type RegLite = { id: string; name: string; status: string; paid: boolean; batch: string; email: string; emailed: string };
 /** Send any email now — to one team, a few picked teams, or a whole group. Always opens the preview first. */
 function SendNow({ call, saveKey, list }: { call: Call; saveKey: SaveKey; list: Tpl[] }) {
   const [key, setKey] = useState('shortlisted'); const [rows, setRows] = useState<RegLite[]>([]); const [group, setGroup] = useState('all');
   const [pick, setPick] = useState<Record<string, boolean>>({}); const [q, setQ] = useState(''); const [open, setOpen] = useState(false); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
+  const [batch, setBatch] = useState(''); const [toAll, setToAll] = useState(false);
   useEffect(() => {
     call<{ rows: Record<string, unknown>[] }>({ action: 'listRegs' }).then((r) => r && setRows(r.rows.filter((x) => String(x['Team ID'] ?? '').trim()).map((x) => ({
       id: String(x['Team ID']), name: String(x['Team name'] || ''), status: String(x['Status'] || 'Submitted'), paid: /^(yes|true|paid)$/i.test(String(x['Fee paid'] ?? '')),
+      batch: String(x['M1 Batch'] || x['M1 Year'] || ''), email: String(x['M1 Email'] || ''), emailed: String(x['Emailed'] || ''),
     }))));
   }, [call]);
   const groups: Record<string, (r: RegLite) => boolean> = {
     all: () => true, Shortlisted: (r) => r.status === 'Shortlisted', paid: (r) => r.status === 'Shortlisted' && r.paid, unpaid: (r) => r.status === 'Shortlisted' && !r.paid,
     Waitlisted: (r) => r.status === 'Waitlisted', 'Not shortlisted': (r) => r.status === 'Not shortlisted', Submitted: (r) => r.status === 'Submitted',
+    noResult: (r) => ['Shortlisted', 'Waitlisted', 'Not shortlisted'].includes(r.status) && !r.emailed.includes(r.status + ' ✓') && !r.emailed.includes(({ Shortlisted: 'shortlisted', Waitlisted: 'waitlisted', 'Not shortlisted': 'notShortlisted' } as Record<string, string>)[r.status] + ' (sent by admin)'),
   };
-  const shown = rows.filter(groups[group] || groups.all).filter((r) => !q || (r.id + ' ' + r.name).toLowerCase().includes(q.toLowerCase()));
+  const batches = [...new Set(rows.map((r) => r.batch).filter(Boolean))].sort();
+  const shown = rows.filter(groups[group] || groups.all).filter((r) => (!batch || r.batch === batch) && (!q || (r.id + ' ' + r.name + ' ' + r.email).toLowerCase().includes(q.toLowerCase())));
   const chosen = rows.filter((r) => pick[r.id]).map((r) => r.id);
   const setAll = (v: boolean) => setPick((p) => { const n = { ...p }; shown.forEach((r) => { n[r.id] = v; }); return n; });
   const done = async (send: boolean) => {
     setOpen(false); if (!send) return; setBusy(true); setMsg('');
-    const r = await call<{ sent: number; failed: number; notChecked?: number }>({ action: 'sendAny', key, teamIds: chosen });
+    const r = await call<{ sent: number; failed: number; notChecked?: number }>({ action: 'sendAny', key, teamIds: chosen, toAll });
     setBusy(false); if (r) { setMsg(`Sent ${r.sent}${r.failed ? ` · ${r.failed} not sent` : ''}${r.notChecked ? ` · ${r.notChecked} skipped (payment not cross-checked by you)` : ''}.`); setPick({}); }
   };
   return (
@@ -137,8 +143,13 @@ function SendNow({ call, saveKey, list }: { call: Call; saveKey: SaveKey; list: 
         <select value={group} onChange={(e) => setGroup(e.target.value)} className={inp}>
           <option value="all">All teams</option><option value="Shortlisted">Shortlisted</option><option value="paid">Shortlisted · paid</option><option value="unpaid">Shortlisted · not paid</option>
           <option value="Waitlisted">Waitlisted</option><option value="Not shortlisted">Not shortlisted</option><option value="Submitted">Submitted (no result yet)</option>
+          <option value="noResult">Result email not sent yet</option>
         </select>
         <div className="relative"><Search size={14} className="absolute left-3 top-3 text-slate-500" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Team ID or name" className={inp + ' pl-8'} /></div>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-3 text-xs">
+        <select value={batch} onChange={(e) => setBatch(e.target.value)} className={inp + ' !w-auto !py-1.5'} aria-label="Batch of the team leader"><option value="">All batches</option>{batches.map((b) => <option key={b} value={b}>Batch {b}</option>)}</select>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={toAll} onChange={(e) => setToAll(e.target.checked)} /> Send to <b>every member</b> of the team, not only the leader (use when a leader’s email is wrong)</label>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-slate-500">
         <button onClick={() => setAll(true)} className="underline">Select all shown ({shown.length})</button><button onClick={() => setAll(false)} className="underline">Clear shown</button>
@@ -148,7 +159,7 @@ function SendNow({ call, saveKey, list }: { call: Call; saveKey: SaveKey; list: 
         {shown.map((r) => (
           <label key={r.id} className="flex cursor-pointer items-center gap-3 border-b border-black/5 px-3 py-1.5 text-sm last:border-0">
             <input type="checkbox" checked={!!pick[r.id]} onChange={(e) => setPick((p) => ({ ...p, [r.id]: e.target.checked }))} />
-            <span className="font-mono text-xs">{r.id}</span><span className="flex-1">{r.name}</span><span className="text-xs text-slate-500">{r.status}{r.status === 'Shortlisted' ? (r.paid ? ' · paid' : ' · not paid') : ''}</span>
+            <span className="font-mono text-xs">{r.id}</span><span className="flex-1">{r.name}<span className="ml-2 text-xs text-slate-500">{r.email}{r.batch ? ` · ${r.batch}` : ''}</span></span><span className="text-xs text-slate-500">{r.status}{r.status === 'Shortlisted' ? (r.paid ? ' · paid' : ' · not paid') : ''}</span>
           </label>
         ))}
         {!shown.length && <p className="p-3 text-sm text-slate-500">No teams in this group.</p>}
@@ -159,7 +170,7 @@ function SendNow({ call, saveKey, list }: { call: Call; saveKey: SaveKey; list: 
         </button>
         {msg && <span className="text-sm text-green-700">{msg}</span>}
       </div>
-      {open && <SendPreviewModal call={call} saveKey={saveKey} items={[{ key, count: chosen.length, teamIds: chosen }]} onClose={done} />}
+      {open && <SendPreviewModal call={call} saveKey={saveKey} items={[{ key, count: chosen.length, teamIds: chosen }]} onClose={done} fresh extra={toAll ? { toAll: true } : undefined} note={toAll ? 'Sent to every member of each team (not only the leader).' : undefined} />}
     </div>
   );
 }

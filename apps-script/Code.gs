@@ -58,7 +58,7 @@ const DEFAULT_CHECKPOINTS = [
   { id: 'final', title: 'Final code push (GitHub link)', opensAt: '2027-01-09T10:00:00+05:30', dueAt: '2027-01-09T14:15:00+05:30', final: true },
 ];
 const PRIVATE_SETTINGS = ['whatsappShortlisted', 'whatsappWaitlisted', 'paymentLink', 'financeCanEmail', 'crewNotice',
-  'venueDesk', 'venueCrew', 'facultyEnabled', 'facultyTeams', 'facultyCrew', 'facultyNotice', 'crewConsentEnabled', 'crewConsentDueAt'];
+  'autoMoveUnpaid', 'autoOfferLeft', 'autoOfferHours', 'venueDesk', 'venueCrew', 'facultyEnabled', 'facultyTeams', 'facultyCrew', 'facultyNotice', 'crewConsentEnabled', 'crewConsentDueAt'];
 
 /* =================================================================== SETUP */
 
@@ -183,6 +183,7 @@ function installBackupTrigger_() {
   try {
     if (!ScriptApp.getProjectTriggers().some((t) => t.getHandlerFunction() === 'dailyBackup_')) ScriptApp.newTrigger('dailyBackup_').timeBased().everyDays(1).atHour(2).create();
   } catch (e) { Logger.log('Daily backup not scheduled: ' + e); }
+  installSeatsTrigger_();
 }
 
 /* ================================================================= HELPERS */
@@ -438,18 +439,18 @@ const EMAIL_DEFAULTS = {
   paymentPending: { label: 'Fee payment · details received, to be verified (to team leader)', title: 'Payment details received',
     subject: 'SANKALP 2.0 — Payment details received · {teamId} · {teamName}',
     body: 'Dear team leader,\n\n{teamDetails}\n\nWe have received your fee payment details and screenshot:\n\n- Amount: **{amount}** ({memberCount} members × {fee})\n- Transaction ID: **{transactionId}**\n\nThe organisers will verify the payment with the account statement. After verification you will get a **confirmation email** with the payment receipt and the **WhatsApp group link**.' },
-  paymentReceipt: { label: 'Fee payment · confirmation + receipt + WhatsApp link (to team leader)', title: 'Payment confirmed — seat confirmed',
-    subject: 'SANKALP 2.0 — Payment confirmed, seat confirmed · Receipt {receiptNo} · {teamId} · {teamName}',
-    body: 'Dear team leader,\n\nThank you. Your fee payment is received. **Your registration and seat for SANKALP 2.0 are now confirmed.**\n\n{receipt}\n\n**Join the official WhatsApp group now:** {whatsapp}\n\n**Next steps**\n\n- Every member gets the **parent consent form** by email. Day scholars: a parent signs it. Hostellers: the hostel warden signs it. Upload the signed form on the website before the event.\n- Bring your college ID card, laptop and charger on **8 January 2027, 2 PM**.\n\nPlease share this receipt and the group link with your team members.\n\n{members}' },
+  paymentReceipt: { label: 'Fee payment · confirmation + receipt + WhatsApp link (to team leader, sent by the admin)', title: 'Payment received — seat confirmed',
+    subject: 'SANKALP 2.0 — Payment received, seat confirmed for the 24-hour hackathon · Receipt {receiptNo} · {teamId} · {teamName}',
+    body: 'Dear team leader,\n\nThank you. **Your fee payment is received and your team\u2019s seat for the 24-hour SANKALP 2.0 hackathon (8–9 January 2027, 2 PM to 2 PM) is confirmed.**\n\n{receipt}\n\n**Join the official WhatsApp group now:** {whatsapp}\n\nAll event updates, the reporting time and the venue are shared in this group, so every member should join.\n\n**Next steps**\n\n- Every member gets the **parent consent form** by email. Day scholars: a parent signs it. Hostellers: the hostel warden signs it. Upload the signed form on the website before the event.\n- Bring your college ID card, laptop and charger on **8 January 2027, 2 PM**.\n\nPlease share this receipt and the group link with your team members.\n\n{members}' },
   paymentRejected: { label: 'Fee payment · could not be verified (to team leader)', title: 'Payment not verified',
     subject: 'SANKALP 2.0 — Payment could not be verified · {teamId} · {teamName}',
     body: 'Dear team leader,\n\n{teamDetails}\n\nWe could not verify the payment with transaction ID **{transactionId}**.\n\nReason: {adminNote}\n\nPlease check your payment app and submit the correct transaction ID again in the **Fee payment** section of the website: {website}. If you need help, contact the help desk on the website.' },
-  promoted: { label: 'Waitlist → seat offered (to team leader)', title: 'A seat is offered to your team',
-    subject: 'SANKALP 2.0 — A seat is offered to your team · {teamId} · {teamName}',
-    body: 'Dear team leader,\n\n{teamDetails}\n\nGood news! A seat in the 24-hour SANKALP 2.0 hackathon (8–9 January 2027) is now **offered to your team** from the waitlist.\n\n**Your registration and seat are confirmed only after the fee is paid.** Open the **Fee payment** section of the website ({paymentLink}) and enter your Team ID **{teamId}**: it shows your amount — **{teamFee}** ({memberCount} members × {fee}) — and the payment QR code. The team leader pays once for the whole team by **{payBy}**, then enters the transaction ID and the screenshot on the same page.\n\nIf the fee is not paid by {payBy}, the seat goes to the next team on the waitlist.\n\nPlease share this email with your team members.\n\n{members}' },
-  seatReleased: { label: 'Seat released — fee not paid in time (to team leader)', title: 'Seat released',
-    subject: 'SANKALP 2.0 — Seat released · {teamId} · {teamName}',
-    body: 'Dear team leader,\n\n{teamDetails}\n\nThe last date to pay the fee for SANKALP 2.0 was **{payBy}**. We did not receive the payment from your team, so the seat has been offered to a team on the waitlist.\n\nIf you paid before the last date and this is a mistake, reply to this email with the transaction ID and the screenshot.\n\nThank you for taking part in Round 1.' },
+  promoted: { label: 'Waitlist → moved to the shortlist, seat offered (to team leader, sent by the admin)', title: 'Moved from the waitlist to the shortlist',
+    subject: 'SANKALP 2.0 — Your team is moved from the waitlist to the shortlist · {teamId} · {teamName}',
+    body: 'Dear team leader,\n\n{teamDetails}\n\nGood news! A seat has become free and your team is **moved from the waitlist to the shortlist** for the 24-hour SANKALP 2.0 hackathon (8–9 January 2027).\n\n**Your registration and seat are confirmed only after the fee is paid.** Open the **Fee payment** section of the website ({paymentLink}) and enter your Team ID **{teamId}**: it shows your amount — **{teamFee}** ({memberCount} members × {fee}) — and the payment QR code. The team leader pays once for the whole team by **{payBy}**, then enters the transaction ID and the screenshot on the same page.\n\nIf the fee is not paid by **{payBy}**, the seat goes to the next team on the waitlist.\n\nPlease share this email with your team members.\n\n{members}' },
+  seatReleased: { label: 'Moved to the waitlist — fee not paid in time (to team leader, sent by the admin)', title: 'Moved to the waitlist',
+    subject: 'SANKALP 2.0 — Fee not paid in time: team moved to the waitlist · {teamId} · {teamName}',
+    body: 'Dear team leader,\n\n{teamDetails}\n\nThe last date to pay the fee for SANKALP 2.0 was **{payBy}**. We did not receive the payment from your team, so your team is **moved to the end of the waitlist** and the seat is offered to the next team.\n\nIf a seat becomes free again, the team leader gets an email.\n\nIf you paid before the last date and this is a mistake, reply to this email with the transaction ID and the screenshot.' },
   latePayApproved: { label: 'Late payment request · approved (to team leader)', title: 'Late payment allowed',
     subject: 'SANKALP 2.0 — Late payment allowed · {teamId} · {teamName}',
     body: 'Dear team leader,\n\n{teamDetails}\n\nYour request to pay the fee after the last date is **approved**. Open the **Fee payment** section of the website ({paymentLink}) and enter your Team ID **{teamId}**: it shows your amount — **{teamFee}** ({memberCount} members × {fee}) — and the payment QR code. Pay by **{payBy}**, then enter the transaction ID and the screenshot on the same page.\n\nYour registration and seat are confirmed only after the payment is checked by the organisers.' },
@@ -517,10 +518,10 @@ function emailPreview_(b) {
   if (b.subject !== undefined || b.body !== undefined) { // preview of unsaved text
     const v = emailVars_(r, { _preview: true, scoreLine: scoreLine_(r, key, metricOf_(b)), dashboardAccess: key === 'dashboardCode' ? dashCodeHtml_(r, '123456') : '' });
     const subject = String(b.subject || '').replace(/\{(\w+)\}/g, (m, k) => (k in v ? plain_(v[k]) : m));
-    return { ok: true, teamId: r['Team ID'], team: r['Team name'], to: toOf_(key, r), subject, html: mailHtml_(EMAIL_DEFAULTS[key].title, renderTpl_(b.body, v)), recipients: recipientsOf_(key), list: b.withList ? recipientList_(key, b.teamIds) : undefined };
+    return { ok: true, teamId: r['Team ID'], team: r['Team name'], to: toOf_(key, r), subject, html: mailHtml_(EMAIL_DEFAULTS[key].title, renderTpl_(b.body, v)), recipients: recipientsOf_(key), list: b.withList ? recipientList_(key, b.teamIds, b.toAll) : undefined };
   }
   const e = buildEmail_(key, r, { _preview: true, scoreLine: scoreLine_(r, key, metricOf_(b)), dashboardAccess: key === 'dashboardCode' ? dashCodeHtml_(r, '123456') : '' });
-  return { ok: true, teamId: r['Team ID'], team: r['Team name'], to: toOf_(key, r), subject: e.subject, html: mailHtml_(e.title, e.inner), recipients: recipientsOf_(key), list: b.withList ? recipientList_(key, b.teamIds) : undefined };
+  return { ok: true, teamId: r['Team ID'], team: r['Team name'], to: b.toAll ? emailsOf_(r).join(', ') : toOf_(key, r), subject: e.subject, html: mailHtml_(e.title, e.inner), recipients: recipientsOf_(key), list: b.withList ? recipientList_(key, b.teamIds, b.toAll) : undefined };
 }
 /** Who gets this email for one team: the registration email goes to every member, the others to the team leader. */
 const toOf_ = (key, r) => (key === 'registration' || key === 'consentForm' ? emailsOf_(r) : key === 'consentReminder' ? consentPendingEmails_(r) : key === 'idResubmit' ? idResubmitTo_(r) : leaderEmail_(r)).join(', ');
@@ -535,7 +536,7 @@ function recipientsOf_(key) {
  * Every team this result email goes to, for the check before sending: Team ID, team name, leader, leader email and
  * whether it was already emailed (those are skipped). teamIds (optional) = teams about to get this status.
  */
-function recipientList_(key, teamIds) {
+function recipientList_(key, teamIds, toAll) {
   if (key === 'paymentReceipt') {
     const ids = Array.isArray(teamIds) ? teamIds.map(String) : null;
     return regs_().filter((r) => isPaid_(r) && (!ids || ids.indexOf(String(r['Team ID'])) >= 0)).map((r) => ({ teamId: r['Team ID'], team: r['Team name'], leader: (members_(r)[0] || {}).name || '',
@@ -546,11 +547,11 @@ function recipientList_(key, teamIds) {
     const ids2 = Array.isArray(teamIds) ? teamIds.map(String) : [];
     const tag = MAIL_TAGS[key] || '';
     return regs_().filter((r) => ids2.indexOf(String(r['Team ID'])) >= 0).map((r) => ({ teamId: r['Team ID'], team: r['Team name'], leader: (members_(r)[0] || {}).name || '',
-      email: toOf_(key, r), members: members_(r).length, emailed: !!tag && String(r['Emailed']).indexOf(tag) >= 0 }));
+      email: toAll ? emailsOf_(r).join(', ') : toOf_(key, r), members: members_(r).length, emailed: !!tag && String(r['Emailed']).indexOf(tag) >= 0 }));
   }
   const ids = Array.isArray(teamIds) ? teamIds.map(String) : null;
   return regs_().filter((r) => (ids ? ids.indexOf(String(r['Team ID'])) >= 0 : r['Status'] === status)).map((r) => ({
-    teamId: r['Team ID'], team: r['Team name'], leader: (members_(r)[0] || {}).name || '', email: leaderEmail_(r)[0] || '', members: members_(r).length,
+    teamId: r['Team ID'], team: r['Team name'], leader: (members_(r)[0] || {}).name || '', email: toAll ? emailsOf_(r).join(', ') : leaderEmail_(r)[0] || '', members: members_(r).length,
     emailed: String(r['Emailed']).indexOf(status + ' ✓') >= 0,
   }));
 }
@@ -619,7 +620,7 @@ function publicConfig_() {
   // private keys: never sent to the website (logins, password hashes, duties, assignments, templates)
   const hidden = ['settings', 'dayProblems', 'judgeAssign', 'finalOverride', 'viewers', 'finance', 'helpdesk', 'studentShow', 'emailTemplates', 'survivathon', 'svHosts', 'svBonus', 'svRuns',
     'consentTeam', 'consentText', 'crewAuth', 'crewDuty', 'certs', 'certSigners', 'certDesigns', 'teamAlerts', 'hostelUndertakings',
-    'venues', 'facultyCo', 'crewConsent', 'crewConsentText'];
+    'venues', 'facultyCo', 'crewConsent', 'crewConsentText', 'scoreMail'];
   Object.keys(cfg).forEach((k) => { if (hidden.indexOf(k) < 0) res.config[k] = cfg[k]; });
   // Event-day problem statements are never sent to the public website: teams see them only in the team dashboard.
   // student contact numbers are public only when the student agreed (showPhone)
@@ -823,10 +824,19 @@ function doPost(e) {
     if (a === 'reverifyRepos') { lock.waitLock(25000); return out_(reverifyRepos_(b)); }
     if (a === 'passwordOtp') return out_(passwordOtp_(b));
     if (a === 'overview') return out_(overview_());
+    if (a === 'autoSeatsRun') { lock.waitLock(25000); return out_(autoSeats_()); }
+    if (a === 'saveAutoSeats') { lock.waitLock(20000); const o = {}; if (b.autoMoveUnpaid !== undefined) o.autoMoveUnpaid = b.autoMoveUnpaid === true;
+      if (b.autoOfferLeft !== undefined) o.autoOfferLeft = Math.max(0, Math.min(500, Math.floor(Number(b.autoOfferLeft) || 0)));
+      if (b.autoOfferHours !== undefined) o.autoOfferHours = Math.max(1, Math.min(168, Math.floor(Number(b.autoOfferHours) || 48)));
+      setConfigKey_('settings', Object.assign({}, getConfig_().settings || {}, o)); bust_(); return out_({ ok: true }); }
     if (a === 'releaseSeats') { lock.waitLock(25000); return out_(releaseSeats_(b)); }
     if (a === 'promoteWaitlist') { lock.waitLock(25000); return out_(promoteWaitlist_(b)); }
     if (a === 'sendTemplate') { lock.waitLock(25000); return out_(sendTemplate_(b)); }
     if (a === 'sendAny') { lock.waitLock(28000); return out_(sendAny_(b)); }
+    if (a === 'scoreMailGet') return out_(scoreMailGet_());
+    if (a === 'scoreMailSave') { lock.waitLock(20000); return out_(scoreMailSave_(b)); }
+    if (a === 'scoreMailPreview') return out_(scoreMailPreview_(b));
+    if (a === 'scoreMailSend') { lock.waitLock(28000); return out_(scoreMailSend_(b)); }
     if (a === 'adminCheckPay') { lock.waitLock(20000); return out_(adminCheckPay_(b)); }
     if (a === 'emailTest') return out_(emailTest_(b));
     if (a === 'dashTest') return out_(dashTest_(b));
@@ -1143,6 +1153,7 @@ function payEligible_(r, s) {
  */
 function payWindow_(r, s) {
   if (!truthy_(s.paymentEnabled)) return 'Fee payment is not open now.';
+  if (payOf_(r).offerPending) return 'A seat is being offered to your team. The team leader gets an email with the time to pay; payment opens then.';
   const own = ms_(payOf_(r).payBy, 0);
   if (own && now_() <= own) return '';
   if (now_() > ms_(s.paymentClosesAt, ms_('2026-12-25T23:59:59+05:30', 0))) return own ? 'The time given to your team to pay is over. Contact the help desk.' : 'The last date to pay is over, so payment is closed for your team. If you have a valid reason, the team leader can ask the organisers for a late payment below.';
@@ -1179,7 +1190,7 @@ function paySubmit_(b) {
   const f = feeOf_(r, s);
   const prev = payOf_(r);
   const pay = { utr, amount: f.amount, members: f.n, fee: f.fee, payer: clean_(b.payer, 80), at: new Date().toISOString(), history: (prev.history || []).concat(prev.utr ? [{ utr: prev.utr, at: prev.at, note: prev.note || '' }] : []) };
-  ['payBy', 'lateRequest', 'offeredAt'].forEach((k) => { if (prev[k]) pay[k] = prev[k]; }); // keep the team's own payment window
+  ['payBy', 'lateRequest', 'offeredAt', 'movedBack'].forEach((k) => { if (prev[k]) pay[k] = prev[k]; }); // keep the team's own payment window
   try { pay.shot = saveFile_(DriveApp.getFolderById(fileId_(r['Team folder'])), b.shot, r['Team ID'] + '_PAYMENT_' + utr, ['jpg', 'jpeg', 'png', 'webp', 'pdf'], 3).getUrl(); }
   catch (err) { return { ok: false, error: 'Screenshot: ' + err.message }; }
   setCell_(SH.REG, REG_HEADERS, r._row, 'Transaction ID', "'" + utr);
@@ -1225,9 +1236,10 @@ function listPayments_() {
       members: f.n, fee: f.fee, amount: f.amount, submittedAmount: Number(p.amount) || null, received: p.received == null ? null : Number(p.received), receivedNote: p.receivedNote || '', paid: isPaid_(r), state: payStateOf_(r), payStatus: String(r['Payment status'] || ''), utr: String(r['Transaction ID'] || p.utr || ''),
       payer: p.payer || '', at: p.at || '', confirmedAt: p.confirmedAt || '', by: p.by || '', rejectedBy: p.rejectedBy || '', shot: p.shot || '', receipt: String(r['Emailed']).indexOf('Receipt ✓') >= 0, history: p.history || [],
       adminChecked: !!p.adminChecked, checkedAt: p.checkedAt || '', payBy: p.payBy || '', rejectMail: p.rejectMail || '', lateRequest: p.lateRequest || null,
-      rank: Number(r['Round 1 rank']) || null, released: r['Status'] === 'Seat released', windowOpen: !isPaid_(r) && !payWindow_(r, s) };
+      rank: Number(r['Round 1 rank']) || null, released: r['Status'] === 'Seat released', windowOpen: !isPaid_(r) && !payWindow_(r, s),
+      depts: members_(r).map((m) => String(m.branch || '').trim().toUpperCase() || '—'), offerPending: !!p.offerPending, movedBack: p.movedBack || '', moveMail: p.moveMail || '' };
   });
-  return { ok: true, rows, open: !payOpen_(s), closedWhy: payOpen_(s), closesAt: s.paymentClosesAt || '2026-12-25T23:59:59+05:30', enabled: truthy_(s.paymentEnabled),
+  return { ok: true, rows, auto: { move: s.autoMoveUnpaid !== false && String(s.autoMoveUnpaid) !== 'false', offersLeft: Number(s.autoOfferLeft) || 0, hours: Number(s.autoOfferHours) || 48, last: lastAuto_() }, open: !payOpen_(s), closedWhy: payOpen_(s), closesAt: s.paymentClosesAt || '2026-12-25T23:59:59+05:30', enabled: truthy_(s.paymentEnabled),
     deadlinePassed: now_() > ms_(s.paymentClosesAt, ms_('2026-12-25T23:59:59+05:30', 0)) };
 }
 /** Admin: verify (mark paid, no email) or reject (team is emailed and can submit again). Rejecting a paid team un-marks the fee. */
@@ -1996,7 +2008,13 @@ function financeDecide_(b) {
 }
 function financeSend_(b) {
   let v; try { v = finUser_(b.token); } catch (e) { return { ok: false, error: e.message, expired: true }; }
-  return { ok: false, error: 'Confirmation emails (with the WhatsApp group link) are sent only by the admin, after a cross-check.' };
+  // The finance team may email only the "payment could not be verified" email (with their reason) to teams they rejected.
+  // The confirmation email with the WhatsApp group link is sent only by the admin, after the cross-check.
+  if (b.key !== 'paymentRejected') return { ok: false, error: 'Confirmation emails (with the WhatsApp group link) are sent only by the admin, after a cross-check.' };
+  const r = regs_().find((x) => x['Team ID'] === clean_(b.teamId, 20));
+  if (!r || r['Status'] !== 'Shortlisted' || payStateOf_(r) !== 'rejected') return { ok: false, error: 'This email is only for a payment you rejected.' };
+  if (b.preview) { const em = buildEmail_('paymentRejected', r); return { ok: true, to: toOf_('paymentRejected', r), subject: em.subject, html: mailHtml_(em.title, em.inner) }; }
+  return sendTemplate_({ key: 'paymentRejected', teamIds: [r['Team ID']], by: v.name + ' (finance)' });
 }
 
 /* ======================================================================== SURVIVATHON (puzzle game)
@@ -2350,7 +2368,7 @@ function svReset_(b) {
  *  • Test emails to any address; test login for the team dashboard; overview numbers for the admin dashboard.
  */
 const LATE_TYPE = 'Late payment';
-const MAIL_TAGS = { promoted: 'Seat offered ✓', seatReleased: 'Seat released ✓', idResubmit: 'ID resubmit ✓', paymentRejected: 'Payment rejected ✓', latePayApproved: 'Late pay ✓', latePayRejected: 'Late pay no ✓' };
+const MAIL_TAGS = { promoted: 'Seat offered ✓', seatReleased: 'Moved to waitlist ✓', idResubmit: 'ID resubmit ✓', paymentRejected: 'Payment rejected ✓', latePayApproved: 'Late pay ✓', latePayRejected: 'Late pay no ✓' };
 const SENDABLE = ['promoted', 'seatReleased', 'idResubmit', 'paymentRejected', 'consentForm', 'consentReminder'];
 
 /* ---------- payment QR with the exact amount (UPI) */
@@ -2413,16 +2431,70 @@ function scoreLine_(r, key, metric) {
 
 /* ---------- seats: release unpaid seats, offer seats to the waitlist (admin confirms every step) */
 function releaseSeats_(b) {
-  const ids = (Array.isArray(b.teamIds) ? b.teamIds : []).map(String); let done = 0; const skipped = [];
+  const ids = (Array.isArray(b.teamIds) ? b.teamIds : []).map(String); const skipped = []; const go = [];
   regs_().filter((r) => ids.indexOf(String(r['Team ID'])) >= 0).forEach((r) => {
     if (r['Status'] !== 'Shortlisted' || isPaid_(r) || payStateOf_(r) === 'pending') { skipped.push(r['Team ID']); return; }
-    setCell_(SH.REG, REG_HEADERS, r._row, 'Status', 'Seat released');
-    setCell_(SH.REG, REG_HEADERS, r._row, 'Notes', ((r['Notes'] ? r['Notes'] + ' · ' : '') + 'Seat released ' + Utilities.formatDate(new Date(), 'Asia/Kolkata', 'd MMM, h:mm a') + ' (fee not paid)').slice(0, 300));
-    done++;
+    go.push(r);
   });
+  moveToWaitlistEnd_(go, 'by the admin');
   bust_();
-  let mail = null; if (b.email && done) mail = sendTemplate_({ key: 'seatReleased', teamIds: ids.filter((x) => skipped.indexOf(x) < 0) });
-  return { ok: true, released: done, skipped, mail };
+  let mail = null; if (b.email && go.length) mail = sendTemplate_({ key: 'seatReleased', teamIds: go.map((r) => r['Team ID']) });
+  return { ok: true, released: go.length, skipped, mail };
+}
+/** Teams that did not pay in time go to the END of the waitlist (after every team already waiting), in their Round 1 order. */
+function moveToWaitlistEnd_(list, how) {
+  if (!list.length) return;
+  let top = 0; regs_().forEach((r) => { top = Math.max(top, Number(r['Round 1 rank']) || 0); });
+  list.slice().sort((a, b) => (Number(a['Round 1 rank']) || 1e9) - (Number(b['Round 1 rank']) || 1e9)).forEach((r) => {
+    const p = payOf_(r); p.movedBack = new Date().toISOString(); p.moveMail = 'pending'; delete p.offerPending;
+    setCell_(SH.REG, REG_HEADERS, r._row, 'Payment (JSON)', JSON.stringify(p)); r['Payment (JSON)'] = JSON.stringify(p);
+    setCell_(SH.REG, REG_HEADERS, r._row, 'Status', 'Waitlisted'); r['Status'] = 'Waitlisted';
+    setCell_(SH.REG, REG_HEADERS, r._row, 'Round 1 rank', ++top);
+    setCell_(SH.REG, REG_HEADERS, r._row, 'Notes', ((r['Notes'] ? r['Notes'] + ' · ' : '') + 'Moved to the end of the waitlist ' + Utilities.formatDate(new Date(), 'Asia/Kolkata', 'd MMM, h:mm a') + ' (fee not paid in time, ' + how + ')').slice(0, 300));
+  });
+}
+const lastAuto_ = () => { try { return JSON.parse(P().getProperty('AUTO_SEATS_LAST') || 'null'); } catch (e) { return null; } };
+/**
+ * Runs every 15 minutes (and from Admin → Payments → "Run now"). When the time to pay is over for a shortlisted team
+ * that has not paid (and has no payment waiting for the check and no late-payment request waiting), the team is moved
+ * to the end of the waitlist at once. Then, only if the admin has set "automatic offers" (a number), the next
+ * waitlisted teams in Round 1 order get a seat while seats are free, up to that number. No email is sent here: the
+ * admin checks the emails (moved to the waitlist / moved to the shortlist) and sends them. An offered team's time to
+ * pay starts when the admin sends its email.
+ */
+function autoSeats_() {
+  const s = settings_(); if (!truthy_(s.paymentEnabled)) return { ok: true, moved: [], offered: [], note: 'Payment is off.' };
+  const auto = s.autoMoveUnpaid !== false && String(s.autoMoveUnpaid) !== 'false';
+  const all = regs_(); const moved = []; const offered = [];
+  if (auto) {
+    const late = all.filter((r) => r['Status'] === 'Shortlisted' && !isPaid_(r) && payStateOf_(r) !== 'pending' && !payOf_(r).offerPending
+      && !(payOf_(r).lateRequest && payOf_(r).lateRequest.state === 'pending') && !!payWindow_(r, s) && !/not open/.test(payWindow_(r, s)));
+    moveToWaitlistEnd_(late, 'automatic'); late.forEach((r) => moved.push(r['Team ID']));
+  }
+  let left = Number(s.autoOfferLeft) || 0;
+  if (left > 0) {
+    const cap = venueCfg_().labs.reduce((a, l) => a + l.cap, 0);
+    let free = cap - regs_().filter((r) => r['Status'] === 'Shortlisted').reduce((a, r) => a + members_(r).length, 0);
+    const wl = regs_().filter((r) => r['Status'] === 'Waitlisted' && !payOf_(r).movedBack).sort((a, b) => (Number(a['Round 1 rank']) || 1e9) - (Number(b['Round 1 rank']) || 1e9));
+    for (const r of wl) {
+      if (left <= 0) break; const n = members_(r).length; if (n > free) break; // strict Round 1 order: stop at the first team that does not fit
+      const p = payOf_(r); p.offerPending = true; p.offerHours = Number(s.autoOfferHours) || 48; p.offeredAt = new Date().toISOString(); delete p.payBy;
+      setCell_(SH.REG, REG_HEADERS, r._row, 'Payment (JSON)', JSON.stringify(p));
+      setCell_(SH.REG, REG_HEADERS, r._row, 'Status', 'Shortlisted');
+      offered.push(r['Team ID']); free -= n; left--;
+    }
+    if (offered.length) setConfigKey_('settings', Object.assign({}, getConfig_().settings || {}, { autoOfferLeft: left }));
+  }
+  if (moved.length || offered.length) { bust_(); P().setProperty('AUTO_SEATS_LAST', JSON.stringify({ at: new Date().toISOString(), moved, offered })); }
+  return { ok: true, moved, offered, offersLeft: left };
+}
+function autoSeatsTick() {
+  const l = LockService.getScriptLock(); if (!l.tryLock(20000)) return;
+  try { autoSeats_(); } catch (e) { Logger.log('autoSeats: ' + e); } finally { l.releaseLock(); }
+}
+function installSeatsTrigger_() {
+  try { if (!ScriptApp.getProjectTriggers().some((t) => t.getHandlerFunction() === 'autoSeatsTick')) ScriptApp.newTrigger('autoSeatsTick').timeBased().everyMinutes(15).create(); }
+  catch (e) { Logger.log('Seat check not scheduled: ' + e); }
 }
 function promoteWaitlist_(b) {
   const ids = (Array.isArray(b.teamIds) ? b.teamIds : []).map(String);
@@ -2430,7 +2502,7 @@ function promoteWaitlist_(b) {
   let done = 0; const skipped = [];
   regs_().filter((r) => ids.indexOf(String(r['Team ID'])) >= 0).forEach((r) => {
     if (r['Status'] !== 'Waitlisted') { skipped.push(r['Team ID']); return; }
-    const p = payOf_(r); p.payBy = until; p.offeredAt = new Date().toISOString();
+    const p = payOf_(r); p.payBy = until; p.offeredAt = new Date().toISOString(); delete p.offerPending;
     setCell_(SH.REG, REG_HEADERS, r._row, 'Payment (JSON)', JSON.stringify(p)); r['Payment (JSON)'] = JSON.stringify(p);
     setCell_(SH.REG, REG_HEADERS, r._row, 'Status', 'Shortlisted');
     done++;
@@ -2481,11 +2553,17 @@ function sendTemplate_(b) {
   regs_().filter((r) => ids.indexOf(String(r['Team ID'])) >= 0).forEach((r) => {
     let to = toOf_(key, r).split(', ').filter(Boolean);
     if (key === 'consentForm' || key === 'consentReminder') return consentMail_(r, key, b) ? sent++ : failed++;
+    if (key === 'promoted' && payOf_(r).offerPending) { // automatic offer: the time to pay starts now, when the admin sends the email
+      const p = payOf_(r); p.payBy = new Date(now_() + (Number(p.offerHours) || 48) * 3600000).toISOString(); delete p.offerPending;
+      setCell_(SH.REG, REG_HEADERS, r._row, 'Payment (JSON)', JSON.stringify(p)); r['Payment (JSON)'] = JSON.stringify(p);
+    }
+    if (b.toAll) to = emailsOf_(r);
     const em = buildEmail_(key, r);
     if (!to.length) { failed++; return; }
     if (mail_(to, em.subject, em.title, em.inner, em.inline)) {
       sent++; if (MAIL_TAGS[key]) addEmailed_(r, MAIL_TAGS[key]);
-      if (key === 'paymentRejected') { const p = payOf_(r); p.rejectMail = 'sent'; setCell_(SH.REG, REG_HEADERS, r._row, 'Payment (JSON)', JSON.stringify(p)); }
+      if (key === 'paymentRejected') { const p = payOf_(r); p.rejectMail = 'sent'; p.rejectMailBy = b.by || 'Admin'; setCell_(SH.REG, REG_HEADERS, r._row, 'Payment (JSON)', JSON.stringify(p)); }
+      if (key === 'seatReleased') { const p = payOf_(r); p.moveMail = 'sent'; setCell_(SH.REG, REG_HEADERS, r._row, 'Payment (JSON)', JSON.stringify(p)); }
       if (key === 'idResubmit') { const c = idChecks_(r); Object.keys(c).forEach((k) => { if (c[k].state === 'resubmit') c[k].mailed = new Date().toISOString(); }); setCell_(SH.REG, REG_HEADERS, r._row, 'ID check (JSON)', JSON.stringify(c)); }
     } else failed++;
   });
@@ -2496,16 +2574,131 @@ function sendTemplate_(b) {
 function sendAny_(b) {
   const key = String(b.key || ''); if (!EMAIL_DEFAULTS[key]) return { ok: false, error: 'Unknown email.' };
   if (key === 'paymentReceipt') return sendPayConfirm_({ teamIds: b.teamIds });
-  if (key === 'consentForm' || key === 'consentReminder') return sendTemplate_(b);
+  if (key === 'consentForm' || key === 'consentReminder' || key === 'promoted' || key === 'seatReleased' || key === 'paymentRejected') return sendTemplate_(b);
   const ids = (Array.isArray(b.teamIds) ? b.teamIds : []).map(String); if (!ids.length) return { ok: false, error: 'No teams chosen.' };
   let sent = 0, failed = 0; const t0 = now_();
   regs_().filter((r) => ids.indexOf(String(r['Team ID'])) >= 0).forEach((r) => {
     if (now_() - t0 > 270000) { failed++; return; }
-    const to = toOf_(key, r).split(', ').filter(Boolean); if (!to.length) { failed++; return; }
+    const to = (b.toAll ? emailsOf_(r) : toOf_(key, r).split(', ')).filter(Boolean); if (!to.length) { failed++; return; }
     const em = buildEmail_(key, r, key === 'dashboardCode' ? { dashboardAccess: dashCodeHtml_(r, newDashCode_(r)) } : {});
     if (mail_(to, em.subject, em.title, em.inner, em.inline)) { sent++; addEmailed_(r, key + ' (sent by admin) ✓'); } else failed++;
   });
   return { ok: true, sent, failed, quotaLeft: MailApp.getRemainingDailyQuota() };
+}
+/* ======================================================================== MARKS EMAILS (transparency)
+ * Admin → Emails → "Send marks to teams": Round 1 (online screening) or Round 2 (the 24-hour hackathon: 2A + 2B + 2C).
+ * The admin picks what goes in (total, criteria-wise marks, judges' remarks, rank, result), sees the exact email for
+ * any team, and only then sends. Each team gets ONE email addressed to all its members. Judges' names are never shown.
+ * Nothing is ever sent automatically. Sent teams are tagged in the Emailed column so a second run can skip them.
+ */
+const SCORE_MAIL_ROUNDS = { round1: ['round1'], round2: ['day1', 'day2', 'final'] };
+const SCORE_MAIL_TAG = { round1: 'Round 1 marks ✓', round2: 'Round 2 marks ✓' };
+const SCORE_MAIL_DEFAULTS = {
+  round1: { subject: 'SANKALP 2.0 — Your Round 1 marks and judges\u2019 remarks · {teamId}',
+    intro: 'Dear {teamName} team,\n\nThank you for taking part in Round 1 (online screening) of SANKALP 2.0. To keep the evaluation open and fair, we are sharing the marks your team got and the remarks from the judges.\n\nPlease read the remarks as friendly feedback. They point out what worked well and what can be done better in your next presentation or hackathon.',
+    closing: 'If you have any question about your marks, reply to this email or meet the help desk.\n\nBest wishes,\nTeam SANKALP 2.0',
+    show: { total: true, criteria: true, comments: true, rank: false, result: true } },
+  round2: { subject: 'SANKALP 2.0 — Your Round 2 marks and judges\u2019 remarks · {teamId}',
+    intro: 'Dear {teamName} team,\n\nThank you for building with us through the 24-hour SANKALP 2.0 hackathon. To keep the evaluation open and fair, we are sharing your Round 2 marks for each review and the remarks from the judges.\n\nWe hope the remarks help you take your idea further.',
+    closing: 'If you have any question about your marks, reply to this email or meet the help desk.\n\nBest wishes,\nTeam SANKALP 2.0',
+    show: { total: true, criteria: true, comments: true, rank: false, result: false } },
+};
+function scoreMailCfg_(round) {
+  const d = SCORE_MAIL_DEFAULTS[round]; const c = (readConfigKey_('scoreMail') || {})[round] || {};
+  return { subject: c.subject || d.subject, intro: c.intro || d.intro, closing: c.closing || d.closing, show: Object.assign({}, d.show, c.show || {}) };
+}
+function scoreMailGet_() {
+  return { ok: true, rounds: Object.keys(SCORE_MAIL_DEFAULTS).map((k) => Object.assign({ key: k, defaults: SCORE_MAIL_DEFAULTS[k] }, scoreMailCfg_(k))), quotaLeft: MailApp.getRemainingDailyQuota() };
+}
+function scoreMailSave_(b) {
+  const round = SCORE_MAIL_DEFAULTS[b.round] ? b.round : null; if (!round) return { ok: false, error: 'Unknown round.' };
+  const all = readConfigKey_('scoreMail') || {}; const sh = {};
+  Object.keys(SCORE_MAIL_DEFAULTS[round].show).forEach((k) => { if (b.show && b.show[k] !== undefined) sh[k] = b.show[k] === true; });
+  all[round] = { subject: clean_(b.subject, 200), intro: String(b.intro || '').slice(0, 4000), closing: String(b.closing || '').slice(0, 2000), show: sh };
+  setConfigKey_('scoreMail', all);
+  return { ok: true };
+}
+/** Marks of one team for one round group: [{ key, label, max, total, items:[[label,max,avg]], comments:[...] }] (only parts that have marks). */
+function scoreParts_(teamId, round, scores) {
+  const crit = criteria_(); const parse = (j) => { try { return JSON.parse(j || '{}'); } catch (e) { return {}; } };
+  const r2 = (x) => Math.round(x * 100) / 100;
+  return SCORE_MAIL_ROUNDS[round].map((rk) => {
+    const l = scores.filter((x) => x['Round'] === rk && x['Team ID'] === teamId); if (!l.length) return null;
+    const items = (crit[rk] || { items: [] }).items.map((it) => { const v = l.map((x) => parse(x['Scores (JSON)'])[it[0]]).filter((n) => n !== undefined && n !== '' && !isNaN(Number(n))).map(Number);
+      return [it[0], Number(it[1]), v.length ? r2(v.reduce((a, n) => a + n, 0) / v.length) : null]; });
+    const comments = []; l.forEach((x) => { const t = String(x['Comment'] || '').trim(); if (t && comments.indexOf(t) < 0) comments.push(t); });
+    return { key: rk, label: String((crit[rk] || {}).label || rk).replace(/\s*·\s*\d+\s*$/, ''), max: (crit[rk] || { items: [] }).items.reduce((a, x) => a + Number(x[1]), 0),
+      total: r2(l.reduce((a, x) => a + Number(x['Total']), 0) / l.length), items, comments, judges: l.length };
+  }).filter(Boolean);
+}
+/** The teams this marks email can go to: Round 1 = every registered team with Round 1 marks; Round 2 = teams with any Round 2 marks. */
+function scoreMailTeams_(round, scores) {
+  const has = {}; scores.forEach((x) => { if (SCORE_MAIL_ROUNDS[round].indexOf(x['Round']) >= 0) has[x['Team ID']] = true; });
+  return regs_().filter((r) => has[r['Team ID']]);
+}
+function scoreRankMap_(round, teams, scores) {
+  const tot = teams.map((r) => ({ id: r['Team ID'], t: scoreParts_(r['Team ID'], round, scores).reduce((a, p) => a + p.total, 0) })).sort((a, b) => b.t - a.t);
+  const m = {}; tot.forEach((x, i) => { m[x.id] = i > 0 && x.t === tot[i - 1].t ? m[tot[i - 1].id] : i + 1; }); return { map: m, of: tot.length };
+}
+function scoreMailHtml_(r, round, cfg, scores, rank) {
+  const sh = cfg.show; const parts = scoreParts_(r['Team ID'], round, scores);
+  const vars = { teamId: esc_(r['Team ID']), teamName: esc_(r['Team name']), leaderName: esc_((members_(r)[0] || {}).name || '') };
+  const td = 'padding:6px 10px;border-bottom:1px solid #e2e8f0';
+  let h = renderTpl_(cfg.intro, vars) + teamHead_(r);
+  const grand = parts.reduce((a, p) => a + p.total, 0); const gmax = parts.reduce((a, p) => a + p.max, 0);
+  const fullMax = SCORE_MAIL_ROUNDS[round].reduce((a, k) => a + (criteria_()[k] || { items: [] }).items.reduce((x, y) => x + Number(y[1]), 0), 0);
+  parts.forEach((p) => {
+    if (round === 'round2' || sh.criteria) h += '<p style="margin:18px 0 6px"><b>' + esc_(p.label) + '</b>' + (p.judges > 1 ? ' <span style="color:#64748b;font-size:12px">(average of ' + p.judges + ' judges)</span>' : '') + '</p>';
+    if (sh.criteria) {
+      h += '<table cellpadding="0" style="border-collapse:collapse;border:1px solid #cbd5e1;font-size:14px;width:100%">' +
+        '<tr style="background:#0B1530;color:#fff"><td style="padding:6px 10px">Criterion</td><td style="padding:6px 10px;text-align:right">Marks</td></tr>' +
+        p.items.map((c) => '<tr><td style="' + td + '">' + esc_(c[0]) + '</td><td style="' + td + ';text-align:right"><b>' + (c[2] == null ? '—' : c[2]) + '</b> / ' + c[1] + '</td></tr>').join('') +
+        (sh.total ? '<tr style="background:#f1f5f9"><td style="padding:6px 10px"><b>Total</b></td><td style="padding:6px 10px;text-align:right"><b>' + p.total + '</b> / ' + p.max + '</td></tr>' : '') + '</table>';
+    } else if (sh.total) h += '<p style="margin:4px 0">Marks: <b>' + p.total + ' / ' + p.max + '</b></p>';
+    if (sh.comments && p.comments.length) h += '<div style="margin-top:10px;background:#FFF8E6;border-left:4px solid #F8B92A;border-radius:6px;padding:10px 14px;font-size:14px"><b>Remarks from the judges</b>' +
+      p.comments.map((c) => '<p style="margin:6px 0 0">' + esc_(c) + '</p>').join('') + '</div>';
+  });
+  if (round === 'round2' && sh.total && parts.length > 1) h += '<p style="margin-top:16px;font-size:16px">Round 2 total: <b>' + (Math.round(grand * 100) / 100) + ' / ' + gmax + '</b>' + (gmax < fullMax ? ' <span style="color:#64748b;font-size:12px">(reviews with marks so far)</span>' : '') + '</p>';
+  if (sh.rank && rank) h += '<p>Your position: <b>' + rank.map[r['Team ID']] + '</b> of ' + rank.of + ' teams</p>';
+  if (sh.result && round === 'round1' && r['Status']) h += '<p>Round 1 result: <b>' + esc_(r['Status']) + '</b></p>';
+  h += renderTpl_(cfg.closing, vars);
+  return { subject: String(cfg.subject).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? plain_(vars[k]) : m)), html: h };
+}
+/** Takes the admin's unsaved text and switches from the request, so the preview shows exactly what would be sent. */
+function scoreMailReq_(b) {
+  const round = SCORE_MAIL_DEFAULTS[b.round] ? b.round : 'round1'; const cfg = scoreMailCfg_(round);
+  if (b.subject !== undefined) cfg.subject = clean_(b.subject, 200) || cfg.subject;
+  if (b.intro !== undefined) cfg.intro = String(b.intro).slice(0, 4000);
+  if (b.closing !== undefined) cfg.closing = String(b.closing).slice(0, 2000);
+  if (b.show) Object.keys(cfg.show).forEach((k) => { if (b.show[k] !== undefined) cfg.show[k] = b.show[k] === true; });
+  return { round, cfg };
+}
+function scoreMailPreview_(b) {
+  const { round, cfg } = scoreMailReq_(b); const scores = table_(SH.SCORES, SCORE_HEADERS);
+  const teams = scoreMailTeams_(round, scores); const tag = SCORE_MAIL_TAG[round];
+  const list = teams.map((r) => ({ teamId: r['Team ID'], team: r['Team name'], status: r['Status'], leader: (members_(r)[0] || {}).name || '', email: emailsOf_(r).join(', '),
+    members: members_(r).length, emailed: String(r['Emailed']).indexOf(tag) >= 0 }));
+  const r = teams.find((x) => x['Team ID'] === b.teamId) || teams[0];
+  if (!r) return { ok: true, round, list, preview: null, quotaLeft: MailApp.getRemainingDailyQuota() };
+  const e = scoreMailHtml_(r, round, cfg, scores, cfg.show.rank ? scoreRankMap_(round, teams, scores) : null);
+  return { ok: true, round, list, quotaLeft: MailApp.getRemainingDailyQuota(),
+    preview: { teamId: r['Team ID'], team: r['Team name'], to: emailsOf_(r).join(', '), subject: e.subject, html: mailHtml_(round === 'round1' ? 'Round 1 marks and remarks' : 'Round 2 marks and remarks', e.html) } };
+}
+/** Sends to the teams given (the page sends in small groups). b.again = also teams already emailed. */
+function scoreMailSend_(b) {
+  const { round, cfg } = scoreMailReq_(b); const scores = table_(SH.SCORES, SCORE_HEADERS); const tag = SCORE_MAIL_TAG[round];
+  const ids = (Array.isArray(b.teamIds) ? b.teamIds : []).map(String); if (!ids.length) return { ok: false, error: 'No teams chosen.' };
+  const teams = scoreMailTeams_(round, scores); const rank = cfg.show.rank ? scoreRankMap_(round, teams, scores) : null;
+  let sent = 0, failed = 0, skipped = 0; const done = []; const t0 = now_();
+  teams.filter((r) => ids.indexOf(String(r['Team ID'])) >= 0).forEach((r) => {
+    if (now_() - t0 > 240000) return; // the page sends the rest in the next call
+    if (!b.again && String(r['Emailed']).indexOf(tag) >= 0) { skipped++; done.push(r['Team ID']); return; }
+    const to = emailsOf_(r); if (!to.length) { failed++; done.push(r['Team ID']); return; }
+    const e = scoreMailHtml_(r, round, cfg, scores, rank);
+    if (mail_(to, e.subject, round === 'round1' ? 'Round 1 marks and remarks' : 'Round 2 marks and remarks', e.html)) { sent++; addEmailed_(r, tag); } else failed++;
+    done.push(r['Team ID']);
+  });
+  return { ok: true, sent, failed, skipped, done, quotaLeft: MailApp.getRemainingDailyQuota() };
 }
 function adminCheckPay_(b) {
   const ids = (Array.isArray(b.teamIds) ? b.teamIds : []).map(String); let n = 0;
