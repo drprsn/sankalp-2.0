@@ -2718,6 +2718,12 @@ function emailTest_(b) {
   if (!r) return { ok: false, error: 'There is no team to fill the email with yet.' };
   const em = buildEmail_(key, r, { scoreLine: scoreLine_(r, key, metricOf_(b)), dashboardAccess: key === 'dashboardCode' ? dashCodeHtml_(r, '123456') : '' });
   const banner = '<p style="background:#FDE68A;border:1px solid #92400E;border-radius:8px;padding:8px 12px;font-size:13px"><b>TEST EMAIL</b> sent by the admin to check the text. Filled with team ' + esc_(r['Team ID']) + '. The real email goes to: ' + esc_(toOf_(key, r) || '—') + '.</p>';
+  if (key === 'consentForm') { // the test carries the same personal PDF the student gets (filled for the first member)
+    const m = members_(r)[0]; if (!m) return { ok: false, error: 'That team has no members to fill the form with.' };
+    if (MailApp.getRemainingDailyQuota() < to.length) return { ok: false, error: 'Daily email limit reached.' };
+    MailApp.sendEmail({ to: to.join(','), subject: '[TEST] ' + em.subject, name: 'SANKALP 2.0 — MVGRCE(A)', htmlBody: mailHtml_(em.title, banner + em.inner), attachments: [consentPdf_(r, m)] });
+    return { ok: true, sentTo: to, teamId: r['Team ID'] };
+  }
   const ok = mail_(to, '[TEST] ' + em.subject, em.title, banner + em.inner, em.inline);
   return ok ? { ok: true, sentTo: to, teamId: r['Team ID'] } : { ok: false, error: 'Daily email limit reached.' };
 }
