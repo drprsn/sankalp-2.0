@@ -52,6 +52,24 @@ function IdUpload({ file, onPick }: { file: File | null; onPick: (f: File) => vo
   );
 }
 
+/** Change form: checks the new person against every registered team as soon as roll number / email are typed. */
+function ClashCheck({ teamId, email, m, onReason }: { teamId: string; email: string; m: Member; onReason: (why: string) => void }) {
+  const [why, setWhy] = useState(''); const [ok, setOk] = useState(false);
+  const roll = m.roll.trim().toUpperCase(), mail = m.email.trim().toLowerCase();
+  useEffect(() => {
+    setOk(false); if (roll.length < 6 && !/@.+\./.test(mail)) { setWhy(''); onReason(''); return; }
+    const t = setTimeout(async () => {
+      try { const r = await api<{ free: boolean; reason: string }>({ action: 'checkNewMember', teamId: teamId.trim(), email: email.trim(), member: { roll, email: mail } });
+        if (r.ok) { setWhy(r.reason || ''); setOk(!!r.free); onReason(r.reason || ''); } } catch { /* the server checks again on submit */ }
+    }, 600);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roll, mail, teamId, email]);
+  if (why) return <p className="mt-2 rounded-xl border border-red-300/40 bg-red-500/10 p-3 text-sm text-red-300">{why}</p>;
+  if (ok) return <p className="mt-2 text-xs text-brand-lime">✓ Roll number and email are not in any other team.</p>;
+  return null;
+}
+
 function MemberFields({ m, set, who }: { m: Member; set: (k: keyof Member, v: string | File) => void; who: string }) {
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -354,7 +372,7 @@ function RegistrationForm({ now }: { now: number }) {
 type Status = { team: string; teamId: string; problem: string; status: string; paid: boolean; published: boolean; whatsapp?: string; paymentLink?: string; members: { index: number; name: string; roll: string; branch: string; change?: string }[]; modification: string; changePending?: boolean; memberNote?: string;
   leader?: boolean; pptChange?: string; pptRequestOpen?: boolean; pptUploadOpen?: boolean; pptUploadUntil?: string; payState?: string; payOnSite?: boolean;
   idResubmit?: { index: number; name: string; roll: string; note: string }[]; memberChangeOpen?: boolean; consent?: Consent | null; venue?: { lab?: string; note?: string; locked?: boolean; done?: number; total?: number; waiting?: string[]; notYet?: boolean } | null;
-  waitlistPosition?: number; marks?: { total: number; max: number; criteria: { label: string; max: number; score: number | null }[] | null } };
+  waitlistPosition?: number; rank?: number; rankOf?: number; marks?: { total: number; max: number; criteria: { label: string; max: number; score: number | null }[] | null } };
 type Consent = { index: number; name: string; roll: string; type: string; parentName: string; relation: string; parentPhone: string; parentPhone2?: string; parentEdit?: boolean; hostel: string; room: string; hostelFor?: string; state: string; note: string; uploadedAt: string; due: string; hostelSingle?: boolean; done?: boolean };
 
 /** Round 1 marks in Team status (shown only if the admin allows: total, and optionally criteria-wise). */
@@ -377,7 +395,9 @@ function TeamDesk() {
   const [ppt, setPpt] = useState<File | null>(null);
   const [id, setId] = useState(''); const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false); const [res, setRes] = useState<Status | null>(null); const [err, setErr] = useState(''); const [msg, setMsg] = useState('');
-  const [type, setType] = useState<'name' | 'member' | 'remove'>('name');
+  const [type, setType] = useState<'name' | 'member' | 'remove' | 'multi'>('name');
+  const [clash, setClash] = useState<Record<number, string>>({});
+  const [acts, setActs] = useState<Record<number, 'keep' | 'remove' | 'replace'>>({}); const [news, setNews] = useState<Record<number, Member>>({});
   // The highlighted banner above (“Team member change? Click here”) opens a tab of this box.
   useEffect(() => { const h = (e: Event) => { const m = (e as CustomEvent).detail; if (m === 'status' || m === 'change' || m === 'ppt') { setMode(m); setErr(''); setMsg(''); setRes(null); } }; window.addEventListener('sankalp-teamdesk', h); return () => window.removeEventListener('sankalp-teamdesk', h); }, []);
   const [newName, setNewName] = useState(''); const [idx, setIdx] = useState(0); const [nm, setNm] = useState<Member>(blank()); const [reason, setReason] = useState('');
@@ -392,9 +412,20 @@ function TeamDesk() {
     if (type === 'name' && !newName.trim()) { setErr('Enter the new team name'); return; }
     if (type === 'member') { if (!idx) { setErr('Choose the member to replace'); return; } const e = memberError(nm, 'New member'); if (e) { setErr(e); return; } }
     if (type === 'remove' && !idx) { setErr('Choose the member to remove'); return; }
+    const bad = type === 'member' ? clash[0] : type === 'multi' ? Object.entries(clash).find(([k, v]) => v && Number(k) > 0 && acts[Number(k)] === 'replace')?.[1] : '';
+    if (bad) { setErr(bad); return; }
+    const picked = Object.entries(acts).filter(([, a]) => a !== 'keep').map(([i, a]) => ({ i: Number(i), a }));
+    if (type === 'multi') {
+      if (!picked.length) { setErr('Choose at least one member to remove or replace'); return; }
+      const left = (res?.members.length ?? 0) - picked.filter((x) => x.a === 'remove').length;
+      if (left < 2) { setErr(`A team needs at least 2 members. With these removals only ${left} would remain.`); return; }
+      for (const x of picked) if (x.a === 'replace') { const e = memberError(news[x.i] ?? blank(), 'New member in place of ' + (res?.members.find((m) => m.index === x.i)?.name ?? '')); if (e) { setErr(e); return; } }
+    }
     setBusy(true);
     try {
-      const r = await api<{ requestId: string }>({ action: 'requestChange', teamId: id.trim(), email: email.trim(), type, reason, newName,
+      const changes = type === 'multi' ? await Promise.all(picked.map(async (x) => (x.a === 'remove' ? { memberIndex: x.i, action: 'remove' }
+        : { memberIndex: x.i, action: 'replace', member: { ...news[x.i], idCard: undefined }, idCard: await prepareIdCard(news[x.i].idCard!) }))) : undefined;
+      const r = await api<{ requestId: string }>({ action: 'requestChange', teamId: id.trim(), email: email.trim(), type, reason, newName, changes,
         memberIndex: idx, member: { ...nm, idCard: undefined }, idCard: type === 'member' && nm.idCard ? await prepareIdCard(nm.idCard) : undefined });
       if (!r.ok) throw new Error(r.error);
       setMsg(`Request ${r.requestId} sent. All members get an email; the change applies only after approval.`); setRes(null);
@@ -426,7 +457,7 @@ function TeamDesk() {
           <button key={k} onClick={() => { setMode(k); setErr(''); setMsg(''); setRes(null); }} className={`flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-2 font-semibold ${mode === k ? 'bg-ink text-snow' : 'text-slate-300'}`}><I size={14} />{l}</button>
         ))}
       </div>
-      <p className="mt-4 text-sm text-slate-400">{mode === 'status' ? 'Any member: Team ID + your email. Shortlisted teams who pay and confirm their slot for the 24-hour hackathon get the WhatsApp group link here and by email.' : mode === 'change' ? 'Team leader only: change the team name, replace a member or remove a member (one request at a time). Nothing changes until the organisers approve it.' : 'Team leader only, and only once: ask to replace the Round 1 PPT. If the organisers approve, you can upload the new PPT one time.'}</p>
+      <p className="mt-4 text-sm text-slate-400">{mode === 'status' ? 'Any member: Team ID + your email. Shortlisted teams who pay and confirm their slot for the 24-hour hackathon get the WhatsApp group link here and by email.' : mode === 'change' ? 'Team leader only: change the team name, replace a member or remove a member — or several members together in one request. Nothing changes until the organisers approve it.' : 'Team leader only, and only once: ask to replace the Round 1 PPT. If the organisers approve, you can upload the new PPT one time.'}</p>
       <div className="mt-4 space-y-3">
         <input className={inputCls + ' uppercase'} placeholder="Team ID (e.g. SANKALP214)" value={id} onChange={(e) => setId(e.target.value)} />
         <input className={inputCls} type="email" placeholder={mode === 'status' ? 'Your email' : 'Team leader email'} value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -444,6 +475,7 @@ function TeamDesk() {
           <p className={`mt-3 font-display text-2xl font-bold ${tone[res.status] ?? 'text-brand-cyan'}`}>{res.published ? res.status : 'Registration received'}</p>
           {!res.published && <p className="mt-1 text-sm text-slate-400">{PUBLIC.resultsOut ? <>Round 1 results are out. See the <a href="#results" className="font-semibold text-brand-cyan underline">Results</a> section; the team leader also gets the result by email.</> : <>Results appear here on {fmtDay(EVENT.resultsPublishAt)}.</>}</p>}
           {res.status === 'Shortlisted' && <p className="mt-2 text-sm text-slate-300">{res.paid ? '✓ Fee received — your registration and seat for SANKALP 2.0 are confirmed.' : res.payState === 'pending' ? 'Payment details received — waiting for verification. The WhatsApp group link comes with the receipt.' : 'Your registration and seat are confirmed only after the fee is paid. The WhatsApp group link is shared after the payment is checked.'}</p>}
+          {res.published && !!res.rank && <p className="mt-2 text-sm text-slate-300">Round 1 rank: <b className="text-white">{res.rank}</b>{res.rankOf ? <> of {res.rankOf} teams</> : null}</p>}
           {res.published && res.status === 'Waitlisted' && !!res.waitlistPosition && <p className="mt-2 text-sm text-slate-300">Waitlist position: <b className="text-white">{res.waitlistPosition}</b>. Seats that become free go to waitlisted teams in this order.</p>}
           {res.marks && <Marks m={res.marks} />}
           {res.status === 'Seat released' && <p className="mt-2 text-sm text-slate-300">The fee was not paid by the last date, so the seat was offered to a team on the waitlist.</p>}
@@ -470,9 +502,29 @@ function TeamDesk() {
           {res.memberChangeOpen === false ? <p className="text-sm text-amber-300">Change requests are closed now.</p> : res.changePending ? <p className="text-sm text-amber-300">Your team has a change request waiting for approval ({res.modification}). You can raise another one after it is decided.</p> : !res.leader ? <p className="text-sm text-amber-300">Only the team leader can raise a change request. Use the team leader’s email.</p> : (
             <>
               <div className="flex gap-2 text-xs">
-                {([['name', 'Change team name'], ['member', 'Replace a member'], ['remove', 'Remove a member']] as const).map(([k, l]) => <button key={k} onClick={() => setType(k)} className={`flex-1 rounded-xl border px-3 py-2 font-semibold ${type === k ? 'border-brand-cyan bg-brand-cyan/10 text-white' : 'border-white/15 text-slate-300'}`}>{l}</button>)}
+                {([['name', 'Change team name'], ['member', 'Replace a member'], ['remove', 'Remove a member'], ['multi', 'Several members']] as const).map(([k, l]) => <button key={k} onClick={() => setType(k)} className={`flex-1 rounded-xl border px-3 py-2 font-semibold ${type === k ? 'border-brand-cyan bg-brand-cyan/10 text-white' : 'border-white/15 text-slate-300'}`}>{l}</button>)}
               </div>
-              {type === 'remove' ? (
+              {type === 'multi' ? (
+                <div className="space-y-3">
+                  <p className="text-xs text-slate-400">Choose what to do for each member, all in one request. The leader stays. At least 2 members must remain in the team.</p>
+                  {res.members.filter((m) => m.index > 1).map((m) => {
+                    const a = acts[m.index] ?? 'keep';
+                    return (
+                      <div key={m.index} className="rounded-xl border border-white/10 p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-sm font-semibold">{m.name} <span className="font-normal text-slate-400">({m.roll})</span></span>
+                          <div className="flex gap-1 text-xs">
+                            {(['keep', 'remove', 'replace'] as const).map((k) => <button key={k} type="button" onClick={() => setActs((x) => ({ ...x, [m.index]: k }))} className={`rounded-lg border px-2.5 py-1 font-semibold capitalize ${a === k ? 'border-brand-yellow bg-brand-yellow/20 text-white' : 'border-white/15 text-slate-300'}`}>{k}</button>)}
+                          </div>
+                        </div>
+                        {a === 'replace' && <div className="mt-3"><MemberFields m={news[m.index] ?? blank()} who={'New member in place of ' + m.name} set={(k, v) => setNews((x) => ({ ...x, [m.index]: { ...(x[m.index] ?? blank()), [k]: v } }))} />
+                          <ClashCheck teamId={id} email={email} m={news[m.index] ?? blank()} onReason={(w) => setClash((c) => ({ ...c, [m.index]: w }))} /></div>}
+                      </div>
+                    );
+                  })}
+                  {(() => { const left = res.members.length - Object.values(acts).filter((v) => v === 'remove').length; return <p className={`text-xs ${left < 2 ? 'text-red-300' : 'text-slate-400'}`}>Team size after the change: {left} {left < 2 ? '— a team needs at least 2 members' : ''}</p>; })()}
+                </div>
+              ) : type === 'remove' ? (
                 res.members.length <= 2 ? <p className="text-sm text-amber-300">A team needs at least 2 members, so no one can be removed.</p> : (
                   <>
                     <select className={inputCls + ' bg-navy-900'} value={idx} onChange={(e) => setIdx(Number(e.target.value))}>
@@ -489,6 +541,7 @@ function TeamDesk() {
                     {res.members.filter((m) => m.index > 1).map((m) => <option key={m.index} value={m.index}>{m.name} ({m.roll})</option>)}
                   </select>
                   <MemberFields m={nm} who="New member" set={(k, v) => setNm((x) => ({ ...x, [k]: v }))} />
+                  <ClashCheck teamId={id} email={email} m={nm} onReason={(w) => setClash((c) => ({ ...c, 0: w }))} />
                 </>
               )}
               <textarea className={inputCls} rows={2} placeholder="Reason for the change" value={reason} onChange={(e) => setReason(e.target.value)} />

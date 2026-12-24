@@ -9,7 +9,7 @@ import { FileModal, type FileData } from '../components/FileView';
 type Mem = { index: number; name: string; roll: string; branch: string; batch: string; year: string; section: string; phone: string; email: string; idCard: string; change?: string };
 type Chk = { state: 'ok' | 'resubmit' | 'resubmitted'; note?: string; by?: string; at?: string; mailed?: string };
 type T = { lab?: string; teamId: string; team: string; submittedAt: string; problemId: string; problemTitle: string; size: string; status: string; feePaid: boolean; paid?: boolean; mentor: string; mentorDept: string; ppt: string; folder: string; members: Mem[]; memberNote?: string; idCheck?: Record<string, Chk> };
-type Data = { name: string; teams: T[]; at: string; canEditContacts?: boolean; canEditLeader?: boolean; pending?: { teamId: string; type: string; details: Record<string, string> }[]; idCheckEnabled?: boolean; resultsPublished?: boolean; resultsShown?: boolean; labs?: { name: string; cap: number; note: string; teams: number; students: number }[] | null };
+type Data = { name: string; teams: T[]; at: string; canEditContacts?: boolean; directEdit?: boolean; canEditLeader?: boolean; editScope?: { paid?: boolean; shortlisted?: boolean; waitlisted?: boolean }; pending?: { teamId: string; type: string; details: Record<string, string> }[]; idCheckEnabled?: boolean; resultsPublished?: boolean; resultsShown?: boolean; labs?: { name: string; cap: number; note: string; teams: number; students: number }[] | null };
 const chkLabel = (c?: Chk) => (!c ? 'not checked' : c.state === 'ok' ? 'OK' : c.state === 'resubmit' ? (c.mailed ? 'asked to upload again (emailed)' : 'upload again — email waits for admin') : 'uploaded again — check again');
 const chkTone = (c?: Chk) => (!c ? 'text-slate-500' : c.state === 'ok' ? 'text-green-700' : c.state === 'resubmit' ? 'text-red-600' : 'text-amber-600');
 const KEY = 'sankalp2-desk';
@@ -170,7 +170,7 @@ export default function Desk() {
                         </tbody>
                       </table>
                     </div>
-                    {(d?.canEditContacts || d?.canEditLeader) && <DeskChange token={token} t={t} d={d} onDone={load} />}
+                    {((d?.canEditContacts && inScope(t, d)) || d?.canEditLeader) && <DeskChange token={token} t={t} d={d} onDone={load} />}
                   </div>
                 )}
               </li>
@@ -186,25 +186,33 @@ export default function Desk() {
   );
 }
 
+/** Admin can limit contact changes to paid / shortlisted / waitlisted teams (none ticked = every team). The server checks again. */
+function inScope(t: T, d: Data) {
+  const o = d.editScope ?? {}; if (!o.paid && !o.shortlisted && !o.waitlisted) return true;
+  return (!!o.paid && (t.feePaid || !!t.paid)) || (!!o.shortlisted && t.status === 'Shortlisted') || (!!o.waitlisted && t.status === 'Waitlisted');
+}
+
 /** Help desk: ask to change a member's email / phone, or the team leader. The admin approves before anything changes. */
 function DeskChange({ token, t, d, onDone }: { token: string; t: T; d: Data; onDone: () => void }) {
-  const [kind, setKind] = useState<'contact' | 'leader'>(d.canEditContacts ? 'contact' : 'leader');
+  const canContact = !!d.canEditContacts && inScope(t, d);
+  const [kind, setKind] = useState<'contact' | 'leader'>(canContact ? 'contact' : 'leader');
   const [idx, setIdx] = useState(0); const [email, setEmail] = useState(''); const [phone, setPhone] = useState(''); const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');
   const pend = (d.pending ?? []).filter((p) => p.teamId === t.teamId);
   const send = async () => {
     setMsg(''); setBusy(true);
     try { const r = await api({ action: 'viewerChangeReq', token, teamId: t.teamId, index: idx, kind, email, phone, reason }); if (!r.ok) throw new Error(r.error);
-      setMsg('Sent to the admin for approval. Nothing changes until the admin approves.'); setEmail(''); setPhone(''); setReason(''); onDone(); }
+      setMsg(kind === 'contact' && d.directEdit ? 'Saved. The new details are in the team record now.' : 'Sent to the admin for approval. Nothing changes until the admin approves.'); setEmail(''); setPhone(''); setReason(''); onDone(); }
     catch (e) { setMsg(e instanceof Error ? e.message : 'Could not send.'); } finally { setBusy(false); }
   };
   const box = 'rounded-lg border border-black/15 bg-white px-2 py-1.5 text-xs';
   return (
     <div className="mt-4 rounded-xl border-2 border-dashed border-ink/20 p-3 text-xs">
-      <p className="font-semibold">Ask the admin to change details</p>
+      <p className="font-semibold">{d.directEdit ? 'Edit details' : 'Ask the admin to change details'}</p>
+      {d.directEdit && <p className="mt-1 text-slate-600">You can change a member’s email and phone number directly. Every change is recorded with your name. A team leader change still needs the admin.</p>}
       {pend.map((p, i) => <p key={i} className="mt-1 rounded bg-amber-100 px-2 py-1 text-amber-800">Waiting for admin: {p.type} — {p.details.name}{p.details.email ? ` · email → ${p.details.email}` : ''}{p.details.phone ? ` · phone → ${p.details.phone}` : ''}</p>)}
       <div className="mt-2 flex flex-wrap gap-2">
-        {d.canEditContacts && <button onClick={() => setKind('contact')} className={`rounded-full border px-3 py-1 ${kind === 'contact' ? 'border-ink bg-ink text-snow' : 'border-black/20'}`}>Email / phone</button>}
+        {canContact && <button onClick={() => setKind('contact')} className={`rounded-full border px-3 py-1 ${kind === 'contact' ? 'border-ink bg-ink text-snow' : 'border-black/20'}`}>Email / phone</button>}
         {d.canEditLeader && <button onClick={() => setKind('leader')} className={`rounded-full border px-3 py-1 ${kind === 'leader' ? 'border-ink bg-ink text-snow' : 'border-black/20'}`}>Change team leader</button>}
       </div>
       <div className="mt-2 grid gap-2 sm:grid-cols-2">
@@ -216,7 +224,7 @@ function DeskChange({ token, t, d, onDone }: { token: string; t: T; d: Data; onD
           <input className={box} inputMode="numeric" placeholder="New phone (leave empty to keep)" value={phone} onChange={(e) => setPhone(e.target.value)} /></>}
         <input className={box + ' sm:col-span-2'} placeholder="Reason (for example: student says the email in the form is wrong)" value={reason} onChange={(e) => setReason(e.target.value)} />
       </div>
-      <button onClick={send} disabled={busy || !idx || !reason.trim()} className="mt-2 rounded-lg bg-ink px-3 py-1.5 font-semibold text-snow disabled:opacity-40">{busy ? <Loader2 size={12} className="inline animate-spin" /> : null} Send to admin for approval</button>
+      <button onClick={send} disabled={busy || !idx || !reason.trim()} className="mt-2 rounded-lg bg-ink px-3 py-1.5 font-semibold text-snow disabled:opacity-40">{busy ? <Loader2 size={12} className="inline animate-spin" /> : null} {kind === 'contact' && d.directEdit ? 'Save email / phone' : 'Send to admin for approval'}</button>
       {msg && <p className="mt-1 text-slate-600">{msg}</p>}
     </div>
   );

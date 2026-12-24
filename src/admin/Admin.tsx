@@ -68,8 +68,8 @@ type SumRow = { teamId: string; team: string; problemId: string; status: string;
  * The remaining teams go to the waitlist in order of marks. Marks are never shown on the website; the admin decides
  * whether each team's own marks are written in its result email.
  */
-type Show = { shortlist: boolean; waitlist: boolean; teamId: boolean; paid: boolean; teamStatus: boolean; marks: boolean; criteria: boolean };
-const SHOW_DEF: Show = { shortlist: true, waitlist: true, teamId: true, paid: false, teamStatus: true, marks: false, criteria: false };
+type Show = { shortlist: boolean; waitlist: boolean; teamId: boolean; paid: boolean; rank: boolean; teamStatus: boolean; marks: boolean; criteria: boolean };
+const SHOW_DEF: Show = { shortlist: true, waitlist: true, teamId: true, paid: false, rank: false, teamStatus: true, marks: false, criteria: false };
 const SHOW_KEYS = Object.keys(SHOW_DEF) as (keyof Show)[];
 const isOn = (v: unknown) => v === true || String(v) === 'true';
 /**
@@ -207,8 +207,8 @@ function PublishStep({ H, cfg, saveSettings, disabled, counts, sample }: { H: St
   const [show, setShow] = useState<Show>(Object.fromEntries(SHOW_KEYS.map((k) => [k, saved[k] === undefined ? SHOW_DEF[k] : saved[k] === true || String(saved[k]) === 'true'])) as Show);
   const [desk, setDesk] = useState(isOn(st.deskResults)); const [crew, setCrew] = useState(isOn(st.crewTeams));
   const [review, setReview] = useState(false); const [msg, setMsg] = useState('');
-  const opts: [keyof Show, string][] = [['shortlist', `Shortlisted teams list (${counts.sl})`], ['waitlist', `Waitlisted teams list (${counts.wl})`], ['teamId', 'Team ID in the lists'], ['paid', '✓ mark for teams whose fee is paid'], ['teamStatus', 'Teams can see their own result in Register → Team status']];
-  const fields = ['S.No', 'Team name', show.teamId && 'Team ID'].filter(Boolean) as string[];
+  const opts: [keyof Show, string][] = [['shortlist', `Shortlisted teams list (${counts.sl})`], ['waitlist', `Waitlisted teams list (${counts.wl})`], ['teamId', 'Team ID in the lists'], ['paid', '✓ mark for teams whose fee is paid'], ['rank', 'Round 1 rank in the lists and in Team status'], ['teamStatus', 'Teams can see their own result in Register → Team status']];
+  const fields = ['S.No', show.rank && 'Rank', 'Team name', show.teamId && 'Team ID'].filter(Boolean) as string[];
   const confirmPublish = async () => {
     await saveSettings({ ...st, resultsPublished: true, resultsShow: show, deskResults: desk, crewTeams: crew });
     setReview(false); setMsg('Results are now on the website with the options above.');
@@ -445,7 +445,7 @@ function Registrations({ call, cfg, saveSettings, saveKey }: { call: Call; cfg: 
 }
 
 /* --------------------------------------------------------------- Settings */
-type FieldDef = { k: string; l: string; type: 'datetime' | 'number' | 'text' | 'url' | 'bool' | 'image' | 'doc' | 'accounts'; hint?: string };
+type FieldDef = { k: string; l: string; type: 'datetime' | 'number' | 'text' | 'url' | 'bool' | 'image' | 'doc' | 'accounts' | 'scope'; hint?: string };
 const GROUPS: { title: string; fields: FieldDef[] }[] = [
   { title: 'Home page text', fields: [
     { k: 'tagline', l: 'Tagline', type: 'text' }, { k: 'datesLabel', l: 'Dates label', type: 'text' },
@@ -490,6 +490,7 @@ const GROUPS: { title: string; fields: FieldDef[] }[] = [
   { title: 'Help desk: ID card check (turn on after shortlisting)', fields: [
     { k: 'idCheckEnabled', l: 'Help desk can mark ID cards of shortlisted teams “OK” or “upload again”', type: 'bool', hint: 'The help desk sees ID cards view-only on /desk. Emails asking a student to upload the ID card again are sent by the admin (Payments → Emails waiting for you) after a check.' },
     { k: 'deskEditContacts', l: 'Help desk can ask to change a member’s email or phone number', type: 'bool', hint: 'The help desk enters the new email / phone with a reason on /desk. Nothing changes until you approve it in Change requests.' },
+    { k: 'deskEditScope', l: 'Help desk contact changes allowed for (none ticked = all teams)', type: 'scope', hint: 'Tick the teams whose email / phone the help desk may ask to change. Every change still needs your approval in Change requests.' },
     { k: 'deskEditLeader', l: 'Help desk can ask to change the team leader', type: 'bool', hint: 'The chosen member becomes the leader (their details move to the leader slot). Applied only after you approve it in Change requests.' },
   ] },
   { title: 'Consent forms (students of paid teams)', fields: [
@@ -557,6 +558,7 @@ function SettingsTab({ cfg, saveSettings, call }: { cfg: Cfg; saveSettings: (s: 
                 {fd.type === 'number' && <input type="number" className={inp + ' mt-1'} value={String(s[fd.k] ?? '')} onChange={(e) => set(fd.k, Number(e.target.value))} />}
                 {(fd.type === 'text' || fd.type === 'url') && <input className={inp + ' mt-1'} value={String(s[fd.k] ?? '')} onChange={(e) => set(fd.k, e.target.value)} placeholder={fd.type === 'url' ? 'https://…' : ''} />}
                 {fd.type === 'accounts' && <AccountsEdit value={s[fd.k]} onChange={(v) => set(fd.k, v)} />}
+                {fd.type === 'scope' && <ScopeEdit value={s[fd.k]} onChange={(v) => set(fd.k, v)} />}
                 {fd.type === 'bool' && <span className="mt-2 flex items-center gap-2 text-sm text-white"><input type="checkbox" className="h-5 w-5" checked={!!s[fd.k]} onChange={(e) => set(fd.k, e.target.checked)} />{s[fd.k] ? 'Yes' : 'No'}</span>}
                 {fd.type === 'doc' && (
                   <span className="mt-1 flex items-center gap-2">
@@ -881,7 +883,7 @@ function RequestsTab({ call, cfg, saveSettings }: { call: Call; cfg: Cfg; saveSe
               <div className="flex flex-wrap items-center gap-2 text-xs"><span className="font-mono">{q['Request ID']}</span><span className="rounded-full bg-white/10 px-2 py-0.5">{q['Type']}</span>
                 <span className={q['Status'] === 'Pending' ? 'text-amber-300' : q['Status'] === 'Approved' ? 'text-brand-lime' : 'text-red-300'}>{q['Status']}</span><span className="text-slate-500">{new Date(q['Requested at']).toLocaleString('en-IN')}</span></div>
               <p className="mt-2 font-semibold">{q['Team ID']} · {q['Team name']}</p>
-              <p className="mt-1 text-sm text-slate-300">{q['Type'] === 'Late payment' ? <>Pay the fee after the last date ({d.amount ? '₹' + d.amount : ''}). <span className="text-xs text-slate-400">· Approve = you give the team a number of hours to pay; the leader is emailed the QR code.</span></> : q['Type'] === 'PPT re-upload' ? <>Replace the Round 1 PPT. {d.oldPpt && <a href={d.oldPpt} target="_blank" rel="noopener noreferrer" className="text-brand-cyan underline">Current PPT</a>} <span className="text-xs text-slate-400">· Approve = the leader can upload a new PPT once; it replaces the current PPT, which is then deleted automatically.</span></> : q['Type'] === 'Team name' ? <>Rename to <b>{d.newName}</b></> : q['Type'] === 'Contact details' ? <>Help desk ({d.byDesk}): <b>{d.name}</b> ({d.roll}) — {d.email ? <>email {d.oldEmail || '—'} → <b>{d.email}</b> </> : null}{d.phone ? <>phone {d.oldPhone || '—'} → <b>{d.phone}</b></> : null}</> : q['Type'] === 'Team leader' ? <>Help desk ({d.byDesk}): make <b>{d.name}</b> ({d.roll}) the team leader in place of {d.oldLeader}</> : q['Type'] === 'Remove member' ? <>Remove <b>{d.oldMember?.name}</b> ({d.oldMember?.roll}) from the team <span className="text-xs text-slate-400">· The fee is worked out again for the smaller team; if the team already paid, a refund is your decision.</span></> : <>Replace <b>{d.oldMember?.name}</b> ({d.oldMember?.roll}) with <b>{d.newMember?.name}</b> ({d.newMember?.roll} · {d.newMember?.branch} · {d.newMember?.batch} · {d.newMember?.phone} · {d.newMember?.email}) {d.newMember?.idCard && <a href={d.newMember.idCard} target="_blank" rel="noopener noreferrer" className="text-brand-cyan underline">ID card</a>}</>}</p>
+              <p className="mt-1 text-sm text-slate-300">{q['Type'] === 'Late payment' ? <>Pay the fee after the last date ({d.amount ? '₹' + d.amount : ''}). <span className="text-xs text-slate-400">· Approve = you give the team a number of hours to pay; the leader is emailed the QR code.</span></> : q['Type'] === 'PPT re-upload' ? <>Replace the Round 1 PPT. {d.oldPpt && <a href={d.oldPpt} target="_blank" rel="noopener noreferrer" className="text-brand-cyan underline">Current PPT</a>} <span className="text-xs text-slate-400">· Approve = the leader can upload a new PPT once; it replaces the current PPT, which is then deleted automatically.</span></> : q['Type'] === 'Team name' ? <>Rename to <b>{d.newName}</b></> : q['Type'] === 'Member changes' ? <>{(d.changes ?? []).map((c: { action: string; oldMember: { name: string; roll: string }; newMember?: { name: string; roll: string; branch: string; year: string; phone: string; email: string; idCard?: string } }, i: number) => <span key={i} className="block">{c.action === 'remove' ? <>Remove <b>{c.oldMember.name}</b> ({c.oldMember.roll})</> : <>Replace <b>{c.oldMember.name}</b> ({c.oldMember.roll}) with <b>{c.newMember?.name}</b> ({c.newMember?.roll} · {c.newMember?.branch} · {c.newMember?.year} · {c.newMember?.phone} · {c.newMember?.email}){c.newMember?.idCard ? <> · <a href={c.newMember.idCard} target="_blank" rel="noreferrer" className="underline">ID card</a></> : null}</>}</span>)}<span className="text-xs text-slate-400">All changes are applied together. The fee is worked out again for the new team size; if the team already paid, a refund is your decision.</span></> : q['Type'] === 'Contact details' ? <>Help desk ({d.byDesk}): <b>{d.name}</b> ({d.roll}) — {d.email ? <>email {d.oldEmail || '—'} → <b>{d.email}</b> </> : null}{d.phone ? <>phone {d.oldPhone || '—'} → <b>{d.phone}</b></> : null}</> : q['Type'] === 'Team leader' ? <>Help desk ({d.byDesk}): make <b>{d.name}</b> ({d.roll}) the team leader in place of {d.oldLeader}</> : q['Type'] === 'Remove member' ? <>Remove <b>{d.oldMember?.name}</b> ({d.oldMember?.roll}) from the team <span className="text-xs text-slate-400">· The fee is worked out again for the smaller team; if the team already paid, a refund is your decision.</span></> : <>Replace <b>{d.oldMember?.name}</b> ({d.oldMember?.roll}) with <b>{d.newMember?.name}</b> ({d.newMember?.roll} · {d.newMember?.branch} · {d.newMember?.batch} · {d.newMember?.phone} · {d.newMember?.email}) {d.newMember?.idCard && <a href={d.newMember.idCard} target="_blank" rel="noopener noreferrer" className="text-brand-cyan underline">ID card</a>}</>}</p>
               <p className="mt-1 text-xs text-slate-400">Reason: {q['Reason']}{q['Admin note'] ? ` · Note: ${q['Admin note']}` : ''}</p>
               {q['Status'] === 'Pending' && <div className="mt-3 flex gap-2"><button onClick={() => decide(q, true)} className="btn-primary !px-4 !py-1.5 text-xs">{q['Type'] === 'PPT re-upload' ? 'Approve (allow one upload)' : q['Type'] === 'Late payment' ? 'Approve (give time to pay)' : 'Approve & apply'}</button><button onClick={() => decide(q, false)} className="btn-ghost !px-4 !py-1.5 text-xs">Reject</button></div>}
             </div>
@@ -1593,6 +1595,20 @@ function AccountsEdit({ value, onChange }: { value: unknown; onChange: (v: { pay
       <button type="button" onClick={(e) => { stop(e); onChange([...list, { payee: '', upiId: '', label: '' }]); }} className="rounded-lg border border-white/20 px-3 py-1.5 text-xs text-white">+ Add another QR code</button>
       {msg && <p className="text-[11px] text-sky-300">{msg}</p>}
       <p className="text-[11px] text-slate-500">Press Save settings after adding or changing accounts.</p>
+    </div>
+  );
+}
+
+/** Settings: which teams the help desk may ask contact changes for. */
+function ScopeEdit({ value, onChange }: { value: unknown; onChange: (v: Record<string, boolean>) => void }) {
+  const v = (value && typeof value === 'object' ? value : {}) as Record<string, boolean>;
+  return (
+    <div className="mt-1 flex flex-wrap gap-3 text-sm" onClick={(e) => e.preventDefault()}>
+      {([['paid', 'Paid teams'], ['shortlisted', 'Shortlisted teams'], ['waitlisted', 'Waitlisted teams']] as const).map(([k, l]) => (
+        <span key={k} className="inline-flex cursor-pointer items-center gap-1.5" onClick={(e) => { e.stopPropagation(); onChange({ ...v, [k]: !(v[k] === true || String(v[k]) === 'true') }); }}>
+          <input type="checkbox" readOnly checked={v[k] === true || String(v[k]) === 'true'} /> {l}
+        </span>
+      ))}
     </div>
   );
 }

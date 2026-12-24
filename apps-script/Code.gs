@@ -58,7 +58,7 @@ const DEFAULT_CHECKPOINTS = [
   { id: 'final', title: 'Final code push (GitHub link)', opensAt: '2027-01-09T10:00:00+05:30', dueAt: '2027-01-09T14:15:00+05:30', final: true },
 ];
 const PRIVATE_SETTINGS = ['whatsappShortlisted', 'whatsappWaitlisted', 'paymentLink', 'financeCanEmail', 'crewNotice',
-  'autoMoveUnpaid', 'autoOfferLeft', 'autoOfferHours', 'venueDesk', 'venueCrew', 'facultyEnabled', 'facultyTeams', 'facultyCrew', 'facultyNotice', 'crewConsentEnabled', 'crewConsentDueAt', 'deskEditContacts', 'deskEditLeader', 'consentParentEdit', 'venueTeams'];
+  'autoMoveUnpaid', 'autoOfferLeft', 'autoOfferHours', 'venueDesk', 'venueCrew', 'facultyEnabled', 'facultyTeams', 'facultyCrew', 'facultyNotice', 'crewConsentEnabled', 'crewConsentDueAt', 'deskEditContacts', 'deskEditLeader', 'consentParentEdit', 'venueTeams', 'deskEditScope'];
 
 /* =================================================================== SETUP */
 
@@ -594,6 +594,37 @@ function cleanMember_(m) {
     year: clean_(m.year, 10), section: clean_(m.section, 10), phone: clean_(m.phone, 15).replace(/\D/g, ''), email: clean_(m.email, 120).toLowerCase(),
   };
 }
+/**
+ * Cross-check a person who is to join team `teamId` (replacement) against every other registered team:
+ * same roll number or college email. Returns the reason to show, or '' when the person is free.
+ * A shortlisted team cannot take a member of a waitlisted team (that would let a waitlisted student skip the queue).
+ */
+function memberClash_(m, teamId) {
+  const roll = String(m.roll || '').toUpperCase(), email = String(m.email || '').toLowerCase();
+  const mine = regs_().find((x) => x['Team ID'] === teamId) || {};
+  for (const x of regs_()) {
+    const same = x['Team ID'] === teamId;
+    for (const y of members_(x)) {
+      const hit = roll && String(y.roll).toUpperCase() === roll ? 'roll number ' + roll : email && String(y.email).toLowerCase() === email ? 'email ' + email : '';
+      if (!hit) continue;
+      if (same) return 'This person (' + hit + ') is already in your team.';
+      const st = x['Status'] || 'Submitted';
+      if (st === 'Waitlisted' && mine['Status'] === 'Shortlisted') return 'Not allowed: this student (' + hit + ') is a member of a waitlisted team. A shortlisted team cannot replace its member with a student from a waitlisted team. Waitlisted teams get seats only in the order of Round 1 marks.';
+      if (st === 'Waitlisted') return 'Not allowed: this student (' + hit + ') is a member of a waitlisted team. A student can be in only one team.';
+      if (st === 'Shortlisted') return 'Not allowed: this student (' + hit + ') is already a member of another shortlisted team. A student can be in only one team.';
+      return 'Not allowed: this student (' + hit + ') is already registered in another team. A student can be in only one team.';
+    }
+  }
+  return '';
+}
+/** Live check from the change form: leader's Team ID + email, and the new person's roll / email / phone. */
+function checkNewMember_(b) {
+  const r = findTeam_(b.teamId, b.email);
+  if (!r || String(r['M1 Email']).toLowerCase() !== clean_(b.email, 120).toLowerCase()) return { ok: false, error: 'Only the team leader can check this.' };
+  const m = cleanMember_(b.member || {});
+  const why = memberClash_(m, r['Team ID']);
+  return { ok: true, free: !why, reason: why };
+}
 function memberError_(m, label) {
   if (!m.name || !m.roll || !m.branch || !m.batch || !m.year) return label + ': fill in all details.';
   if (!/^[6-9]\d{9}$/.test(m.phone)) return label + ': enter a valid 10-digit mobile number.';
@@ -677,7 +708,7 @@ function publicConfig_() {
     // Serial number, team name and Team ID only, in the order of the Round 1 marks (the shortlisting order), so the
     // waitlist shows who comes next. No problem statement, leader or marks on the website.
     const all = byRank_(regs_());
-    const row = (r, i) => { const o = { sno: i + 1, team: r['Team name'] }; if (sh.teamId) o.teamId = r['Team ID']; if (sh.paid) o.paid = r['Fee paid'] === true; return o; };
+    const row = (r, i) => { const o = { sno: i + 1, team: r['Team name'] }; if (sh.teamId) o.teamId = r['Team ID']; if (sh.paid) o.paid = r['Fee paid'] === true; if (sh.rank && Number(r['Round 1 rank'])) o.rank = Number(r['Round 1 rank']); return o; };
     res.config.resultsShow = sh;
     if (sh.shortlist) res.config.shortlist = all.filter((r) => r['Status'] === 'Shortlisted').map(row);
     if (sh.waitlist) res.config.waitlist = all.filter((r) => r['Status'] === 'Waitlisted').map(row);
@@ -716,6 +747,7 @@ function status_(teamId, email) {
   if (published && st === 'Waitlisted') res.whatsapp = s.whatsappWaitlisted || '';
   if (published && st === 'Waitlisted') { const wl = byRank_(regs_().filter((x) => x['Status'] === 'Waitlisted')); res.waitlistPosition = wl.findIndex((x) => x['Team ID'] === r['Team ID']) + 1; }
   const sh = resultsShow_(s);
+  if (published && sh.rank && Number(r['Round 1 rank'])) { res.rank = Number(r['Round 1 rank']); res.rankOf = regs_().filter((x) => Number(x['Round 1 rank'])).length; }
   if (published && sh.marks) {
     const sc = r1Score_(r);
     if (sc != null) res.marks = { total: sc, max: criteria_().round1.items.reduce((a, x) => a + Number(x[1]), 0),
@@ -741,6 +773,7 @@ function doPost(e) {
     // public
     if (a === 'register') { lock.waitLock(25000); return out_(register_(b)); }
     if (a === 'requestChange') { lock.waitLock(25000); return out_(requestChange_(b)); }
+    if (a === 'checkNewMember') return out_(checkNewMember_(b));
     if (a === 'requestPpt') { lock.waitLock(25000); return out_(requestPpt_(b)); }
     if (a === 'uploadPpt') { lock.waitLock(25000); return out_(uploadPpt_(b)); }
     if (a === 'paySubmit') { lock.waitLock(25000); return out_(paySubmit_(b)); }
@@ -965,9 +998,29 @@ function resendRegEmails_() {
 /* ========================================================= CHANGE REQUEST */
 
 const REMOVE_TYPE = 'Remove member';
+const MULTI_TYPE = 'Member changes';   // several removals / replacements in one request
 const CONTACT_TYPE = 'Contact details';  // raised by the help desk; applied only after the admin approves
 const LEADER_TYPE = 'Team leader';       // raised by the help desk (if the admin allows it); applied only after the admin approves
 /** Swaps two member slots (all member columns and every per-member record), e.g. to make member i the team leader. */
+/** Removes member slot d.memberIndex (same steps as an approved "Remove member" request). */
+function applyRemove_(r, d) {
+  const all = members_(r);
+  MF.forEach((f) => setCell_(SH.REG, REG_HEADERS, r._row, 'M' + d.memberIndex + ' ' + f, ''));
+  setCell_(SH.REG, REG_HEADERS, r._row, 'All roll numbers', String(r['All roll numbers']).split(',').map((y) => y.trim()).filter((x) => x && x !== d.oldMember.roll).join(', '));
+  setCell_(SH.REG, REG_HEADERS, r._row, 'Team size', all.length - 1);
+  const mc = mchg_(r); delete mc['M' + d.memberIndex]; mc.removed = (mc.removed || []).concat([{ name: d.oldMember.name, roll: d.oldMember.roll, at: new Date().toISOString() }]);
+  setCell_(SH.REG, REG_HEADERS, r._row, 'Member changes (JSON)', JSON.stringify(mc));
+  resetSlot_(r, Number(d.memberIndex));
+}
+/** Puts d.newMember into slot d.memberIndex (same steps as an approved "Member" request). */
+function applyReplace_(r, d) {
+  MKEYS.forEach((k, j) => setCell_(SH.REG, REG_HEADERS, r._row, 'M' + d.memberIndex + ' ' + MF[j], k === 'phone' ? "'" + d.newMember[k] : d.newMember[k]));
+  setCell_(SH.REG, REG_HEADERS, r._row, 'All roll numbers', String(r['All roll numbers']).split(',').map((y) => y.trim()).map((x) => (x === d.oldMember.roll ? d.newMember.roll : x)).join(', '));
+  const mc = mchg_(r); const prev = mc['M' + d.memberIndex];
+  mc['M' + d.memberIndex] = { tag: 'new member', replaced: prev && prev.replaced ? prev.replaced : { name: d.oldMember.name, roll: d.oldMember.roll }, at: new Date().toISOString() };
+  setCell_(SH.REG, REG_HEADERS, r._row, 'Member changes (JSON)', JSON.stringify(mc));
+  resetSlot_(r, Number(d.memberIndex));
+}
 function swapSlots_(r, a, b) {
   const va = MF.map((f) => r['M' + a + ' ' + f]), vb = MF.map((f) => r['M' + b + ' ' + f]);
   MF.forEach((f, j) => { const x = f === 'Phone' ? (v) => (v ? "'" + String(v).replace(/^'/, '') : '') : (v) => v;
@@ -979,6 +1032,11 @@ function swapSlots_(r, a, b) {
   });
 }
 /** Help desk: propose a new email / phone for a member, or a new team leader. Nothing changes until the admin approves (Change requests). */
+/** Which teams the help desk may ask contact changes for: any mix of paid / shortlisted / waitlisted (none ticked = all teams). */
+function deskScope_(s) { const o = s.deskEditScope && typeof s.deskEditScope === 'object' ? s.deskEditScope : {}; return { paid: truthy_(o.paid), shortlisted: truthy_(o.shortlisted), waitlisted: truthy_(o.waitlisted) }; }
+function deskScopeOk_(r, s) { const o = deskScope_(s); if (!o.paid && !o.shortlisted && !o.waitlisted) return true;
+  return (o.paid && isPaid_(r)) || (o.shortlisted && r['Status'] === 'Shortlisted') || (o.waitlisted && r['Status'] === 'Waitlisted'); }
+function deskScopeText_(s) { const o = deskScope_(s); return [o.paid && 'paid', o.shortlisted && 'shortlisted', o.waitlisted && 'waitlisted'].filter(Boolean).join(' / ') || 'all'; }
 function viewerChangeReq_(b) {
   let v; try { v = viewer_(b.token); } catch (e) { return { ok: false, error: e.message, expired: true }; }
   const s = settings_(); const r = regs_().find((x) => x['Team ID'] === String(b.teamId)); if (!r) return { ok: false, error: 'Team not found.' };
@@ -990,12 +1048,23 @@ function viewerChangeReq_(b) {
     if (m.index === 1) return { ok: false, error: 'This member is already the team leader.' };
     type = LEADER_TYPE; details = { memberIndex: m.index, roll: m.roll, name: m.name, oldLeader: (members_(r)[0] || {}).name || '', byDesk: v.name };
   } else {
-    if (!truthy_(s.deskEditContacts)) return { ok: false, error: 'The admin has not allowed the help desk to change contact details.' };
+    if (!truthy_(s.deskEditContacts) && v.editContacts !== true) return { ok: false, error: 'The admin has not allowed the help desk to change contact details.' };
+    if (!deskScopeOk_(r, s)) return { ok: false, error: 'The admin has allowed contact changes only for ' + deskScopeText_(s) + ' teams.' };
     const email = clean_(b.email, 120).toLowerCase(), phone = clean_(b.phone, 15).replace(/\D/g, '');
     if (!email && !phone) return { ok: false, error: 'Enter the new email or the new phone number.' };
     if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { ok: false, error: 'That email does not look right.' };
     if (phone && !/^[6-9]\d{9}$/.test(phone)) return { ok: false, error: 'Enter a valid 10-digit mobile number.' };
+    if (email && email !== String(m.email).toLowerCase() && regs_().some((x) => members_(x).some((y) => String(y.email).toLowerCase() === email))) return { ok: false, error: 'This email is already used by another student. Each student needs their own email.' };
     type = CONTACT_TYPE; details = { memberIndex: m.index, roll: m.roll, name: m.name, email, phone, oldEmail: m.email, oldPhone: m.phone.replace(/^'/, ''), byDesk: v.name };
+    if (v.editContacts === true) {
+      // The admin gave this login the right to edit email / phone directly: apply now and keep a record in Change requests.
+      if (email) setCell_(SH.REG, REG_HEADERS, r._row, 'M' + m.index + ' Email', email);
+      if (phone) setCell_(SH.REG, REG_HEADERS, r._row, 'M' + m.index + ' Phone', "'" + phone);
+      details.direct = true;
+      const id0 = 'REQ-' + r['Team ID'] + '-' + Utilities.getUuid().slice(0, 4).toUpperCase();
+      addRow_(SH.REQ, [id0, r['Team ID'], r['Team name'], type, JSON.stringify(details), reason + ' (help desk: ' + v.name + ')', 'Approved', new Date(), new Date(), 'Edited directly by help desk (' + v.name + ')']);
+      return { ok: true, requestId: id0, direct: true };
+    }
   }
   if (table_(SH.REQ, REQ_HEADERS).some((q) => q['Team ID'] === r['Team ID'] && q['Status'] === 'Pending' && q['Type'] === type)) return { ok: false, error: 'A ' + type.toLowerCase() + ' change for this team is already waiting for the admin.' };
   const id = 'REQ-' + r['Team ID'] + '-' + Utilities.getUuid().slice(0, 4).toUpperCase();
@@ -1032,8 +1101,7 @@ function requestChange_(b) {
     const m = cleanMember_(b.member || {});
     const er = memberError_(m, 'New member'); if (er) return { ok: false, error: er };
     if (!b.idCard || !b.idCard.data) return { ok: false, error: 'Upload the new member’s college ID card.' };
-    const used = new Set(regs_().flatMap((x) => String(x['All roll numbers']).split(',').map((y) => y.trim())));
-    if (used.has(m.roll)) return { ok: false, error: 'Roll number ' + m.roll + ' is already in a team.' };
+    const why = memberClash_(m, r['Team ID']); if (why) return { ok: false, error: why };
     const folder = DriveApp.getFolderById(fileId_(r['Team folder']));
     m.idCard = saveFile_(folder, b.idCard, r['Team ID'] + '_ID_change_' + m.roll, ['jpg', 'jpeg', 'png', 'webp', 'pdf'], MAX_ID_MB).getUrl();
     details = { memberIndex: idx, oldMember: { name: cur.name, roll: cur.roll }, newMember: m };
@@ -1043,13 +1111,35 @@ function requestChange_(b) {
     if (!cur || idx === 1) return { ok: false, error: 'Choose a member to remove (the leader cannot be removed).' };
     if (all.length - 1 < MIN_MEMBERS) return { ok: false, error: 'A team needs at least ' + MIN_MEMBERS + ' members, so no one can be removed.' };
     details = { memberIndex: idx, oldMember: { name: cur.name, roll: cur.roll } };
+  } else if (b.type === 'multi') {
+    // Several member changes in one request (remove some, replace others). At least MIN_MEMBERS must remain.
+    const all = members_(r); const list = Array.isArray(b.changes) ? b.changes : [];
+    if (!list.length) return { ok: false, error: 'Choose at least one member to remove or replace.' };
+    const seen = {}; const used = new Set(regs_().flatMap((x) => String(x['All roll numbers']).split(',').map((y) => y.trim())));
+    const changes = []; let removes = 0;
+    for (const c of list) {
+      const idx = Number(c.memberIndex); const cur = all.find((m) => m.index === idx);
+      if (!cur || idx === 1) return { ok: false, error: 'The team leader cannot be removed or replaced here.' };
+      if (seen[idx]) return { ok: false, error: 'Each member can be changed only once in a request.' }; seen[idx] = 1;
+      if (c.action === 'remove') { removes++; changes.push({ memberIndex: idx, action: 'remove', oldMember: { name: cur.name, roll: cur.roll } }); continue; }
+      if (c.action !== 'replace') return { ok: false, error: 'Choose remove or replace for each member.' };
+      const m = cleanMember_(c.member || {}); const er = memberError_(m, 'New member in place of ' + cur.name); if (er) return { ok: false, error: er };
+      if (!c.idCard || !c.idCard.data) return { ok: false, error: 'Upload the college ID card of the new member in place of ' + cur.name + '.' };
+      const why = memberClash_(m, r['Team ID']); if (why) return { ok: false, error: 'In place of ' + cur.name + ': ' + why };
+      if (used.has('n:' + m.roll) || used.has('e:' + m.email)) return { ok: false, error: 'The same new person is entered twice.' }; used.add('n:' + m.roll); used.add('e:' + m.email);
+      changes.push({ memberIndex: idx, action: 'replace', oldMember: { name: cur.name, roll: cur.roll }, newMember: m, _id: c.idCard });
+    }
+    if (all.length - removes < MIN_MEMBERS) return { ok: false, error: 'A team needs at least ' + MIN_MEMBERS + ' members. With these removals only ' + (all.length - removes) + ' would remain.' };
+    const folder = DriveApp.getFolderById(fileId_(r['Team folder']));
+    changes.forEach((c) => { if (c._id) { c.newMember.idCard = saveFile_(folder, c._id, r['Team ID'] + '_ID_change_' + c.newMember.roll, ['jpg', 'jpeg', 'png', 'webp', 'pdf'], MAX_ID_MB).getUrl(); delete c._id; } });
+    details = { changes };
   } else return { ok: false, error: 'Choose what to change.' };
 
   const id = 'REQ-' + r['Team ID'] + '-' + Utilities.getUuid().slice(0, 4).toUpperCase();
-  addRow_(SH.REQ, [id, r['Team ID'], r['Team name'], b.type === 'name' ? 'Team name' : b.type === 'remove' ? REMOVE_TYPE : 'Member', JSON.stringify(details), reason, 'Pending', new Date(), '', '']);
+  addRow_(SH.REQ, [id, r['Team ID'], r['Team name'], b.type === 'name' ? 'Team name' : b.type === 'remove' ? REMOVE_TYPE : b.type === 'multi' ? MULTI_TYPE : 'Member', JSON.stringify(details), reason, 'Pending', new Date(), '', '']);
   setCell_(SH.REG, REG_HEADERS, r._row, 'Modification', 'Requested (' + id + ')');
   mail_(emailsOf_(r), 'SANKALP 2.0 — Change request received · ' + r['Team ID'], 'Change request received',
-    '<p>Dear team,</p>' + teamHead_(r) + '<p>Your request <b>' + id + '</b> (' + (b.type === 'name' ? 'team name → <b>' + esc_(details.newName) + '</b>' : b.type === 'remove' ? 'remove member <b>' + esc_(details.oldMember.name) + '</b>' : 'replace member ' + esc_(details.oldMember.name) + ' with <b>' + esc_(details.newMember.name) + '</b>') + ') is waiting for approval. Nothing changes until the organisers approve it.</p>');
+    '<p>Dear team,</p>' + teamHead_(r) + '<p>Your request <b>' + id + '</b> (' + (b.type === 'name' ? 'team name → <b>' + esc_(details.newName) + '</b>' : b.type === 'multi' ? details.changes.map((c) => (c.action === 'remove' ? 'remove <b>' + esc_(c.oldMember.name) + '</b>' : 'replace <b>' + esc_(c.oldMember.name) + '</b> with <b>' + esc_(c.newMember.name) + '</b>')).join(', ') : b.type === 'remove' ? 'remove member <b>' + esc_(details.oldMember.name) + '</b>' : 'replace member ' + esc_(details.oldMember.name) + ' with <b>' + esc_(details.newMember.name) + '</b>') + ') is waiting for approval. Nothing changes until the organisers approve it.</p>');
   return { ok: true, requestId: id };
 }
 
@@ -1069,6 +1159,13 @@ function decideRequest_(b) {
       if (nameTaken_(d.newName, r['Team ID'])) return { ok: false, error: 'That team name is now taken by another team.' };
       setCell_(SH.REG, REG_HEADERS, r._row, 'Team name', d.newName);
       r['Team name'] = d.newName;
+    } else if (q['Type'] === MULTI_TYPE) {
+      const all = members_(r); const ch = d.changes || [];
+      for (const c of ch) { const cur = all.find((m) => m.index === Number(c.memberIndex)); if (!cur || cur.roll !== c.oldMember.roll) return { ok: false, error: c.oldMember.name + ' is no longer in that place in the team.' }; }
+      if (all.length - ch.filter((c) => c.action === 'remove').length < MIN_MEMBERS) return { ok: false, error: 'The team would have fewer than ' + MIN_MEMBERS + ' members.' };
+      const used = new Set(regs_().filter((x) => x['Team ID'] !== r['Team ID']).flatMap((x) => String(x['All roll numbers']).split(',').map((y) => y.trim())));
+      for (const c of ch) if (c.action === 'replace') { const why = memberClash_(c.newMember, r['Team ID']); if (why) return { ok: false, error: c.newMember.name + ': ' + why }; }
+      ch.forEach((c) => { const t = regs_().find((x) => x['Team ID'] === r['Team ID']); (c.action === 'remove' ? applyRemove_ : applyReplace_)(t, c); });
     } else if (q['Type'] === CONTACT_TYPE) {
       const m = members_(r).find((x) => x.index === Number(d.memberIndex));
       if (!m || m.roll !== d.roll) return { ok: false, error: 'That member is no longer in the team.' };
@@ -1092,6 +1189,7 @@ function decideRequest_(b) {
     } else {
       const used = new Set(regs_().filter((x) => x['Team ID'] !== r['Team ID']).flatMap((x) => String(x['All roll numbers']).split(',').map((y) => y.trim())));
       if (used.has(d.newMember.roll)) return { ok: false, error: 'The new roll number is now in another team.' };
+      const why = memberClash_(d.newMember, r['Team ID']); if (why) return { ok: false, error: d.newMember.name + ': ' + why };
       MKEYS.forEach((k, j) => setCell_(SH.REG, REG_HEADERS, r._row, 'M' + d.memberIndex + ' ' + MF[j], k === 'phone' ? "'" + d.newMember[k] : d.newMember[k]));
       const rolls = String(r['All roll numbers']).split(',').map((y) => y.trim()).map((x) => (x === d.oldMember.roll ? d.newMember.roll : x));
       setCell_(SH.REG, REG_HEADERS, r._row, 'All roll numbers', rolls.join(', '));
@@ -1585,7 +1683,7 @@ function scoreSummary_(round) {
 
 /* ---------- Round 1 results: (1) statuses (applyShortlist), (2) website, (3) emails — three separate steps, each
  * confirmed by the admin. Help desk and crew see results only when the admin allows it (off by default). */
-const RESULTS_SHOW_DEFAULT = { shortlist: true, waitlist: true, teamId: true, paid: false, teamStatus: true, marks: false, criteria: false };
+const RESULTS_SHOW_DEFAULT = { shortlist: true, waitlist: true, teamId: true, paid: false, rank: false, teamStatus: true, marks: false, criteria: false };
 function resultsShow_(s) { const o = Object.assign({}, RESULTS_SHOW_DEFAULT, (s || settings_()).resultsShow || {}); Object.keys(o).forEach((k) => { o[k] = o[k] === true || String(o[k]) === 'true'; }); return o; }
 function publishResults_(b) {
   const cfg = getConfig_(); const st = cfg.settings || {};
@@ -1998,7 +2096,7 @@ function MIGRATE() {
  * details on /desk, but cannot change anything. Passwords are stored only as salted hashes.
  */
 const viewers_ = () => (getConfig_().viewers || []);
-function listViewers_() { return { ok: true, viewers: viewers_().map((v) => ({ username: v.username, name: v.name, active: v.active !== false, created: v.created })) }; }
+function listViewers_() { return { ok: true, viewers: viewers_().map((v) => ({ username: v.username, name: v.name, active: v.active !== false, created: v.created, editContacts: v.editContacts === true })) }; }
 function saveViewer_(b) {
   const u = clean_(b.username, 40).toLowerCase().replace(/[^a-z0-9._-]/g, '');
   if (u.length < 3) return { ok: false, error: 'Username: at least 3 letters or numbers.' };
@@ -2006,6 +2104,7 @@ function saveViewer_(b) {
   if (!ex && String(b.password || '').length < 6) return { ok: false, error: 'Password: at least 6 characters.' };
   const v = ex || { username: u, created: new Date().toISOString() };
   v.name = clean_(b.name, 80) || v.name || u; v.active = b.active !== false;
+  if (b.editContacts !== undefined) v.editContacts = truthy_(b.editContacts); // admin-only: this login may edit email / phone directly
   if (b.password) { if (String(b.password).length < 6) return { ok: false, error: 'Password: at least 6 characters.' }; v.salt = Utilities.getUuid().slice(0, 8); v.hash = hash_(v.salt, String(b.password)); }
   if (!ex) list.push(v);
   setConfigKey_('viewers', list);
@@ -2032,10 +2131,10 @@ function viewerData_(b) {
     ppt: '', folder: '', paid: show && isPaid_(r), idCheck: show ? idChecks_(r) : {}, lab: labs ? (labs.assign[r['Team ID']] || '') : '',
     members: members_(r).map((m) => ({ index: m.index, name: m.name, roll: m.roll, branch: m.branch, batch: m.batch, year: m.year, section: m.section, phone: m.phone.replace(/^'/, ''), email: m.email, idCard: m.idCard ? 'inline' : '', change: m.change || '' })), memberNote: memberNote_(r),
   }));
-  const s = settings_();
-  return { ok: true, name: (viewers_().find((v) => v.username === u) || {}).name || u, teams, at: new Date().toISOString(),
+  const s = settings_(); const me = viewers_().find((v) => v.username === u) || {};
+  return { ok: true, name: me.name || u, teams, at: new Date().toISOString(),
     idCheckEnabled: show && truthy_(s.idCheckEnabled), resultsPublished: !!s.resultsPublished, resultsShown: show, labs: labs ? venueLabs_() : null,
-    canEditContacts: truthy_(s.deskEditContacts), canEditLeader: truthy_(s.deskEditLeader),
+    canEditContacts: truthy_(s.deskEditContacts) || me.editContacts === true, directEdit: me.editContacts === true, canEditLeader: truthy_(s.deskEditLeader), editScope: deskScope_(s),
     pending: table_(SH.REQ, REQ_HEADERS).filter((q) => q['Status'] === 'Pending' && (q['Type'] === CONTACT_TYPE || q['Type'] === LEADER_TYPE)).map((q) => ({ teamId: q['Team ID'], type: q['Type'], details: (() => { try { return JSON.parse(q['Details (JSON)']); } catch (e) { return {}; } })() })) };
 }
 

@@ -14,7 +14,8 @@ import { fmtDay, splitDuration, t } from '../lib/time';
 function Table({ rows, kind }: { rows: TeamRow[]; kind: 'Shortlisted' | 'Waitlisted' }) {
   const [q, setQ] = useState('');
   const hasId = rows.some((r) => r.teamId);
-  const grid = { gridTemplateColumns: hasId ? '4rem 1fr 9rem' : '4rem 1fr' };
+  const hasRank = rows.some((r) => r.rank);
+  const grid = { gridTemplateColumns: ['4rem', hasRank && '4.5rem', '1fr', hasId && '9rem'].filter(Boolean).join(' ') };
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
     return rows.map((r, i) => ({ ...r, n: r.sno ?? i + 1 })).filter((r) => !s || `${r.team} ${r.teamId ?? ''}`.toLowerCase().includes(s));
@@ -28,12 +29,13 @@ function Table({ rows, kind }: { rows: TeamRow[]; kind: 'Shortlisted' | 'Waitlis
       </label>
       <div className="mt-4 overflow-hidden rounded-2xl border border-white/10">
         <div style={grid} className="grid gap-3 border-b border-white/10 bg-white/5 px-5 py-3 font-mono text-[11px] uppercase tracking-wider text-slate-400">
-          <span>S.No</span><span>Team name</span>{hasId && <span>Team ID</span>}
+          <span>S.No</span>{hasRank && <span>Rank</span>}<span>Team name</span>{hasId && <span>Team ID</span>}
         </div>
         <ul className="max-h-[520px] divide-y divide-white/5 overflow-y-auto">
           {list.map((r) => (
             <motion.li key={r.n} initial={{ opacity: 0 }} animate={{ opacity: 1 }} style={grid} className="grid items-center gap-3 px-5 py-3.5 text-sm transition hover:bg-white/[0.04]">
               <span className="font-mono text-slate-500">{String(r.n).padStart(2, '0')}</span>
+              {hasRank && <span className="font-mono text-sm font-semibold text-brand-yellow">{r.rank ? '#' + r.rank : '—'}</span>}
               <span className="flex min-w-0 items-center gap-2 font-semibold text-white">
                 <span className="truncate">{r.team}</span>
                 {kind === 'Shortlisted' && r.paid && <CheckCircle2 size={14} className="shrink-0 text-brand-lime" aria-label="Confirmed" />}

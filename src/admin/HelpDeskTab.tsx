@@ -97,7 +97,7 @@ function HelpPanel({ cfg, saveKey, team }: { cfg: Cfg; saveKey: SaveKey; team: T
   );
 }
 
-type V = { username: string; name: string; active: boolean; created?: string };
+type V = { username: string; name: string; active: boolean; created?: string; editContacts?: boolean };
 function Viewers({ call }: { call: Call }) {
   const [list, setList] = useState<V[]>([]); const [f, setF] = useState({ username: '', name: '', password: '' }); const [msg, setMsg] = useState('');
   const load = useCallback(async () => { const r = await call<{ viewers: V[] }>({ action: 'listViewers' }); if (r) setList(r.viewers); }, [call]);
@@ -105,12 +105,13 @@ function Viewers({ call }: { call: Call }) {
   const add = async () => { const r = await call({ action: 'saveViewer', ...f }); if (r) { setMsg(`Login created for ${f.username}. Share the username and password privately.`); setF({ username: '', name: '', password: '' }); load(); } };
   const reset = async (v: V) => { const pw = await askPassword(`New password for ${v.username} (at least 6 characters):`); if (!pw) return; if (await call({ action: 'saveViewer', username: v.username, name: v.name, password: pw, active: v.active })) setMsg('Password changed.'); };
   const toggle = async (v: V) => { if (await call({ action: 'saveViewer', username: v.username, name: v.name, active: !v.active })) load(); };
+  const editRight = async (v: V) => { if (!v.editContacts && !confirm(`Allow ${v.name} (${v.username}) to edit students’ email addresses and phone numbers directly? Every change is recorded with their name.`)) return; if (await call({ action: 'saveViewer', username: v.username, name: v.name, active: v.active, editContacts: !v.editContacts })) load(); };
   const del = async (v: V) => { if (confirm(`Delete the login ${v.username}?`) && (await call({ action: 'deleteViewer', username: v.username }))) load(); };
   const url = location.origin + '/desk';
   return (
     <div className={box}>
-      <p className="font-display text-lg font-semibold">Help desk logins (view only)</p>
-      <p className="mt-1 text-xs text-slate-400">People with these logins open <a href="/desk" target="_blank" rel="noreferrer" className="text-brand-cyan underline">{url} <ExternalLink size={11} className="inline" /></a> and see every registered team with full details (members, phone numbers, emails, PPT and ID card links). They cannot change anything. Switch a login off after the event.</p>
+      <p className="font-display text-lg font-semibold">Help desk logins</p>
+      <p className="mt-1 text-xs text-slate-400">People with these logins open <a href="/desk" target="_blank" rel="noreferrer" className="text-brand-cyan underline">{url} <ExternalLink size={11} className="inline" /></a> and see every registered team with full details (members, phone numbers, emails, PPT and ID card links). By default they can only view. You can give a login the right to edit a member’s <b>email and phone number only</b> (column “Edit email / phone”); every such edit is recorded in Change requests with their name. Settings → help desk contact scope decides for which teams (paid / shortlisted / waitlisted). Switch a login off after the event.</p>
       <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
         <input className={inp} placeholder="Username (e.g. helpdesk1)" value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} />
         <input className={inp} placeholder="Name (e.g. Help desk — Block A)" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
@@ -119,13 +120,14 @@ function Viewers({ call }: { call: Call }) {
       </div>
       {msg && <p className="mt-2 text-xs text-brand-lime">{msg}</p>}
       <table className="mt-4 w-full text-left text-sm">
-        <thead className="text-xs text-slate-400"><tr><th className="py-2">Username</th><th>Name</th><th>Status</th><th /></tr></thead>
+        <thead className="text-xs text-slate-400"><tr><th className="py-2">Username</th><th>Name</th><th>Status</th><th>Edit email / phone</th><th /></tr></thead>
         <tbody className="divide-y divide-white/5">
-          {!list.length && <tr><td colSpan={4} className="py-4 text-xs text-slate-400">No help desk logins yet.</td></tr>}
+          {!list.length && <tr><td colSpan={5} className="py-4 text-xs text-slate-400">No help desk logins yet.</td></tr>}
           {list.map((v) => (
             <tr key={v.username}>
               <td className="py-2 font-mono">{v.username}</td><td>{v.name}</td>
               <td><span className={`rounded px-2 py-0.5 text-xs font-semibold ${v.active ? 'bg-green-100 text-green-800' : 'bg-[#E2E8F0] text-[#334155]'}`}>{v.active ? 'Active' : 'Off'}</span></td>
+              <td><label className="inline-flex cursor-pointer items-center gap-1.5 text-xs"><input type="checkbox" checked={!!v.editContacts} onChange={() => editRight(v)} /> {v.editContacts ? 'Allowed' : 'View only'}</label></td>
               <td className="space-x-3 text-right text-xs">
                 <button onClick={() => reset(v)} className="text-brand-cyan underline"><KeyRound size={12} className="inline" /> New password</button>
                 <button onClick={() => toggle(v)} className="underline">{v.active ? 'Switch off' : 'Switch on'}</button>
