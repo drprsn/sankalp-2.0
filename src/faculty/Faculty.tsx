@@ -2,12 +2,13 @@ import { CheckCircle2, Eye, GraduationCap, Loader2, LogOut, MapPin, Phone, Refre
 import { useCallback, useEffect, useState } from 'react';
 import { FileModal, type FileData } from '../components/FileView';
 import { EVENT } from '../config/event';
+import { ChangeTag } from '../components/MemberChange';
 import { api } from '../lib/api';
 
 /** /faculty — faculty coordinators (one login per department, made by the admin). */
 type Me = { name: string; dept: string; people: string; place: string };
 type Lab = { name: string; cap: number; note: string; teams: number; students: number };
-type Team = { teamId: string; team: string; size: number; paid: boolean; lab: string; members: { name: string; branch: string; year: string }[] };
+type Team = { teamId: string; team: string; size: number; paid: boolean; lab: string; members: { name: string; branch: string; year: string; change?: string }[] };
 type Crew = { roll: string; name: string; dept: string; phone: string; level: string; duty: string; place: string };
 type CRow = { roll: string; name: string; dept: string; level: string; phone: string; type: string; parentName: string; relation: string; parentPhone: string; hostel: string; room: string; hostelFor: string; state: string; note: string; by: string; uploadedAt: string; hasFile: boolean };
 type Data = { me: Me; faculty: Me[]; notice: string; teams: Team[] | null; crew: Crew[] | null; labs: Lab[]; consent: CRow[] };
@@ -118,7 +119,7 @@ export default function Faculty() {
               <table className="w-full min-w-[640px] text-left text-sm">
                 <thead className="border-b-2 border-ink text-xs uppercase text-slate-500"><tr>{['Team ID', 'Team', 'Members', 'Lab'].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr></thead>
                 <tbody className="divide-y divide-ink/10">
-                  {d.teams.map((t) => <tr key={t.teamId}><td className="px-3 py-2 font-mono text-xs">{t.teamId}</td><td className="px-3 py-2 font-semibold">{t.team}<div className="text-xs font-normal text-slate-500">{t.size} members{t.paid ? ' · seat confirmed' : ''}</div></td><td className="px-3 py-2 text-xs">{t.members.map((m) => `${m.name}${m.branch ? ` (${m.branch})` : ''}`).join(', ')}</td><td className="px-3 py-2 text-xs font-semibold">{t.lab || '—'}</td></tr>)}
+                  {d.teams.map((t) => <tr key={t.teamId}><td className="px-3 py-2 font-mono text-xs">{t.teamId}</td><td className="px-3 py-2 font-semibold">{t.team}<div className="text-xs font-normal text-slate-500">{t.size} members{t.paid ? ' · seat confirmed' : ''}</div></td><td className="px-3 py-2 text-xs">{t.members.map((m, i) => <span key={i}>{i ? ', ' : ''}{m.name}{m.branch ? ` (${m.branch})` : ''}<ChangeTag change={m.change} /></span>)}</td><td className="px-3 py-2 text-xs font-semibold">{t.lab || '—'}</td></tr>)}
                   {!d.teams.length && <tr><td colSpan={4} className="px-3 py-6 text-center text-slate-500">{d.me.place ? 'No teams placed in this lab yet.' : 'Your place is not decided yet.'}</td></tr>}
                 </tbody>
               </table>

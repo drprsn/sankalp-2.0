@@ -17,12 +17,6 @@ async function start() {
     Page = (await import('./admin/Admin')).default;
   } else if (path === '/team') {
     Page = (await import('./teamdash/TeamDash')).default;
-  } else if (path === '/survivathon') {
-    Page = (await import('./survivathon/Play')).default;
-  } else if (path === '/survivathon/host') {
-    Page = (await import('./survivathon/Host')).default;
-  } else if (path === '/survivathon/screen') {
-    Page = (await import('./survivathon/Screen')).default;
   } else if (path === '/finance') {
     Page = (await import('./finance/Finance')).default;
   } else if (path === '/desk') {

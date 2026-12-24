@@ -32,7 +32,7 @@ const MKEYS = ['name', 'roll', 'branch', 'batch', 'year', 'section', 'phone', 'e
 
 const REG_HEADERS = ['Team ID', 'Submitted at', 'Team name', 'Problem ID', 'Problem title', 'Team size']
   .concat([1, 2, 3, 4].flatMap((i) => MF.map((f) => 'M' + i + ' ' + f)))
-  .concat(['All roll numbers', 'Team folder', 'PPT link', 'Status', 'Fee paid', 'Modification', 'Emailed', 'Notes', 'Mentor', 'Mentor dept', 'Dashboard code', 'GitHub check', 'PPT change', 'Payment status', 'Transaction ID', 'Payment (JSON)', 'Round 1 rank', 'Round 1 score', 'ID check (JSON)', 'PPT view (PDF)', 'Consent (JSON)', 'Event problem (JSON)']);
+  .concat(['All roll numbers', 'Team folder', 'PPT link', 'Status', 'Fee paid', 'Modification', 'Emailed', 'Notes', 'Mentor', 'Mentor dept', 'Dashboard code', 'GitHub check', 'PPT change', 'Payment status', 'Transaction ID', 'Payment (JSON)', 'Round 1 rank', 'Round 1 score', 'ID check (JSON)', 'PPT view (PDF)', 'Consent (JSON)', 'Event problem (JSON)', 'Member changes (JSON)']);
 const JURY_HEADERS = ['Username', 'Name', 'Designation', 'Rounds', 'Salt', 'Hash', 'Active', 'Created', 'Type', 'Locations (JSON)'];
 /** Evaluation venues for Round 2 (admin-editable in Content → Lab locations). Round 1 is online. */
 const DEFAULT_LABS = ['Babbage Lab', 'Codd Lab', 'Panini Lab', 'Turing Lab', 'Lee Lab'];
@@ -374,9 +374,25 @@ function members_(r) {
   const out = [];
   for (let i = 1; i <= MAX_MEMBERS; i++) {
     if (!r['M' + i + ' Name']) continue;
-    const m = {}; MKEYS.forEach((k, j) => { m[k] = String(r['M' + i + ' ' + MF[j]] || ''); }); m.index = i; out.push(m);
+    const m = {}; MKEYS.forEach((k, j) => { m[k] = String(r['M' + i + ' ' + MF[j]] || ''); }); m.index = i;
+    const c = mchg_(r)['M' + i]; if (c && c.tag) m.change = c.tag; out.push(m);
   }
   return out;
+}
+/* Approved member changes, kept so every dashboard can mark them: { M3: { tag: 'new member', replaced: {name, roll}, at }, removed: [{ name, roll, at }] } */
+const mchg_ = (r) => { try { return JSON.parse(r['Member changes (JSON)'] || '{}') || {}; } catch (e) { return {}; } };
+/** One line for dashboards, e.g. "New member: Ravi (replaced Kiran) · Removed: Sita". Empty if nothing changed. */
+function memberNote_(r) {
+  const c = mchg_(r); const out = [];
+  members_(r).forEach((m) => { const x = c['M' + m.index]; if (x && x.tag) out.push('New member: ' + m.name + (x.replaced ? ' (replaced ' + x.replaced.name + ')' : '')); });
+  (c.removed || []).forEach((x) => out.push('Removed: ' + x.name + ' (' + x.roll + ')'));
+  return out.join(' · ');
+}
+/** For a team that already paid: a note when it now has fewer members than it paid for. */
+function feeNote_(r) {
+  if (!isPaid_(r)) return '';
+  const p = payOf_(r); const paid = Number(p.received != null ? p.received : p.amount) || 0; const f = feeOf_(r);
+  return paid > f.amount ? 'Paid ₹' + paid + ' earlier; the team now has ' + f.n + ' member' + (f.n === 1 ? '' : 's') + ' (₹' + f.amount + '). Any refund is the admin\u2019s decision.' : '';
 }
 const emailsOf_ = (r) => members_(r).map((m) => m.email).filter((e) => /@/.test(e));
 const leaderEmail_ = (r) => { const m = members_(r)[0]; return m && /@/.test(m.email) ? [m.email] : []; };
@@ -687,7 +703,7 @@ function status_(teamId, email) {
   const st = published ? r['Status'] : 'Submitted';
   const w = pptWindow_(s); const pay = truthy_(s.paymentEnabled);
   const res = { ok: true, team: r['Team name'], teamId: r['Team ID'], problem: r['Problem ID'], status: st, paid: isPaid_(r), published,
-    members: members_(r).map((m) => ({ index: m.index, name: m.name, roll: m.roll, branch: m.branch })), modification: String(r['Modification'] || ''),
+    members: members_(r).map((m) => ({ index: m.index, name: m.name, roll: m.roll, branch: m.branch, change: m.change || '' })), modification: String(r['Modification'] || ''), changePending: changePending_(r), memberNote: memberNote_(r),
     leader: String(r['M1 Email']).toLowerCase() === clean_(email, 120).toLowerCase(), pptChange: pptState_(r), pptRequestOpen: w.enabled && now_() <= w.reqClose,
     pptUploadOpen: now_() <= w.upClose, pptUploadUntil: new Date(w.upClose).toISOString(), payState: payStateOf_(r), payOnSite: pay && !payWindow_(r, s),
     idResubmit: idResubmitList_(r), memberChangeOpen: !truthy_(s.memberChangeStopped) && now_() <= ms_(s.changeRequestsCloseAt, ms_('2027-01-05T23:59:59+05:30', 0)),
@@ -736,15 +752,7 @@ function doPost(e) {
     if (a === 'financeDecide') { lock.waitLock(20000); return out_(financeDecide_(b)); }
     if (a === 'financeSend') { lock.waitLock(25000); return out_(financeSend_(b)); }
     if (a === 'financeFile') { let v; try { v = finUser_(b.token); } catch (e) { return out_({ ok: false, error: e.message, expired: true }); } const r = regs_().find((x) => x['Team ID'] === String(b.teamId)); return out_(r ? fileOut_(payOf_(r).shot, 5) : { ok: false, error: 'Team not found.' }); }
-    // Survivathon game (teams, organisers, projector). Answers are written without the global lock so many teams can answer at once.
-    if (a === 'svTeamLogin') return out_(svTeamLogin_(b));
-    if (a === 'svState') return out_(svState_(b));
-    if (a === 'svAnswer') return out_(svAnswer_(b));
-    if (a === 'svHint') return out_(svHint_(b));
-    if (a === 'svBoard') return out_(svPublicBoard_(b));
-    if (a === 'svHostLogin') return out_(svHostLogin_(b));
-    if (a === 'svHostData') return out_(svHostData_(b));
-    if (a === 'svHostControl') { lock.waitLock(20000); return out_(svHostControl_(b)); }
+    if (/^sv[A-Z]/.test(a)) return out_({ ok: false, error: 'Survivathon is not part of the SANKALP 2.0 website.' }); // run separately
     if (a === 'teamData') return out_(teamData_(b));
     if (a === 'teamPickProblem') { lock.waitLock(20000); return out_(teamPickProblem_(b)); }
     if (a === 'crewParentCall') { lock.waitLock(20000); return out_(crewParentCall_(b)); }
@@ -792,14 +800,6 @@ function doPost(e) {
     if (a === 'listPayments') return out_(listPayments_());
     if (a === 'decidePayment') { lock.waitLock(20000); return out_(decidePayment_(b)); }
     if (a === 'sendPayConfirm') { lock.waitLock(25000); return out_(sendPayConfirm_(b)); }
-    if (a === 'svAdminData') return out_(svAdminData_());
-    if (a === 'svSavePuzzles') { lock.waitLock(25000); return out_(svSavePuzzles_(b)); }
-    if (a === 'svSaveHost') { lock.waitLock(20000); return out_(svSaveHost_(b)); }
-    if (a === 'svDeleteHost') { lock.waitLock(20000); setConfigKey_('svHosts', svHosts_().filter((v) => v.username !== String(b.username))); return out_({ ok: true }); }
-    if (a === 'svControl') { lock.waitLock(20000); return out_(svControl_(b, 'Admin')); }
-    if (a === 'svLive') return out_(svLive_());
-    if (a === 'svFullBoard') return out_(svBoard_(true));
-    if (a === 'svReset') { lock.waitLock(25000); return out_(svReset_(b)); }
     if (a === 'listFinance') return out_(listFinance_());
     if (a === 'saveFinance') { lock.waitLock(20000); return out_(saveFinance_(b)); }
     if (a === 'deleteFinance') { lock.waitLock(20000); return out_(deleteFinance_(b)); }
@@ -960,13 +960,21 @@ function resendRegEmails_() {
 
 /* ========================================================= CHANGE REQUEST */
 
+const REMOVE_TYPE = 'Remove member';
+/** A team may raise more than one team name / member request while requests are open, but only one at a time. */
+const changePending_ = (r) => table_(SH.REQ, REQ_HEADERS).some((q) => q['Team ID'] === r['Team ID'] && q['Status'] === 'Pending' && q['Type'] !== PPT_TYPE && q['Type'] !== LATE_TYPE);
+/** A new person in member slot idx: the old person's consent form and ID check no longer apply. */
+function resetSlot_(r, idx) {
+  const c = consentOf_(r); if (c['M' + idx]) { delete c['M' + idx]; setCell_(SH.REG, REG_HEADERS, r._row, 'Consent (JSON)', JSON.stringify(c)); }
+  const k = idChecks_(r); if (k['M' + idx]) { delete k['M' + idx]; setCell_(SH.REG, REG_HEADERS, r._row, 'ID check (JSON)', JSON.stringify(k)); }
+}
 function requestChange_(b) {
   const s = settings_();
   if (truthy_(s.memberChangeStopped) || now_() > ms_(s.changeRequestsCloseAt, ms_('2027-01-05T23:59:59+05:30', 0))) return { ok: false, error: 'Change requests are closed.' };
   const r = findTeam_(b.teamId, b.email);
   if (!r) return { ok: false, error: 'No team found with this Team ID and email.' };
   if (String(r['M1 Email']).toLowerCase() !== clean_(b.email, 120).toLowerCase()) return { ok: false, error: 'Only the team leader can raise a change request (use the leader’s email).' };
-  if (r['Modification'] || table_(SH.REQ, REQ_HEADERS).some((q) => q['Team ID'] === r['Team ID'] && q['Type'] !== PPT_TYPE && q['Type'] !== LATE_TYPE)) return { ok: false, error: 'Your team has already used its one change request.' };
+  if (changePending_(r)) return { ok: false, error: 'Your team already has a change request waiting for approval. Please wait for the decision.' };
   const reason = clean_(b.reason, 300);
   if (!reason) return { ok: false, error: 'Please give a reason.' };
   let details;
@@ -987,13 +995,19 @@ function requestChange_(b) {
     const folder = DriveApp.getFolderById(fileId_(r['Team folder']));
     m.idCard = saveFile_(folder, b.idCard, r['Team ID'] + '_ID_change_' + m.roll, ['jpg', 'jpeg', 'png', 'webp', 'pdf'], MAX_ID_MB).getUrl();
     details = { memberIndex: idx, oldMember: { name: cur.name, roll: cur.roll }, newMember: m };
+  } else if (b.type === 'remove') {
+    const idx = Number(b.memberIndex); const all = members_(r);
+    const cur = all.find((m) => m.index === idx);
+    if (!cur || idx === 1) return { ok: false, error: 'Choose a member to remove (the leader cannot be removed).' };
+    if (all.length - 1 < MIN_MEMBERS) return { ok: false, error: 'A team needs at least ' + MIN_MEMBERS + ' members, so no one can be removed.' };
+    details = { memberIndex: idx, oldMember: { name: cur.name, roll: cur.roll } };
   } else return { ok: false, error: 'Choose what to change.' };
 
   const id = 'REQ-' + r['Team ID'] + '-' + Utilities.getUuid().slice(0, 4).toUpperCase();
-  addRow_(SH.REQ, [id, r['Team ID'], r['Team name'], b.type === 'name' ? 'Team name' : 'Member', JSON.stringify(details), reason, 'Pending', new Date(), '', '']);
+  addRow_(SH.REQ, [id, r['Team ID'], r['Team name'], b.type === 'name' ? 'Team name' : b.type === 'remove' ? REMOVE_TYPE : 'Member', JSON.stringify(details), reason, 'Pending', new Date(), '', '']);
   setCell_(SH.REG, REG_HEADERS, r._row, 'Modification', 'Requested (' + id + ')');
   mail_(emailsOf_(r), 'SANKALP 2.0 — Change request received · ' + r['Team ID'], 'Change request received',
-    '<p>Dear team,</p>' + teamHead_(r) + '<p>Your request <b>' + id + '</b> (' + (b.type === 'name' ? 'team name → <b>' + esc_(details.newName) + '</b>' : 'replace member ' + esc_(details.oldMember.name) + ' with <b>' + esc_(details.newMember.name) + '</b>') + ') is waiting for approval. Nothing changes until the organisers approve it.</p>');
+    '<p>Dear team,</p>' + teamHead_(r) + '<p>Your request <b>' + id + '</b> (' + (b.type === 'name' ? 'team name → <b>' + esc_(details.newName) + '</b>' : b.type === 'remove' ? 'remove member <b>' + esc_(details.oldMember.name) + '</b>' : 'replace member ' + esc_(details.oldMember.name) + ' with <b>' + esc_(details.newMember.name) + '</b>') + ') is waiting for approval. Nothing changes until the organisers approve it.</p>');
   return { ok: true, requestId: id };
 }
 
@@ -1013,12 +1027,27 @@ function decideRequest_(b) {
       if (nameTaken_(d.newName, r['Team ID'])) return { ok: false, error: 'That team name is now taken by another team.' };
       setCell_(SH.REG, REG_HEADERS, r._row, 'Team name', d.newName);
       r['Team name'] = d.newName;
+    } else if (q['Type'] === REMOVE_TYPE) {
+      const all = members_(r); const cur = all.find((m) => m.index === Number(d.memberIndex));
+      if (!cur || cur.roll !== d.oldMember.roll) return { ok: false, error: 'That member is no longer in the team.' };
+      if (all.length - 1 < MIN_MEMBERS) return { ok: false, error: 'The team would have fewer than ' + MIN_MEMBERS + ' members.' };
+      MF.forEach((f) => setCell_(SH.REG, REG_HEADERS, r._row, 'M' + d.memberIndex + ' ' + f, ''));
+      const rolls = String(r['All roll numbers']).split(',').map((y) => y.trim()).filter((x) => x && x !== d.oldMember.roll);
+      setCell_(SH.REG, REG_HEADERS, r._row, 'All roll numbers', rolls.join(', '));
+      setCell_(SH.REG, REG_HEADERS, r._row, 'Team size', all.length - 1);
+      const mc = mchg_(r); delete mc['M' + d.memberIndex]; mc.removed = (mc.removed || []).concat([{ name: d.oldMember.name, roll: d.oldMember.roll, at: new Date().toISOString() }]);
+      setCell_(SH.REG, REG_HEADERS, r._row, 'Member changes (JSON)', JSON.stringify(mc));
+      resetSlot_(r, Number(d.memberIndex));
     } else {
       const used = new Set(regs_().filter((x) => x['Team ID'] !== r['Team ID']).flatMap((x) => String(x['All roll numbers']).split(',').map((y) => y.trim())));
       if (used.has(d.newMember.roll)) return { ok: false, error: 'The new roll number is now in another team.' };
       MKEYS.forEach((k, j) => setCell_(SH.REG, REG_HEADERS, r._row, 'M' + d.memberIndex + ' ' + MF[j], k === 'phone' ? "'" + d.newMember[k] : d.newMember[k]));
       const rolls = String(r['All roll numbers']).split(',').map((y) => y.trim()).map((x) => (x === d.oldMember.roll ? d.newMember.roll : x));
       setCell_(SH.REG, REG_HEADERS, r._row, 'All roll numbers', rolls.join(', '));
+      const mc = mchg_(r); const prev = mc['M' + d.memberIndex];
+      mc['M' + d.memberIndex] = { tag: 'new member', replaced: prev && prev.replaced ? prev.replaced : { name: d.oldMember.name, roll: d.oldMember.roll }, at: new Date().toISOString() };
+      setCell_(SH.REG, REG_HEADERS, r._row, 'Member changes (JSON)', JSON.stringify(mc));
+      resetSlot_(r, Number(d.memberIndex));
     }
   }
   const sh = sheet_(SH.REQ);
@@ -1029,7 +1058,7 @@ function decideRequest_(b) {
   const to = emailsOf_(fresh);
   mail_(to, 'SANKALP 2.0 — Change request ' + (b.approve ? 'approved' : 'rejected') + ' · ' + r['Team ID'], 'Change request ' + (b.approve ? 'approved' : 'rejected'),
     '<p>Dear team,</p>' + teamHead_(fresh) + '<p>Your change request <b>' + q['Request ID'] + '</b> is <b>' + (b.approve ? 'approved — the change is applied' : 'rejected — no change was made') + '</b>.' + (note ? '<br>Note: ' + esc_(note) : '') + '</p>' +
-    (b.approve ? memberTable_(fresh) : '') + '<p>No further change requests are possible for this team.</p>');
+    (b.approve ? memberTable_(fresh) : '') + (b.approve && q['Type'] !== 'Team name' && isPaid_(fresh) ? '<p>The new team list is used everywhere from now on: payments, help desk, consent forms, ID cards and certificates. A new member must fill in their own consent form on the website.</p>' : '') + '<p>If you need another change, the team leader can raise a new request while change requests are open.</p>');
   return { ok: true };
 }
 
@@ -1237,7 +1266,7 @@ function listPayments_() {
       payer: p.payer || '', at: p.at || '', confirmedAt: p.confirmedAt || '', by: p.by || '', rejectedBy: p.rejectedBy || '', shot: p.shot || '', receipt: String(r['Emailed']).indexOf('Receipt ✓') >= 0, history: p.history || [],
       adminChecked: !!p.adminChecked, checkedAt: p.checkedAt || '', payBy: p.payBy || '', rejectMail: p.rejectMail || '', lateRequest: p.lateRequest || null,
       rank: Number(r['Round 1 rank']) || null, released: r['Status'] === 'Seat released', windowOpen: !isPaid_(r) && !payWindow_(r, s),
-      depts: members_(r).map((m) => String(m.branch || '').trim().toUpperCase() || '—'), offerPending: !!p.offerPending, movedBack: p.movedBack || '', moveMail: p.moveMail || '' };
+      depts: members_(r).map((m) => String(m.branch || '').trim().toUpperCase() || '—'), offerPending: !!p.offerPending, movedBack: p.movedBack || '', moveMail: p.moveMail || '', memberNote: memberNote_(r), feeNote: feeNote_(r) };
   });
   return { ok: true, rows, auto: { move: s.autoMoveUnpaid !== false && String(s.autoMoveUnpaid) !== 'false', offersLeft: Number(s.autoOfferLeft) || 0, hours: Number(s.autoOfferHours) || 48, last: lastAuto_() }, open: !payOpen_(s), closedWhy: payOpen_(s), closesAt: s.paymentClosesAt || '2026-12-25T23:59:59+05:30', enabled: truthy_(s.paymentEnabled),
     deadlinePassed: now_() > ms_(s.paymentClosesAt, ms_('2026-12-25T23:59:59+05:30', 0)) };
@@ -1565,7 +1594,7 @@ function crewTeams_() {
   })));
   return regs_().filter((r) => r['Status'] === 'Shortlisted').map((r) => ({
     teamId: r['Team ID'], team: r['Team name'], problemId: dayOf_(r).id || r['Problem ID'], problemTitle: dayOf_(r).id ? dayOf_(r).title : r['Problem title'], size: members_(r).length, paid: isPaid_(r),
-    members: members_(r).map((m) => ({ name: m.name, branch: m.branch, year: m.year })),
+    members: members_(r).map((m) => ({ name: m.name, branch: m.branch, year: m.year, change: m.change || '' })),
     venues: { day1: ((venue[r['Team ID']] || {}).day1 || []).join(', '), day2: ((venue[r['Team ID']] || {}).day2 || []).join(', '), final: ((venue[r['Team ID']] || {}).final || []).join(', ') },
     lab: showLab ? (labOf[r['Team ID']] || '') : undefined,
   })).sort((a, b) => String(a.teamId).localeCompare(String(b.teamId)));
@@ -1789,7 +1818,7 @@ function crewParents_(spec) {
   const inScope = crewScope_(spec); if (!inScope) return null;
   const rows = [];
   regs_().filter((r) => consentEligible_(r) && inScope(r['Team ID'])).forEach((r) => { const c = consentOf_(r); members_(r).forEach((m) => { const x = c['M' + m.index] || {};
-    rows.push({ teamId: r['Team ID'], team: r['Team name'], index: m.index, name: m.name, roll: m.roll, branch: m.branch, year: m.year,
+    rows.push({ teamId: r['Team ID'], team: r['Team name'], index: m.index, name: m.name, change: m.change || '', roll: m.roll, branch: m.branch, year: m.year,
       type: x.type || '', hostel: x.hostel || '', room: x.room || '', parentName: x.parentName || '', relation: x.relation || '', parentPhone: String(x.parentPhone || '').replace(/^'/, ''),
       form: x.state || '', calls: (x.calls || []).map((k) => ({ at: k.at, by: k.by, reached: !!k.reached, note: k.note || '' })) }); }); });
   return rows;
@@ -1949,7 +1978,7 @@ function viewerData_(b) {
     problemId: r['Problem ID'], problemTitle: r['Problem title'], size: r['Team size'], status: show ? (r['Status'] || 'Submitted') : 'Submitted',
     feePaid: show && (r['Fee paid'] === true || String(r['Fee paid']).toUpperCase() === 'TRUE'), mentor: r['Mentor'] || '', mentorDept: r['Mentor dept'] || '',
     ppt: '', folder: '', paid: show && isPaid_(r), idCheck: show ? idChecks_(r) : {}, lab: labs ? (labs.assign[r['Team ID']] || '') : '',
-    members: members_(r).map((m) => ({ index: m.index, name: m.name, roll: m.roll, branch: m.branch, batch: m.batch, year: m.year, section: m.section, phone: m.phone.replace(/^'/, ''), email: m.email, idCard: m.idCard ? 'inline' : '' })),
+    members: members_(r).map((m) => ({ index: m.index, name: m.name, roll: m.roll, branch: m.branch, batch: m.batch, year: m.year, section: m.section, phone: m.phone.replace(/^'/, ''), email: m.email, idCard: m.idCard ? 'inline' : '', change: m.change || '' })), memberNote: memberNote_(r),
   }));
   const s = settings_();
   return { ok: true, name: (viewers_().find((v) => v.username === u) || {}).name || u, teams, at: new Date().toISOString(),
@@ -3190,7 +3219,7 @@ function facData_(b) {
   let teams = null;
   if (truthy_(s.facultyTeams)) {
     teams = regs_().filter((r) => r['Status'] === 'Shortlisted' && (String(me.dept).toUpperCase() === 'ALL' || (!!me.place && vc.assign[r['Team ID']] === me.place)))
-      .map((r) => ({ teamId: r['Team ID'], team: r['Team name'], size: members_(r).length, paid: isPaid_(r), lab: vc.assign[r['Team ID']] || '', members: members_(r).map((m) => ({ name: m.name, branch: m.branch, year: m.year })) }))
+      .map((r) => ({ teamId: r['Team ID'], team: r['Team name'], size: members_(r).length, paid: isPaid_(r), lab: vc.assign[r['Team ID']] || '', members: members_(r).map((m) => ({ name: m.name, branch: m.branch, year: m.year, change: m.change || '' })) }))
       .sort((a, b2) => String(a.lab).localeCompare(String(b2.lab)) || String(a.teamId).localeCompare(String(b2.teamId)));
   }
   const crew = truthy_(s.facultyCrew) ? crewList_().map((x) => ({ roll: x.roll, name: x.name, dept: x.dept, phone: x.phone, level: x.level, duty: (duty[x.roll] || {}).duty || '', place: (duty[x.roll] || {}).place || '' })) : null;

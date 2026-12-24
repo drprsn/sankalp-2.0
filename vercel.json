@@ -37,7 +37,7 @@
       ]
     },
     {
-      "source": "/(admin|finance|desk|jury|consent|crew|faculty|team|survivathon/host)",
+      "source": "/(admin|finance|desk|jury|consent|crew|faculty|team)",
       "headers": [
         {
           "key": "X-Frame-Options",

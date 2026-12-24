@@ -1,13 +1,14 @@
 import { CheckCircle2, ClipboardList, Download, FileSignature, Loader2, LogOut, MapPin, Phone, PhoneCall, RefreshCw, Search, Upload } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EVENT } from '../config/event';
+import { ChangeTag } from '../components/MemberChange';
 import { api } from '../lib/api';
 
 /** /crew — student organisers, coordinators and volunteers: own duty for the hackathon day + the crew list (view only). */
 type Duty = { duty?: string; place?: string; shift?: string; note?: string; calls?: string };
 type Me = { roll: string; name: string; dept: string; phone: string; level: string; duty: Duty };
 type P = { roll: string; name: string; dept: string; phone: string; level: string; duty: string; place: string };
-type Team = { teamId: string; team: string; problemId: string; problemTitle: string; size: number; paid: boolean; members: { name: string; branch: string; year: string }[]; venues: { day1: string; day2: string; final: string }; lab?: string };
+type Team = { teamId: string; team: string; problemId: string; problemTitle: string; size: number; paid: boolean; members: { name: string; branch: string; year: string; change?: string }[]; venues: { day1: string; day2: string; final: string }; lab?: string };
 type CallLog = { at: string; by: string; reached: boolean; note: string };
 type Parent = { teamId: string; team: string; index: number; name: string; roll: string; branch: string; year: string; type: string; hostel: string; room: string; parentName: string; relation: string; parentPhone: string; form: string; calls: CallLog[] };
 type Consent = { type: string; parentName: string; relation: string; parentPhone: string; hostel: string; room: string; hostelFor: string; state: string; note: string; uploadedAt: string; due: string };
@@ -131,7 +132,7 @@ function Teams({ teams }: { teams: Team[] }) {
                 <td className="px-3 py-2 font-mono text-xs">{t.teamId}</td>
                 <td className="px-3 py-2 font-semibold">{t.team}<div className="text-xs font-normal text-slate-500">{t.size} members{t.paid ? ' · seat confirmed' : ''}</div></td>
                 <td className="px-3 py-2 text-xs">{t.problemId}</td>
-                <td className="px-3 py-2 text-xs">{t.members.map((m) => `${m.name}${m.branch ? ` (${m.branch})` : ''}`).join(', ')}</td>
+                <td className="px-3 py-2 text-xs">{t.members.map((m, i) => <span key={i}>{i ? ', ' : ''}{m.name}{m.branch ? ` (${m.branch})` : ''}<ChangeTag change={m.change} /></span>)}</td>
                 {hasLab && <td className="px-3 py-2 text-xs font-semibold">{t.lab || <span className="font-normal text-slate-400">—</span>}</td>}
                 <td className="px-3 py-2 text-xs font-semibold">{t.venues[rd] || <span className="font-normal text-slate-400">not assigned yet</span>}</td>
               </tr>

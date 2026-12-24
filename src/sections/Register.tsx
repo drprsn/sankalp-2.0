@@ -351,7 +351,7 @@ function RegistrationForm({ now }: { now: number }) {
   );
 }
 
-type Status = { team: string; teamId: string; problem: string; status: string; paid: boolean; published: boolean; whatsapp?: string; paymentLink?: string; members: { index: number; name: string; roll: string; branch: string }[]; modification: string;
+type Status = { team: string; teamId: string; problem: string; status: string; paid: boolean; published: boolean; whatsapp?: string; paymentLink?: string; members: { index: number; name: string; roll: string; branch: string; change?: string }[]; modification: string; changePending?: boolean; memberNote?: string;
   leader?: boolean; pptChange?: string; pptRequestOpen?: boolean; pptUploadOpen?: boolean; pptUploadUntil?: string; payState?: string; payOnSite?: boolean;
   idResubmit?: { index: number; name: string; roll: string; note: string }[]; memberChangeOpen?: boolean; consent?: Consent | null;
   waitlistPosition?: number; marks?: { total: number; max: number; criteria: { label: string; max: number; score: number | null }[] | null } };
@@ -377,7 +377,7 @@ function TeamDesk() {
   const [ppt, setPpt] = useState<File | null>(null);
   const [id, setId] = useState(''); const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false); const [res, setRes] = useState<Status | null>(null); const [err, setErr] = useState(''); const [msg, setMsg] = useState('');
-  const [type, setType] = useState<'name' | 'member'>('name');
+  const [type, setType] = useState<'name' | 'member' | 'remove'>('name');
   const [newName, setNewName] = useState(''); const [idx, setIdx] = useState(0); const [nm, setNm] = useState<Member>(blank()); const [reason, setReason] = useState('');
 
   const check = async () => {
@@ -389,6 +389,7 @@ function TeamDesk() {
     setErr(''); if (!reason.trim()) { setErr('Give a reason'); return; }
     if (type === 'name' && !newName.trim()) { setErr('Enter the new team name'); return; }
     if (type === 'member') { if (!idx) { setErr('Choose the member to replace'); return; } const e = memberError(nm, 'New member'); if (e) { setErr(e); return; } }
+    if (type === 'remove' && !idx) { setErr('Choose the member to remove'); return; }
     setBusy(true);
     try {
       const r = await api<{ requestId: string }>({ action: 'requestChange', teamId: id.trim(), email: email.trim(), type, reason, newName,
@@ -437,7 +438,7 @@ function TeamDesk() {
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mt-5 rounded-2xl border border-white/10 bg-white/[0.04] p-5">
           <p className="text-xs uppercase tracking-wider text-slate-400">{res.teamId} · {res.problem}</p>
           <p className="mt-1 font-display text-lg font-semibold">{res.team}</p>
-          <p className="mt-1 text-xs text-slate-400">{res.members.map((m) => m.name).join(' · ')}</p>
+          <p className="mt-1 text-xs text-slate-400">{res.members.map((m, i) => <span key={m.index}>{i ? ' · ' : ''}{m.name}{m.change ? <span className="ml-1 text-amber-400">({m.change})</span> : null}</span>)}</p>
           <p className={`mt-3 font-display text-2xl font-bold ${tone[res.status] ?? 'text-brand-cyan'}`}>{res.published ? res.status : 'Registration received'}</p>
           {!res.published && <p className="mt-1 text-sm text-slate-400">{PUBLIC.resultsOut ? <>Round 1 results are out. See the <a href="#results" className="font-semibold text-brand-cyan underline">Results</a> section; the team leader also gets the result by email.</> : <>Results appear here on {fmtDay(EVENT.resultsPublishAt)}.</>}</p>}
           {res.status === 'Shortlisted' && <p className="mt-2 text-sm text-slate-300">{res.paid ? '✓ Fee received — your registration and seat for SANKALP 2.0 are confirmed.' : res.payState === 'pending' ? 'Payment details received — waiting for verification. The WhatsApp group link comes with the receipt.' : 'Your registration and seat are confirmed only after the fee is paid. The WhatsApp group link is shared after the payment is checked.'}</p>}
@@ -460,12 +461,22 @@ function TeamDesk() {
       {res && mode === 'change' && (
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mt-5 space-y-3 rounded-2xl border border-white/10 bg-white/[0.04] p-5">
           <p className="font-display text-lg font-semibold">{res.team} <span className="text-xs font-normal text-slate-400">{res.teamId}</span></p>
-          {res.memberChangeOpen === false && !res.modification ? <p className="text-sm text-amber-300">Change requests are closed now.</p> : res.modification ? <p className="text-sm text-amber-300">This team has already used its change request ({res.modification}).</p> : (
+          {res.memberChangeOpen === false ? <p className="text-sm text-amber-300">Change requests are closed now.</p> : res.changePending ? <p className="text-sm text-amber-300">Your team has a change request waiting for approval ({res.modification}). You can raise another one after it is decided.</p> : !res.leader ? <p className="text-sm text-amber-300">Only the team leader can raise a change request. Use the team leader’s email.</p> : (
             <>
               <div className="flex gap-2 text-xs">
-                {([['name', 'Change team name'], ['member', 'Replace a member']] as const).map(([k, l]) => <button key={k} onClick={() => setType(k)} className={`flex-1 rounded-xl border px-3 py-2 font-semibold ${type === k ? 'border-brand-cyan bg-brand-cyan/10 text-white' : 'border-white/15 text-slate-300'}`}>{l}</button>)}
+                {([['name', 'Change team name'], ['member', 'Replace a member'], ['remove', 'Remove a member']] as const).map(([k, l]) => <button key={k} onClick={() => setType(k)} className={`flex-1 rounded-xl border px-3 py-2 font-semibold ${type === k ? 'border-brand-cyan bg-brand-cyan/10 text-white' : 'border-white/15 text-slate-300'}`}>{l}</button>)}
               </div>
-              {type === 'name' ? <input className={inputCls} placeholder="New team name" value={newName} onChange={(e) => setNewName(e.target.value)} /> : (
+              {type === 'remove' ? (
+                res.members.length <= 2 ? <p className="text-sm text-amber-300">A team needs at least 2 members, so no one can be removed.</p> : (
+                  <>
+                    <select className={inputCls + ' bg-navy-900'} value={idx} onChange={(e) => setIdx(Number(e.target.value))}>
+                      <option value={0}>Member to remove…</option>
+                      {res.members.filter((m) => m.index > 1).map((m) => <option key={m.index} value={m.index}>{m.name} ({m.roll})</option>)}
+                    </select>
+                    <p className="text-xs text-slate-400">{res.paid ? 'Your fee is already paid for the current team. A refund for a removed member, if any, is decided by the organisers.' : 'The fee is worked out again for the smaller team.'}</p>
+                  </>
+                )
+              ) : type === 'name' ? <input className={inputCls} placeholder="New team name" value={newName} onChange={(e) => setNewName(e.target.value)} /> : (
                 <>
                   <select className={inputCls + ' bg-navy-900'} value={idx} onChange={(e) => setIdx(Number(e.target.value))}>
                     <option value={0}>Member to replace…</option>
@@ -475,7 +486,8 @@ function TeamDesk() {
                 </>
               )}
               <textarea className={inputCls} rows={2} placeholder="Reason for the change" value={reason} onChange={(e) => setReason(e.target.value)} />
-              <button onClick={sendChange} disabled={busy} className="btn-primary w-full disabled:opacity-60">{busy ? <Loader2 size={16} className="animate-spin" /> : <Repeat2 size={16} />} Send request (one time only)</button>
+              <button onClick={sendChange} disabled={busy} className="btn-primary w-full disabled:opacity-60">{busy ? <Loader2 size={16} className="animate-spin" /> : <Repeat2 size={16} />} Send request</button>
+              <p className="text-xs text-slate-500">Nothing changes until the organisers approve it. All members get an email.</p>
             </>
           )}
         </motion.div>

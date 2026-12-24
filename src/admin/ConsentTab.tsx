@@ -2,13 +2,14 @@ import { askPassword } from '../lib/askPassword';
 import { BedDouble, CheckCircle2, Download, Eye, KeyRound, Loader2, Mail, Phone, PhoneCall, Printer, RefreshCw, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { SendPreviewModal } from './EmailsTab';
+import { ChangeTag } from '../components/MemberChange';
 import { FileModal, type FileData } from '../components/FileView';
 
 type Call = <T = Record<string, unknown>>(body: Record<string, unknown>) => Promise<(T & { ok: boolean }) | null>;
 type SaveKey = (key: string, value: unknown) => Promise<boolean>;
 type Cfg = Record<string, unknown> & { settings?: Record<string, unknown> };
 export type CRow = {
-  teamId: string; team: string; index: number; name: string; roll: string; branch: string; year: string; phone: string; email: string;
+  teamId: string; team: string; index: number; name: string; change?: string; roll: string; branch: string; year: string; phone: string; email: string;
   type: string; parentName: string; relation: string; parentPhone: string; hostel: string; room: string; state: string; note: string; by: string;
   uploadedAt: string; mailedAt: string; remindedAt: string; hasFile: boolean; calls: { at: string; by: string; reached: boolean; note: string }[];
   hostelFor?: string; done?: boolean;
@@ -69,7 +70,7 @@ export function ConsentBoard({ load, update, file, refreshEvery }: {
           <tbody className="divide-y divide-white/5">
             {rows.map((r) => (
               <tr key={r.teamId + r.index}>
-                <td className="px-3 py-2"><b>{r.name}</b><div className="font-mono text-xs text-slate-400">{r.roll} · {r.branch} {r.year}</div>{r.phone && <a href={'tel:' + r.phone} className="text-xs underline">{r.phone}</a>}</td>
+                <td className="px-3 py-2"><b>{r.name}</b><ChangeTag change={r.change} /><div className="font-mono text-xs text-slate-400">{r.roll} · {r.branch} {r.year}</div>{r.phone && <a href={'tel:' + r.phone} className="text-xs underline">{r.phone}</a>}</td>
                 <td className="px-3 py-2 text-xs"><span className="font-mono">{r.teamId}</span><div>{r.team}</div></td>
                 <td className="px-3 py-2 text-xs">{r.type === 'hostel' ? <>Hosteller{r.hostelFor ? ` (${r.hostelFor === 'girls' ? 'girls' : 'boys'})` : ''}<div className="text-slate-400">{r.hostel} · room {r.room}</div></> : r.type === 'day' ? 'Day scholar' : '—'}</td>
                 <td className="px-3 py-2 text-xs">{r.parentName ? <>{r.parentName} <span className="text-slate-400">({r.relation})</span></> : '—'}{r.parentPhone && <div><a href={'tel:' + r.parentPhone} className="inline-flex items-center gap-1 font-semibold underline"><Phone size={11} /> {r.parentPhone}</a></div>}</td>

@@ -87,7 +87,6 @@ export const TEAM: TeamGroup[] = [
 export const FUNCTIONS = [
   'Event Operation Management',
   'Registration and Help Desk',
-  'Survivathon',
   'Screening & Judging',
   'Hospitality & Safety',
   'Technical & Infrastructure',

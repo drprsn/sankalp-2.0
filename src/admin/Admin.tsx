@@ -1,4 +1,4 @@
-import { Activity, Award, Building2, ScanLine, Target, ClipboardList, FileSignature, LayoutDashboard, Gamepad2, Wallet, Headset, ListChecks, CheckCircle2, Download, Gavel, KeyRound, Repeat2, UserCog, ExternalLink, Eye, EyeOff, FileJson, Image as ImageIcon, Loader2, LogOut, Mail, Megaphone, Plus, RefreshCw, Save, Settings, Trash2, Upload, Users } from 'lucide-react';
+import { Activity, Award, Building2, ScanLine, Target, ClipboardList, FileSignature, LayoutDashboard, Wallet, Headset, ListChecks, CheckCircle2, Download, Gavel, KeyRound, Repeat2, UserCog, ExternalLink, Eye, EyeOff, FileJson, Image as ImageIcon, Loader2, LogOut, Mail, Megaphone, Plus, RefreshCw, Save, Settings, Trash2, Upload, Users } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { API_URL, EVENT } from '../config/event';
@@ -11,7 +11,6 @@ import { isStudentLevel, roleOf, type TeamGroup } from '../data/team';
 import { LevelsPanel } from './LevelsPanel';
 import { EmailsTab, SendPreviewModal } from './EmailsTab';
 import { PaymentsTab } from './PaymentsTab';
-import { SurvivathonTab } from './SurvivathonTab';
 import { DeadlineEdit } from './DeadlineEdit';
 import { OverviewTab } from './OverviewTab';
 import { ConsentTab } from './ConsentTab';
@@ -409,7 +408,7 @@ function Registrations({ call, cfg, saveSettings, saveKey }: { call: Call; cfg: 
               <tr key={r['Team ID']} className={sel.has(r['Team ID']) ? 'bg-red-300/[0.06]' : edits[r['Team ID']] ? 'bg-brand-cyan/[0.06]' : ''}>
                 <td className="px-3 py-2"><input type="checkbox" aria-label={`Select ${r['Team ID']}`} checked={sel.has(r['Team ID'])} onChange={(e) => { const n = new Set(sel); if (e.target.checked) n.add(r['Team ID']); else n.delete(r['Team ID']); setSel(n); }} /></td>
                 <td className="px-3 py-2 font-mono text-xs">{r['Team ID']}</td>
-                <td className="px-3 py-2 font-semibold">{r['Team name']}{r['Modification'] ? <div className="text-[11px] font-normal text-amber-300">{String(r['Modification'])}</div> : null}</td>
+                <td className="px-3 py-2 font-semibold">{r['Team name']}{r['Modification'] ? <div className="text-[11px] font-normal text-amber-300">{String(r['Modification'])}</div> : null}{(() => { try { const c = JSON.parse(String(r['Member changes (JSON)'] || '{}')); const l = [...[2, 3, 4].filter((i) => c['M' + i]?.tag && r[`M${i} Name`]).map((i) => `New member: ${r[`M${i} Name`]}${c['M' + i].replaced ? ` (replaced ${c['M' + i].replaced.name})` : ''}`), ...((c.removed ?? []) as { name: string }[]).map((x) => `Removed: ${x.name}`)]; return l.length ? <div className="text-[11px] font-semibold text-amber-500">[Team changed] {l.join(' · ')}</div> : null; } catch { return null; } })()}</td>
                 <td className="px-3 py-2">{r['M1 Name']}<div className="text-xs text-slate-400">{r['M1 Roll no']} · {r['M1 Branch']} · {r['M1 Batch']}</div></td>
                 <td className="px-3 py-2 text-xs">{String(r['M1 Phone'])}<div className="text-slate-400">{r['M1 Email']}</div></td>
                 <td className="px-3 py-2 font-mono text-xs">{r['Problem ID']}</td>
@@ -853,7 +852,7 @@ function RequestsTab({ call, cfg, saveSettings }: { call: Call; cfg: Cfg; saveSe
     <div>
       <div className="flex items-center gap-3"><p className="font-display text-xl font-semibold">Change requests</p><span className="rounded-full bg-amber-300/15 px-3 py-1 text-xs text-amber-300">{pending} pending</span>
         <button onClick={load} className="btn-ghost !py-1.5 text-xs"><RefreshCw size={12} className={busy ? 'animate-spin' : ''} /> Refresh</button></div>
-      <p className="mt-1 text-sm text-slate-400">Each team can raise one change request (team name or one member), one PPT re-upload request and, after the last date to pay, one late payment request. Each request is decided once. Approving a change applies it to the Sheet; approving a PPT request lets the leader upload a new PPT once; approving a late payment gives the team its own time to pay. The team is emailed.</p>
+      <p className="mt-1 text-sm text-slate-400">While change requests are open, a team leader can ask to change the team name, replace a member or remove a member, one request at a time. Approved member changes are marked on the Payments, Help desk, Consent, Crew and Faculty pages. Each team can also raise one PPT re-upload request and, after the last date to pay, one late payment request. Each request is decided once. Approving a change applies it to the Sheet; approving a PPT request lets the leader upload a new PPT once; approving a late payment gives the team its own time to pay. The team is emailed.</p>
       <div className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-3 text-sm">
         <span>PPT change requests: <b className={Date.now() > regClose ? 'text-slate-500' : 'text-brand-lime'}>{Date.now() > regClose ? 'closed (Round 1 deadline is over)' : 'open until the Round 1 deadline'}</b></span>
         <span className="hidden h-5 w-px bg-white/15 sm:block" />
@@ -869,7 +868,7 @@ function RequestsTab({ call, cfg, saveSettings }: { call: Call; cfg: Cfg; saveSe
               <div className="flex flex-wrap items-center gap-2 text-xs"><span className="font-mono">{q['Request ID']}</span><span className="rounded-full bg-white/10 px-2 py-0.5">{q['Type']}</span>
                 <span className={q['Status'] === 'Pending' ? 'text-amber-300' : q['Status'] === 'Approved' ? 'text-brand-lime' : 'text-red-300'}>{q['Status']}</span><span className="text-slate-500">{new Date(q['Requested at']).toLocaleString('en-IN')}</span></div>
               <p className="mt-2 font-semibold">{q['Team ID']} · {q['Team name']}</p>
-              <p className="mt-1 text-sm text-slate-300">{q['Type'] === 'Late payment' ? <>Pay the fee after the last date ({d.amount ? '₹' + d.amount : ''}). <span className="text-xs text-slate-400">· Approve = you give the team a number of hours to pay; the leader is emailed the QR code.</span></> : q['Type'] === 'PPT re-upload' ? <>Replace the Round 1 PPT. {d.oldPpt && <a href={d.oldPpt} target="_blank" rel="noopener noreferrer" className="text-brand-cyan underline">Current PPT</a>} <span className="text-xs text-slate-400">· Approve = the leader can upload a new PPT once; it replaces the current PPT, which is then deleted automatically.</span></> : q['Type'] === 'Team name' ? <>Rename to <b>{d.newName}</b></> : <>Replace <b>{d.oldMember?.name}</b> ({d.oldMember?.roll}) with <b>{d.newMember?.name}</b> ({d.newMember?.roll} · {d.newMember?.branch} · {d.newMember?.batch} · {d.newMember?.phone} · {d.newMember?.email}) {d.newMember?.idCard && <a href={d.newMember.idCard} target="_blank" rel="noopener noreferrer" className="text-brand-cyan underline">ID card</a>}</>}</p>
+              <p className="mt-1 text-sm text-slate-300">{q['Type'] === 'Late payment' ? <>Pay the fee after the last date ({d.amount ? '₹' + d.amount : ''}). <span className="text-xs text-slate-400">· Approve = you give the team a number of hours to pay; the leader is emailed the QR code.</span></> : q['Type'] === 'PPT re-upload' ? <>Replace the Round 1 PPT. {d.oldPpt && <a href={d.oldPpt} target="_blank" rel="noopener noreferrer" className="text-brand-cyan underline">Current PPT</a>} <span className="text-xs text-slate-400">· Approve = the leader can upload a new PPT once; it replaces the current PPT, which is then deleted automatically.</span></> : q['Type'] === 'Team name' ? <>Rename to <b>{d.newName}</b></> : q['Type'] === 'Remove member' ? <>Remove <b>{d.oldMember?.name}</b> ({d.oldMember?.roll}) from the team <span className="text-xs text-slate-400">· The fee is worked out again for the smaller team; if the team already paid, a refund is your decision.</span></> : <>Replace <b>{d.oldMember?.name}</b> ({d.oldMember?.roll}) with <b>{d.newMember?.name}</b> ({d.newMember?.roll} · {d.newMember?.branch} · {d.newMember?.batch} · {d.newMember?.phone} · {d.newMember?.email}) {d.newMember?.idCard && <a href={d.newMember.idCard} target="_blank" rel="noopener noreferrer" className="text-brand-cyan underline">ID card</a>}</>}</p>
               <p className="mt-1 text-xs text-slate-400">Reason: {q['Reason']}{q['Admin note'] ? ` · Note: ${q['Admin note']}` : ''}</p>
               {q['Status'] === 'Pending' && <div className="mt-3 flex gap-2"><button onClick={() => decide(q, true)} className="btn-primary !px-4 !py-1.5 text-xs">{q['Type'] === 'PPT re-upload' ? 'Approve (allow one upload)' : q['Type'] === 'Late payment' ? 'Approve (give time to pay)' : 'Approve & apply'}</button><button onClick={() => decide(q, false)} className="btn-ghost !px-4 !py-1.5 text-xs">Reject</button></div>}
             </div>
@@ -1085,7 +1084,7 @@ const ghTone = (s?: string) => (s === 'verified' ? 'bg-green-100 text-green-800'
 function DashTest({ call, teams, cfg, saveSettings }: { call: Call; teams: { teamId: string; team: string }[]; cfg: Cfg; saveSettings: (s: Record<string, unknown>) => Promise<void> }) {
   const [tid, setTid] = useState(''); const [mail, setMail] = useState(() => localStorage.getItem('sankalp2-test-mail') ?? ''); const [msg, setMsg] = useState('');
   const st = cfg.settings ?? {}; const inMenu = st.teamDashInMenu === true || String(st.teamDashInMenu) === 'true';
-  const go = async () => { setMsg(''); localStorage.setItem('sankalp2-test-mail', mail); const r = await call<{ sentTo: string }>({ action: 'dashTest', teamId: tid.trim().toUpperCase(), email: mail.trim() }); if (r) setMsg(`Test code emailed to ${r.sentTo}. Log in at ${location.origin}/team with Team ID ${tid.trim().toUpperCase()} (or that email) and the code — valid 24 hours. The same works at /survivathon.`); };
+  const go = async () => { setMsg(''); localStorage.setItem('sankalp2-test-mail', mail); const r = await call<{ sentTo: string }>({ action: 'dashTest', teamId: tid.trim().toUpperCase(), email: mail.trim() }); if (r) setMsg(`Test code emailed to ${r.sentTo}. Log in at ${location.origin}/team with Team ID ${tid.trim().toUpperCase()} (or that email) and the code — valid 24 hours.`); };
   return (
     <div className="rounded-2xl border-2 border-ink bg-snow p-5 shadow-[0_4px_0_#0B1D30]">
       <p className="font-display text-lg font-semibold">Test the team dashboard first</p>
@@ -1130,7 +1129,7 @@ function ProgressTab({ call, saveKey, cfg, saveSettings }: { call: Call; saveKey
       <DashTest call={call} cfg={cfg} saveSettings={saveSettings} teams={teams.length ? teams : []} />
       <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
         <p className="font-display text-lg font-semibold">Dashboard access and GitHub check</p>
-        <p className="mt-1 text-xs text-slate-400">Only the team leader logs in, with the Team ID and a 6-digit code (the same code opens Survivathon). Codes are NOT sent with the result email: send them here when the dashboard is ready (after testing it above). If a leader loses the code, use “Resend code” (a new code replaces the old one). The final round opens for a team only when its GitHub repository is verified: public, and with code pushed after the hackathon started.</p>
+        <p className="mt-1 text-xs text-slate-400">Only the team leader logs in, with the Team ID and a 6-digit code. Codes are NOT sent with the result email: send them here when the dashboard is ready (after testing it above). If a leader loses the code, use “Resend code” (a new code replaces the old one). The final round opens for a team only when its GitHub repository is verified: public, and with code pushed after the hackathon started.</p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <button onClick={() => sendCodes()} className="btn-primary !py-2">Send codes to leaders without one</button>
           <button onClick={() => recheck()} className="btn-ghost !py-2"><RefreshCw size={14} /> Re-check all GitHub links</button>
@@ -1464,7 +1463,7 @@ function TeamTab({ cfg, saveKey, call }: { cfg: Cfg; saveKey: SaveKey; call: Cal
 type Call = <T = Record<string, unknown>>(body: Record<string, unknown>) => Promise<(T & { ok: boolean }) | null>;
 type SaveKey = (key: string, value: unknown) => Promise<boolean>;
 const TABS = [
-  { id: 'overview', l: 'Dashboard', i: LayoutDashboard }, { id: 'regs', l: 'Registrations', i: Users }, { id: 'requests', l: 'Change requests', i: Repeat2 }, { id: 'payments', l: 'Payments', i: Wallet }, { id: 'jury', l: 'Jury', i: Gavel }, { id: 'evaluation', l: 'Evaluation', i: ListChecks }, { id: 'dayproblems', l: 'Event problems', i: Target }, { id: 'progress', l: 'Progress', i: Activity }, { id: 'survivathon', l: 'Survivathon', i: Gamepad2 }, { id: 'team', l: 'Team & faculty', i: UserCog }, { id: 'helpdesk', l: 'Help desk', i: Headset }, { id: 'consent', l: 'Consent forms', i: FileSignature }, { id: 'crew', l: 'Crew & duties', i: ClipboardList }, { id: 'venues', l: 'Venues & faculty', i: Building2 }, { id: 'certs', l: 'Certificates', i: Award }, { id: 'emails', l: 'Emails', i: Mail }, { id: 'settings', l: 'Settings', i: Settings },
+  { id: 'overview', l: 'Dashboard', i: LayoutDashboard }, { id: 'regs', l: 'Registrations', i: Users }, { id: 'requests', l: 'Change requests', i: Repeat2 }, { id: 'payments', l: 'Payments', i: Wallet }, { id: 'jury', l: 'Jury', i: Gavel }, { id: 'evaluation', l: 'Evaluation', i: ListChecks }, { id: 'dayproblems', l: 'Event problems', i: Target }, { id: 'progress', l: 'Progress', i: Activity }, { id: 'team', l: 'Team & faculty', i: UserCog }, { id: 'helpdesk', l: 'Help desk', i: Headset }, { id: 'consent', l: 'Consent forms', i: FileSignature }, { id: 'crew', l: 'Crew & duties', i: ClipboardList }, { id: 'venues', l: 'Venues & faculty', i: Building2 }, { id: 'certs', l: 'Certificates', i: Award }, { id: 'emails', l: 'Emails', i: Mail }, { id: 'settings', l: 'Settings', i: Settings },
   { id: 'updates', l: 'Announcements', i: Megaphone }, { id: 'content', l: 'Content', i: FileJson },
 ] as const;
 
@@ -1531,7 +1530,6 @@ export default function Admin() {
             {tab === 'evaluation' && <EvaluationTab call={call} cfg={cfg} saveKey={saveKey} />}
             {tab === 'dayproblems' && <EventProblemsTab call={call} cfg={cfg} saveKey={saveKey} saveSettings={saveSettings} />}
             {tab === 'progress' && <ProgressTab call={call} saveKey={saveKey} cfg={cfg} saveSettings={saveSettings} />}
-            {tab === 'survivathon' && <SurvivathonTab call={call} saveKey={saveKey} />}
             {tab === 'team' && <TeamTab cfg={cfg} saveKey={saveKey} call={call} />}
             {tab === 'helpdesk' && <HelpDeskTab cfg={cfg} saveKey={saveKey} call={call} />}
             {tab === 'settings' && <SettingsTab cfg={cfg} saveSettings={saveSettings} call={call} />}

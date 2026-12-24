@@ -3,6 +3,7 @@ import { ArrowUpCircle, CheckCircle2, Download, Eye, KeyRound, Loader2, Mail, Re
 import { useCallback, useEffect, useState } from 'react';
 import { SendPreviewModal } from './EmailsTab';
 import { DeadlineEdit } from './DeadlineEdit';
+import { MemberNote } from '../components/MemberChange';
 import { FileModal, type FileData } from '../components/FileView';
 
 type Call = <T = Record<string, unknown>>(body: Record<string, unknown>) => Promise<(T & { ok: boolean }) | null>;
@@ -10,7 +11,7 @@ type Cfg = Record<string, unknown> & { settings?: Record<string, unknown> };
 type SaveKey = (key: string, value: unknown) => Promise<boolean>;
 export type Pay = {
   teamId: string; team: string; status: string; leader: string; email: string; phone: string; members: number; amount: number; paid: boolean;
-  fee?: number; submittedAmount?: number | null; received?: number | null; receivedNote?: string; depts?: string[]; offerPending?: boolean; movedBack?: string; moveMail?: string;
+  fee?: number; submittedAmount?: number | null; received?: number | null; receivedNote?: string; depts?: string[]; memberNote?: string; feeNote?: string; offerPending?: boolean; movedBack?: string; moveMail?: string;
   state: 'paid' | 'pending' | 'rejected' | 'unpaid'; payStatus: string; utr: string; payer: string; at: string; confirmedAt: string; by?: string; rejectedBy?: string;
   shot: string; receipt: boolean; history: { utr: string; at: string; note: string }[];
   adminChecked?: boolean; checkedAt?: string; payBy?: string; rejectMail?: string; lateRequest?: { state: string; reason: string; at: string } | null; rank?: number | null; released?: boolean; windowOpen?: boolean;
@@ -67,6 +68,7 @@ export function PaymentBoard({ load, decide, onSend, top, refreshEvery, check, s
   const count = (s: Pay['state']) => rows.filter((r) => r.state === s).length;
   const total = rows.filter((r) => r.paid).reduce((a, r) => a + r.amount, 0);
   const expected = rows.filter((r) => r.status === 'Shortlisted').reduce((a, r) => a + r.amount, 0);
+  const owe = rows.filter((r) => r.status === 'Shortlisted' && !r.paid); const oweAmt = owe.reduce((a, r) => a + r.amount, 0);
   const toSend = rows.filter((r) => r.paid && !r.receipt && (!check || r.adminChecked));
   const toCheck = rows.filter((r) => r.paid && !r.adminChecked);
   const list = rows.filter((r) => (f === 'all' || r.state === f) && (!q || JSON.stringify(r).toLowerCase().includes(q.toLowerCase())));
@@ -95,7 +97,11 @@ export function PaymentBoard({ load, decide, onSend, top, refreshEvery, check, s
           </button>
         ))}
       </div>
-      <p className="mt-3 text-sm">Fee confirmed: <b className="text-brand-lime">{rupee(total)}</b> from {count('paid')} team(s) · expected from all shortlisted teams: {rupee(expected)}</p>
+      <div className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
+        <p className="rounded-xl border border-emerald-400/30 bg-emerald-400/5 px-3 py-2">Fee confirmed<br /><b className="text-lg text-brand-lime">{rupee(total)}</b> <span className="text-xs text-slate-400">from {count('paid')} team{count('paid') === 1 ? '' : 's'}</span></p>
+        <p className="rounded-xl border border-amber-400/40 bg-amber-400/5 px-3 py-2">Yet to receive from shortlisted teams<br /><b className="text-lg text-amber-500">{rupee(oweAmt)}</b> <span className="text-xs text-slate-400">from {owe.length} team{owe.length === 1 ? '' : 's'} · {owe.reduce((a, r) => a + r.members, 0)} students{owe.filter((r) => r.state === 'pending').length ? ` (${owe.filter((r) => r.state === 'pending').length} paid, waiting for the check)` : ''}</span></p>
+        <p className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2">Expected from all shortlisted teams<br /><b className="text-lg">{rupee(expected)}</b></p>
+      </div>
       <DeptCounts rows={rows} />
       <input className={inp + ' mt-3 max-w-xs'} placeholder="Search team, leader, transaction ID…" value={q} onChange={(e) => setQ(e.target.value)} />
       {msg && <p className="mt-3 text-sm text-brand-cyan">{msg}</p>}
@@ -108,7 +114,7 @@ export function PaymentBoard({ load, decide, onSend, top, refreshEvery, check, s
           <tbody className="divide-y divide-white/5">
             {list.map((p) => (
               <tr key={p.teamId} className={p.state === 'pending' ? 'bg-amber-300/[0.05]' : ''}>
-                <td className="px-3 py-2"><span className="font-mono text-xs">{p.teamId}</span><div className="font-semibold">{p.team}</div><div className="text-[11px] text-slate-500">{p.status}</div></td>
+                <td className="px-3 py-2"><span className="font-mono text-xs">{p.teamId}</span><div className="font-semibold">{p.team}</div><div className="text-[11px] text-slate-500">{p.status}</div><MemberNote note={p.memberNote} fee={p.feeNote} /></td>
                 <td className="px-3 py-2 text-xs">{p.leader}<div className="text-slate-400">{p.phone} · {p.email}</div></td>
                 <td className="px-3 py-2 font-mono">{rupee(p.amount)}<div className="text-[11px] text-slate-500">{p.members} × {rupee(p.fee ?? p.amount / Math.max(1, p.members))}</div>
                   {p.received != null && <div className={`font-sans text-[11px] ${p.received === p.amount ? 'text-brand-lime' : 'text-amber-300'}`}>received {rupee(p.received)}{p.received === p.amount ? ' ✓' : ` · ${p.receivedNote}`}</div>}</td>
@@ -179,7 +185,7 @@ function AmountCheck({ p, finance, onClose, onVerify, onReject, onShot }: { p: P
     <div className="fixed inset-0 z-[90] grid place-items-center bg-black/60 p-4" role="dialog" aria-modal="true" onClick={onClose}>
       <div className="w-full max-w-lg rounded-2xl border-2 border-ink bg-snow p-5 text-ink shadow-[6px_6px_0_#0B1D30]" onClick={(e) => e.stopPropagation()}>
         <p className="font-mono text-xs text-slate-500">{p.teamId}</p>
-        <p className="font-head text-xl font-bold">{p.team}</p>
+        <p className="font-head text-xl font-bold">{p.team}</p><MemberNote note={p.memberNote} fee={p.feeNote} />
         <div className="mt-3 rounded-xl border-2 border-ink bg-brand-yellow/30 p-3">
           <p className="text-xs font-semibold uppercase tracking-wider text-slate-600">Amount to be received (worked out for this team)</p>
           <p className="font-head text-3xl font-bold">{rupee(p.amount)}</p>
