@@ -482,7 +482,8 @@ const GROUPS: { title: string; fields: FieldDef[] }[] = [
     { k: 'paymentBankIfsc', l: 'Bank: IFSC code', type: 'text' },
     { k: 'paymentBankName', l: 'Bank name', type: 'text' },
     { k: 'paymentBankBranch', l: 'Branch (optional)', type: 'text' },
-    { k: 'paymentAccounts', l: 'More payment accounts (each gets its own QR code)', type: 'accounts', hint: 'Add a second or third UPI account. The website shows “QR 1, QR 2 …” with each account’s name and UPI ID, and teams pay to any one of them, with their exact amount filled in. The account above stays QR 1.' },
+    { k: 'paymentUpiLabel', l: 'Label for the QR code above (optional, e.g. PhonePe)', type: 'text', hint: 'Shown on top of QR 1 when there is more than one QR code.' },
+    { k: 'paymentAccounts', l: 'More payment accounts (each gets its own QR code)', type: 'accounts', hint: 'Add a second or third UPI account (for example the same person’s Paytm and PhonePe). The website shows all the QR codes side by side, each with its label, name and UPI ID, and teams pay to any one of them, with their exact amount filled in. The account above stays QR 1.' },
     { k: 'paymentClosesAt', l: 'Last date and time to pay (extend any time)', type: 'datetime', hint: 'After this time, payment closes automatically for every shortlisted team that has not paid. Only the admin can give one team more time (late payment request, or a seat offered from the waitlist).' },
     { k: 'paymentNote', l: 'Note under the QR code (optional)', type: 'text' },
   ] },
@@ -1553,24 +1554,38 @@ export default function Admin() {
 }
 
 /** Settings: extra UPI accounts for the payment page (name exactly as UPI apps show it, and the UPI ID). */
-function AccountsEdit({ value, onChange }: { value: unknown; onChange: (v: { payee: string; upiId: string }[]) => void }) {
-  const list = (Array.isArray(value) ? value : []) as { payee: string; upiId: string }[];
-  const put = (i: number, k: 'payee' | 'upiId', v: string) => onChange(list.map((a, j) => (j === i ? { ...a, [k]: v } : a)));
+function AccountsEdit({ value, onChange }: { value: unknown; onChange: (v: { payee: string; upiId: string; label: string }[]) => void }) {
+  const list = (Array.isArray(value) ? value : []) as { payee: string; upiId: string; label: string }[];
+  const [msg, setMsg] = useState('');
+  const put = (i: number, p: Partial<{ payee: string; upiId: string; label: string }>) => onChange(list.map((a, j) => (j === i ? { ...a, ...p } : a)));
+  const fromImage = async (i: number, f: File | undefined) => {
+    if (!f) return; setMsg('Reading the QR code…');
+    const t = await readQr(f);
+    if (!t || !upiId(t)) { setMsg('No UPI QR code found in that image. Type the name and UPI ID instead.'); return; }
+    put(i, { upiId: upiId(t), payee: upiName(t) || list[i].payee }); setMsg(`Read: ${upiName(t) || '(no name in QR)'} · ${upiId(t)}. Check it, then Save settings.`);
+  };
   const box = 'w-full rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-sm text-white focus:border-brand-cyan/70 focus:outline-none';
+  const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
   return (
     <div className="mt-1 space-y-2" onClick={(e) => e.preventDefault()}>
       {list.map((a, i) => { const bad = a.upiId && !/^[\w.\-]{2,}@[\w.\-]{2,}$/.test(a.upiId.trim()); return (
         <div key={i} className="rounded-lg border border-white/10 p-2">
           <p className="mb-1 text-[11px] text-slate-400">QR {i + 2}</p>
-          <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
-            <input className={box} placeholder="Name as UPI apps show it" value={a.payee} onChange={(e) => put(i, 'payee', e.target.value)} onClick={(e) => e.stopPropagation()} />
-            <input className={box + ' font-mono'} placeholder="UPI ID, e.g. name@okaxis" value={a.upiId} onChange={(e) => put(i, 'upiId', e.target.value.trim())} onClick={(e) => e.stopPropagation()} />
-            <button type="button" onClick={(e) => { e.stopPropagation(); onChange(list.filter((_, j) => j !== i)); }} className="rounded-lg border border-red-400/40 px-2 text-xs text-red-300">Remove</button>
+          <div className="grid gap-2 sm:grid-cols-[110px_1fr_1fr_auto]">
+            <input className={box} placeholder="Label, e.g. Paytm" value={a.label || ''} onChange={(e) => put(i, { label: e.target.value })} onClick={stop} />
+            <input className={box} placeholder="Name as UPI apps show it" value={a.payee} onChange={(e) => put(i, { payee: e.target.value })} onClick={stop} />
+            <input className={box + ' font-mono'} placeholder="UPI ID, e.g. name@paytm" value={a.upiId} onChange={(e) => put(i, { upiId: e.target.value.trim() })} onClick={stop} />
+            <button type="button" onClick={(e) => { stop(e); onChange(list.filter((_, j) => j !== i)); }} className="rounded-lg border border-red-400/40 px-2 text-xs text-red-300">Remove</button>
           </div>
+          <span className="mt-1.5 inline-flex cursor-pointer items-center gap-1 rounded-lg border border-white/15 px-2 py-1 text-[11px] text-slate-300" onClick={(e) => { stop(e); (e.currentTarget.querySelector('input') as HTMLInputElement | null)?.click(); }}>
+            Fill from a QR image (screenshot of the PhonePe / Paytm QR)
+            <input type="file" accept="image/*" className="hidden" onClick={stop} onChange={(e) => fromImage(i, e.target.files?.[0])} />
+          </span>
           {bad && <p className="mt-1 text-[11px] text-amber-300">This does not look like a UPI ID; it will not be shown.</p>}
         </div>
       ); })}
-      <button type="button" onClick={(e) => { e.stopPropagation(); onChange([...list, { payee: '', upiId: '' }]); }} className="rounded-lg border border-white/20 px-3 py-1.5 text-xs text-white">+ Add another account</button>
+      <button type="button" onClick={(e) => { stop(e); onChange([...list, { payee: '', upiId: '', label: '' }]); }} className="rounded-lg border border-white/20 px-3 py-1.5 text-xs text-white">+ Add another QR code</button>
+      {msg && <p className="text-[11px] text-sky-300">{msg}</p>}
       <p className="text-[11px] text-slate-500">Press Save settings after adding or changing accounts.</p>
     </div>
   );

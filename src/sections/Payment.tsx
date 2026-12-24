@@ -44,14 +44,14 @@ export function Payment({ now }: { now: number }) {
   );
 }
 
-type Acct = { payee: string; upiId: string; upi?: string };
+type Acct = { payee: string; upiId: string; label?: string; upi?: string };
 const UPI_RE = /^[\w.\-]{2,}@[\w.\-]{2,}$/;
 /** Every UPI account the admin gave: the main one first, then the extra ones. */
 function accounts(): Acct[] {
   const ev = EVENT as Record<string, unknown>;
-  const main = { payee: String(ev.paymentPayee || ''), upiId: String(ev.paymentUpiId || '').trim() };
+  const main = { payee: String(ev.paymentPayee || ''), upiId: String(ev.paymentUpiId || '').trim(), label: String(ev.paymentUpiLabel || '') };
   const extra = (Array.isArray(ev.paymentAccounts) ? ev.paymentAccounts : []) as Acct[];
-  return [main, ...extra.map((a) => ({ payee: String(a?.payee || '').trim(), upiId: String(a?.upiId || '').trim() }))].filter((a) => UPI_RE.test(a.upiId));
+  return [main, ...extra.map((a) => ({ payee: String(a?.payee || '').trim(), upiId: String(a?.upiId || '').trim(), label: String(a?.label || '').trim() }))].filter((a) => UPI_RE.test(a.upiId));
 }
 /** UPI link for one account, with the team's exact amount when known. */
 const upiLink = (a: Acct, amount?: number, teamId?: string) => 'upi://pay?pa=' + a.upiId + '&pn=' + encodeURIComponent((a.payee || 'SANKALP 2.0').slice(0, 40)) +
@@ -67,16 +67,29 @@ function PayDesk() {
   const [method, setMethod] = useState<'upi' | 'bank'>('upi');
   const [big, setBig] = useState<null | { text?: string; img?: string; payee?: string }>(null);
   const qrText = String(ev.paymentQrText || '');
-  const accts = accounts(); const [ai, setAi] = useState(0); const acct = accts[Math.min(ai, accts.length - 1)];
+  const accts = accounts(); const acct = accts[0];
   const multi = accts.length > 1;
-  const picker = multi ? (
-    <div className="w-full">
-      <p className="text-center text-xs text-slate-400">Pay to <b>any one</b> of these {accts.length} accounts (only once):</p>
-      <div className="mt-2 flex flex-wrap justify-center gap-2">{accts.map((a, i) => (
-        <button key={i} type="button" onClick={() => setAi(i)} className={`rounded-xl border px-3 py-1.5 text-left text-xs ${i === ai ? 'border-brand-yellow bg-brand-yellow/15 font-semibold' : 'border-white/15 text-slate-300'}`}>QR {i + 1}{a.payee ? ` · ${a.payee}` : ''}<span className="block font-mono text-[10px] text-slate-400">{a.upiId}</span></button>
-      ))}</div>
+  /** One QR card per account; with a team, its exact amount and note are inside the QR. */
+  const cards = (amount?: number, teamId?: string, mainLink?: string) => (
+    <div className={`grid w-full gap-4 ${multi ? 'sm:grid-cols-2' : ''}`}>
+      {accts.map((a, i) => { const link = i === 0 && mainLink ? mainLink : upiLink(a, amount, teamId); const title = a.label || (multi ? `QR ${i + 1}` : ''); return (
+        <div key={i} className="flex flex-col items-center rounded-2xl border border-white/10 bg-white/[0.03] p-3 text-center">
+          {title && <p className="mb-2 rounded-full bg-brand-yellow px-3 py-0.5 text-xs font-bold text-ink">{title}</p>}
+          <button type="button" onClick={() => setBig({ text: link, payee: a.payee })} className="group relative rounded-2xl border-[3px] border-ink p-2" style={{ background: '#ffffff' }} title="Tap to enlarge">
+            <Qr text={link} size={multi ? 196 : 300} label={`UPI QR code${title ? ' ' + title : ''}${amount ? ' to pay ' + rupee(amount) : ''}`} />
+            <span className="absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-ink text-snow opacity-80 group-hover:opacity-100"><Maximize2 size={13} /></span>
+          </button>
+          {a.payee && <p className="mt-2 text-sm text-slate-300">Name: <b>{a.payee}</b></p>}
+          <p className="mt-0.5 break-all text-sm text-slate-300">UPI ID: <b className="font-mono">{a.upiId}</b></p>
+          <div className="mt-2 flex flex-wrap justify-center gap-1.5">
+            <button type="button" onClick={() => setBig({ text: link, payee: a.payee })} className="btn-ghost !px-2.5 !py-1 text-[11px]"><Maximize2 size={11} /> Enlarge</button>
+            <a href={qrSharp(link, 720).src} download={`SANKALP2-pay${teamId ? '-' + teamId : ''}${title ? '-' + title.replace(/\W+/g, '') : ''}.gif`} className="btn-ghost !px-2.5 !py-1 text-[11px]"><Download size={11} /> Download</a>
+            {amount ? <a href={link} className="btn-primary !px-2.5 !py-1 text-[11px] md:hidden">Pay {rupee(amount)}</a> : null}
+          </div>
+        </div>
+      ); })}
     </div>
-  ) : null;
+  );
 
   const find = async () => {
     setErr(''); setTeam(null); setDone(null); setBusy(true);
@@ -144,40 +157,22 @@ function PayDesk() {
           <>
             <div className="flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-yellow text-ink"><QrCode size={18} /></span><p className="font-display text-lg font-semibold">2 · Pay with the QR code</p></div>
             {team?.closed && team.state !== 'paid' ? <p className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-4 text-sm text-slate-400">{team.closed}</p>
-            : team && acct && on(ev.paymentShowQr) ? (() => { const link = ai === 0 && team.upi ? team.upi : upiLink(acct, team.amount, team.teamId); return (
+            : team && acct && on(ev.paymentShowQr) ? (
               <div className="mt-4 space-y-4">
-                <div className="flex flex-col items-center gap-4">
-                  {picker}
-                  <button type="button" onClick={() => setBig({ text: link, payee: acct.payee })} className="group relative shrink-0 rounded-2xl border-[3px] border-ink p-2" style={{ background: '#ffffff' }} title="Tap to enlarge">
-                    <Qr text={link} size={300} label={`UPI QR code to pay ${rupee(team.amount)} for ${team.teamId}`} />
-                    <span className="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-ink text-snow opacity-80 group-hover:opacity-100"><Maximize2 size={14} /></span>
-                  </button>
-                  <div className="w-full text-center text-sm text-slate-300">
-                    <p>Amount (filled in when you scan): <b className="font-display text-2xl text-brand-lime">{rupee(team.amount)}</b></p>
-                    <p className="mt-1 text-xs text-slate-400">{team.members} members × {rupee(team.fee)} · note: SANKALP2 {team.teamId}</p>
-                    {acct.payee && <p className="mt-2">Name: <b>{acct.payee}</b></p>}
-                    <p className="mt-1">UPI ID: <b className="font-mono">{acct.upiId}</b></p>
-                    <div className="mt-3 flex flex-wrap justify-center gap-2">
-                      <button type="button" onClick={() => setBig({ text: link, payee: acct.payee })} className="btn-ghost !px-3 !py-1.5 text-xs"><Maximize2 size={12} /> Enlarge QR</button>
-                      <a href={qrSharp(link, 720).src} download={`SANKALP2-pay-${team.teamId}${multi ? `-QR${ai + 1}` : ''}.gif`} className="btn-ghost !px-3 !py-1.5 text-xs"><Download size={12} /> Download QR</a>
-                      <a href={link} className="btn-primary !px-3 !py-1.5 text-xs md:hidden">Pay {rupee(team.amount)} with a UPI app</a>
-                    </div>
-                    <p className="mt-3 text-xs text-slate-400">Scan with any UPI app (GPay, PhonePe, Paytm, bank app). Hold the phone 20–30 cm from the screen; if it does not scan, tap <b>Enlarge QR</b>. One payment by the team leader for the whole team.</p>
-                  </div>
-                </div>
-                <PayeeCheck amount={team.amount} name={acct.payee} />
-              </div>
-            ); })() : !team && multi && on(ev.paymentShowQr) ? (
-              <div className="mt-4 flex flex-col items-center gap-4">
-                {picker}
-                <button type="button" onClick={() => setBig({ text: upiLink(acct), payee: acct.payee })} className="group relative shrink-0 rounded-2xl border-[3px] border-ink p-2" style={{ background: '#ffffff' }} title="Tap to enlarge">
-                  <Qr text={upiLink(acct)} size={260} label={`UPI QR code ${ai + 1}`} />
-                </button>
                 <div className="text-center text-sm text-slate-300">
-                  {acct.payee && <p>Name: <b>{acct.payee}</b></p>}
-                  <p className="mt-1">UPI ID: <b className="font-mono">{acct.upiId}</b></p>
-                  <p className="mt-2 text-xs text-slate-400">Find your team in step 1 to get the QR code with your exact amount.</p>
+                  <p>Amount (filled in when you scan): <b className="font-display text-2xl text-brand-lime">{rupee(team.amount)}</b></p>
+                  <p className="mt-1 text-xs text-slate-400">{team.members} members × {rupee(team.fee)} · note: SANKALP2 {team.teamId}</p>
+                  {multi && <p className="mt-2 text-xs text-amber-300">Scan <b>any one</b> QR code below and pay <b>only once</b>.</p>}
                 </div>
+                {cards(team.amount, team.teamId, team.upi)}
+                <p className="text-center text-xs text-slate-400">Scan with any UPI app (GPay, PhonePe, Paytm, bank app). Hold the phone 20–30 cm from the screen; if it does not scan, tap <b>Enlarge</b>. One payment by the team leader for the whole team.</p>
+                <PayeeCheck amount={team.amount} name={[...new Set(accts.map((a) => a.payee).filter(Boolean))].join(' / ')} />
+              </div>
+            ) : !team && multi && on(ev.paymentShowQr) ? (
+              <div className="mt-4 space-y-3">
+                <p className="text-center text-xs text-amber-300">Scan <b>any one</b> QR code and pay <b>only once</b>.</p>
+                {cards()}
+                <p className="text-center text-xs text-slate-400">Find your team in step 1 to get the QR codes with your exact amount filled in.</p>
               </div>
             ) : staticQr ? (
               <div className="mt-4 flex flex-col items-center gap-4">
