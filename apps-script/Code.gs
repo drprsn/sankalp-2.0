@@ -631,7 +631,8 @@ function publicConfig_() {
   const cfg = getConfig_();
   const s = cfg.settings || {};
   const pub = {}; Object.keys(s).forEach((k) => { if (PRIVATE_SETTINGS.indexOf(k) < 0) pub[k] = s[k]; });
-  if (s.paymentShowQr === false || String(s.paymentShowQr) === 'false') { delete pub.paymentQr; delete pub.paymentQrText; delete pub.paymentUpiId; } // QR hidden by the admin
+  if (s.paymentShowQr === false || String(s.paymentShowQr) === 'false') { delete pub.paymentQr; delete pub.paymentQrText; delete pub.paymentUpiId; delete pub.paymentAccounts; }
+  if (!(s.paymentShowBank === true || String(s.paymentShowBank) === 'true')) ['paymentBankName', 'paymentBankHolder', 'paymentBankAccount', 'paymentBankIfsc', 'paymentBankBranch'].forEach((k) => delete pub[k]); // bank details only while shown // QR hidden by the admin
   const res = { ok: true, config: { settings: pub } };
   // private keys: never sent to the website (logins, password hashes, duties, assignments, templates)
   const hidden = ['settings', 'dayProblems', 'judgeAssign', 'finalOverride', 'viewers', 'finance', 'helpdesk', 'studentShow', 'emailTemplates', 'survivathon', 'svHosts', 'svBonus', 'svRuns',
@@ -1213,12 +1214,13 @@ function paySubmit_(b) {
   if (isPaid_(r)) return { ok: true, state: 'paid', receiptNo: receiptNo_(r) };
   if (payStateOf_(r) === 'pending') return { ok: false, error: 'Your payment details are already waiting for verification. After verification the team leader gets the confirmation email.' };
   const utr = clean_(b.utr, 30).toUpperCase().replace(/[\s-]+/g, '');
-  if (!/^[A-Z0-9]{10,22}$/.test(utr)) return { ok: false, error: 'Enter the transaction ID / UTR exactly as shown in your payment app (usually 12 digits).' };
+  if (!/^[A-Z0-9]{10,22}$/.test(utr)) return { ok: false, error: b.method === 'bank' ? 'Enter the UTR / reference number of the bank transfer exactly as your bank shows it.' : 'Enter the transaction ID / UTR exactly as shown in your payment app (usually 12 digits).' };
   if (regs_().some((x) => x['Team ID'] !== r['Team ID'] && String(x['Transaction ID']).toUpperCase() === utr)) return { ok: false, error: 'This transaction ID is already used by another team. Please check it.' };
   if (!b.shot || !b.shot.data) return { ok: false, error: 'Upload the payment screenshot (image or PDF).' };
   const f = feeOf_(r, s);
   const prev = payOf_(r);
-  const pay = { utr, amount: f.amount, members: f.n, fee: f.fee, payer: clean_(b.payer, 80), at: new Date().toISOString(), history: (prev.history || []).concat(prev.utr ? [{ utr: prev.utr, at: prev.at, note: prev.note || '' }] : []) };
+  const method = b.method === 'bank' ? 'bank' : 'upi';
+  const pay = { utr, method, amount: f.amount, members: f.n, fee: f.fee, payer: clean_(b.payer, 80), at: new Date().toISOString(), history: (prev.history || []).concat(prev.utr ? [{ utr: prev.utr, at: prev.at, note: prev.note || '' }] : []) };
   ['payBy', 'lateRequest', 'offeredAt', 'movedBack'].forEach((k) => { if (prev[k]) pay[k] = prev[k]; }); // keep the team's own payment window
   try { pay.shot = saveFile_(DriveApp.getFolderById(fileId_(r['Team folder'])), b.shot, r['Team ID'] + '_PAYMENT_' + utr, ['jpg', 'jpeg', 'png', 'webp', 'pdf'], 3).getUrl(); }
   catch (err) { return { ok: false, error: 'Screenshot: ' + err.message }; }
@@ -1262,7 +1264,7 @@ function listPayments_() {
   const rows = regs_().filter((r) => r['Status'] === 'Shortlisted' || r['Status'] === 'Waitlisted' || r['Transaction ID'] || r['Payment status'] || isPaid_(r)).map((r) => {
     const p = payOf_(r); const f = feeOf_(r, s);
     return { teamId: r['Team ID'], team: r['Team name'], status: r['Status'], leader: (members_(r)[0] || {}).name || '', email: leaderEmail_(r)[0] || '', phone: String((members_(r)[0] || {}).phone || '').replace(/^'/, ''),
-      members: f.n, fee: f.fee, amount: f.amount, submittedAmount: Number(p.amount) || null, received: p.received == null ? null : Number(p.received), receivedNote: p.receivedNote || '', paid: isPaid_(r), state: payStateOf_(r), payStatus: String(r['Payment status'] || ''), utr: String(r['Transaction ID'] || p.utr || ''),
+      members: f.n, fee: f.fee, amount: f.amount, submittedAmount: Number(p.amount) || null, received: p.received == null ? null : Number(p.received), receivedNote: p.receivedNote || '', paid: isPaid_(r), state: payStateOf_(r), payStatus: String(r['Payment status'] || ''), utr: String(r['Transaction ID'] || p.utr || ''), method: p.method || '',
       payer: p.payer || '', at: p.at || '', confirmedAt: p.confirmedAt || '', by: p.by || '', rejectedBy: p.rejectedBy || '', shot: p.shot || '', receipt: String(r['Emailed']).indexOf('Receipt ✓') >= 0, history: p.history || [],
       adminChecked: !!p.adminChecked, checkedAt: p.checkedAt || '', payBy: p.payBy || '', rejectMail: p.rejectMail || '', lateRequest: p.lateRequest || null,
       rank: Number(r['Round 1 rank']) || null, released: r['Status'] === 'Seat released', windowOpen: !isPaid_(r) && !payWindow_(r, s),

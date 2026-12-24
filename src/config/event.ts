@@ -76,6 +76,9 @@ export const EVENT = {
   paymentQrText: '', // what the uploaded QR says (read in the admin panel), drawn again sharp on the website
   paymentUpiId: '',
   paymentPayee: '',
+  paymentShowBank: false, // show bank account details for net banking (NEFT / IMPS / RTGS)
+  paymentBankName: '', paymentBankHolder: '', paymentBankAccount: '', paymentBankIfsc: '', paymentBankBranch: '',
+  paymentAccounts: [] as { payee: string; upiId: string }[], // more UPI accounts; each gets its own QR code on the website
   paymentNote: '',
   paymentClosesAt: '2026-12-28T23:59:59+05:30',
   paymentAllowWaitlisted: false as boolean | string,

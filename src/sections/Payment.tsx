@@ -44,14 +44,39 @@ export function Payment({ now }: { now: number }) {
   );
 }
 
+type Acct = { payee: string; upiId: string; upi?: string };
+const UPI_RE = /^[\w.\-]{2,}@[\w.\-]{2,}$/;
+/** Every UPI account the admin gave: the main one first, then the extra ones. */
+function accounts(): Acct[] {
+  const ev = EVENT as Record<string, unknown>;
+  const main = { payee: String(ev.paymentPayee || ''), upiId: String(ev.paymentUpiId || '').trim() };
+  const extra = (Array.isArray(ev.paymentAccounts) ? ev.paymentAccounts : []) as Acct[];
+  return [main, ...extra.map((a) => ({ payee: String(a?.payee || '').trim(), upiId: String(a?.upiId || '').trim() }))].filter((a) => UPI_RE.test(a.upiId));
+}
+/** UPI link for one account, with the team's exact amount when known. */
+const upiLink = (a: Acct, amount?: number, teamId?: string) => 'upi://pay?pa=' + a.upiId + '&pn=' + encodeURIComponent((a.payee || 'SANKALP 2.0').slice(0, 40)) +
+  (amount ? '&am=' + amount.toFixed(2) : '') + '&cu=INR' + (teamId ? '&tn=' + encodeURIComponent('SANKALP2 ' + teamId) : '');
+
 function PayDesk() {
   const ev = EVENT as Record<string, unknown>;
   const staticQr = on(ev.paymentShowQr) && String(ev.paymentQr || '') ? String(ev.paymentQr) : '';
   const [id, setId] = useState(''); const [team, setTeam] = useState<Team | null>(null);
   const [email, setEmail] = useState(''); const [utr, setUtr] = useState(''); const [payer, setPayer] = useState(''); const [shot, setShot] = useState<File | null>(null);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [done, setDone] = useState<Done | null>(null);
-  const [big, setBig] = useState<null | { text?: string; img?: string }>(null);
+  const bank = on(ev.paymentShowBank) && String(ev.paymentBankAccount || '') && String(ev.paymentBankIfsc || '') ? { holder: String(ev.paymentBankHolder || ''), account: String(ev.paymentBankAccount), ifsc: String(ev.paymentBankIfsc).toUpperCase(), name: String(ev.paymentBankName || ''), branch: String(ev.paymentBankBranch || '') } : null;
+  const [method, setMethod] = useState<'upi' | 'bank'>('upi');
+  const [big, setBig] = useState<null | { text?: string; img?: string; payee?: string }>(null);
   const qrText = String(ev.paymentQrText || '');
+  const accts = accounts(); const [ai, setAi] = useState(0); const acct = accts[Math.min(ai, accts.length - 1)];
+  const multi = accts.length > 1;
+  const picker = multi ? (
+    <div className="w-full">
+      <p className="text-center text-xs text-slate-400">Pay to <b>any one</b> of these {accts.length} accounts (only once):</p>
+      <div className="mt-2 flex flex-wrap justify-center gap-2">{accts.map((a, i) => (
+        <button key={i} type="button" onClick={() => setAi(i)} className={`rounded-xl border px-3 py-1.5 text-left text-xs ${i === ai ? 'border-brand-yellow bg-brand-yellow/15 font-semibold' : 'border-white/15 text-slate-300'}`}>QR {i + 1}{a.payee ? ` · ${a.payee}` : ''}<span className="block font-mono text-[10px] text-slate-400">{a.upiId}</span></button>
+      ))}</div>
+    </div>
+  ) : null;
 
   const find = async () => {
     setErr(''); setTeam(null); setDone(null); setBusy(true);
@@ -61,12 +86,12 @@ function PayDesk() {
   const submit = async () => {
     setErr('');
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) { setErr('Enter the team leader’s email.'); return; }
-    if (!/^[A-Za-z0-9\s-]{10,26}$/.test(utr.trim())) { setErr('Enter the transaction ID / UTR from your payment app (usually 12 digits).'); return; }
+    if (!/^[A-Za-z0-9\s-]{10,26}$/.test(utr.trim())) { setErr(method === 'bank' ? 'Enter the UTR / reference number of the bank transfer.' : 'Enter the transaction ID / UTR from your payment app (usually 12 digits).'); return; }
     if (!shot) { setErr('Upload the payment screenshot (image or PDF).'); return; }
     if (shot.size > 3 * 1048576 && shot.type === 'application/pdf') { setErr('The screenshot PDF must be under 3 MB.'); return; }
     setBusy(true);
     try {
-      const r = await api<Done>({ action: 'paySubmit', teamId: team!.teamId, email: email.trim(), utr: utr.trim(), payer: payer.trim(), shot: await prepareIdCard(shot) });
+      const r = await api<Done>({ action: 'paySubmit', teamId: team!.teamId, email: email.trim(), utr: utr.trim(), method, payer: payer.trim(), shot: await prepareIdCard(shot) });
       if (!r.ok) throw new Error(r.error);
       setDone(r);
     } catch (e) { setErr(e instanceof Error && e.message ? e.message : 'Could not submit. Try again.'); } finally { setBusy(false); }
@@ -119,26 +144,40 @@ function PayDesk() {
           <>
             <div className="flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-yellow text-ink"><QrCode size={18} /></span><p className="font-display text-lg font-semibold">2 · Pay with the QR code</p></div>
             {team?.closed && team.state !== 'paid' ? <p className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-4 text-sm text-slate-400">{team.closed}</p>
-            : team?.upi && on(ev.paymentShowQr) ? (
+            : team && acct && on(ev.paymentShowQr) ? (() => { const link = ai === 0 && team.upi ? team.upi : upiLink(acct, team.amount, team.teamId); return (
               <div className="mt-4 space-y-4">
                 <div className="flex flex-col items-center gap-4">
-                  <button type="button" onClick={() => setBig({ text: team.upi })} className="group relative shrink-0 rounded-2xl border-[3px] border-ink p-2" style={{ background: '#ffffff' }} title="Tap to enlarge">
-                    <Qr text={team.upi} size={300} label={`UPI QR code to pay ${rupee(team.amount)} for ${team.teamId}`} />
+                  {picker}
+                  <button type="button" onClick={() => setBig({ text: link, payee: acct.payee })} className="group relative shrink-0 rounded-2xl border-[3px] border-ink p-2" style={{ background: '#ffffff' }} title="Tap to enlarge">
+                    <Qr text={link} size={300} label={`UPI QR code to pay ${rupee(team.amount)} for ${team.teamId}`} />
                     <span className="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-ink text-snow opacity-80 group-hover:opacity-100"><Maximize2 size={14} /></span>
                   </button>
                   <div className="w-full text-center text-sm text-slate-300">
                     <p>Amount (filled in when you scan): <b className="font-display text-2xl text-brand-lime">{rupee(team.amount)}</b></p>
                     <p className="mt-1 text-xs text-slate-400">{team.members} members × {rupee(team.fee)} · note: SANKALP2 {team.teamId}</p>
-                    {String(ev.paymentUpiId || '') && <p className="mt-2">UPI ID: <b className="font-mono">{String(ev.paymentUpiId)}</b></p>}
+                    {acct.payee && <p className="mt-2">Name: <b>{acct.payee}</b></p>}
+                    <p className="mt-1">UPI ID: <b className="font-mono">{acct.upiId}</b></p>
                     <div className="mt-3 flex flex-wrap justify-center gap-2">
-                      <button type="button" onClick={() => setBig({ text: team.upi })} className="btn-ghost !px-3 !py-1.5 text-xs"><Maximize2 size={12} /> Enlarge QR</button>
-                      <a href={qrSharp(team.upi, 720).src} download={`SANKALP2-pay-${team.teamId}.gif`} className="btn-ghost !px-3 !py-1.5 text-xs"><Download size={12} /> Download QR</a>
-                      <a href={team.upi} className="btn-primary !px-3 !py-1.5 text-xs md:hidden">Pay {rupee(team.amount)} with a UPI app</a>
+                      <button type="button" onClick={() => setBig({ text: link, payee: acct.payee })} className="btn-ghost !px-3 !py-1.5 text-xs"><Maximize2 size={12} /> Enlarge QR</button>
+                      <a href={qrSharp(link, 720).src} download={`SANKALP2-pay-${team.teamId}${multi ? `-QR${ai + 1}` : ''}.gif`} className="btn-ghost !px-3 !py-1.5 text-xs"><Download size={12} /> Download QR</a>
+                      <a href={link} className="btn-primary !px-3 !py-1.5 text-xs md:hidden">Pay {rupee(team.amount)} with a UPI app</a>
                     </div>
                     <p className="mt-3 text-xs text-slate-400">Scan with any UPI app (GPay, PhonePe, Paytm, bank app). Hold the phone 20–30 cm from the screen; if it does not scan, tap <b>Enlarge QR</b>. One payment by the team leader for the whole team.</p>
                   </div>
                 </div>
-                <PayeeCheck amount={team.amount} />
+                <PayeeCheck amount={team.amount} name={acct.payee} />
+              </div>
+            ); })() : !team && multi && on(ev.paymentShowQr) ? (
+              <div className="mt-4 flex flex-col items-center gap-4">
+                {picker}
+                <button type="button" onClick={() => setBig({ text: upiLink(acct), payee: acct.payee })} className="group relative shrink-0 rounded-2xl border-[3px] border-ink p-2" style={{ background: '#ffffff' }} title="Tap to enlarge">
+                  <Qr text={upiLink(acct)} size={260} label={`UPI QR code ${ai + 1}`} />
+                </button>
+                <div className="text-center text-sm text-slate-300">
+                  {acct.payee && <p>Name: <b>{acct.payee}</b></p>}
+                  <p className="mt-1">UPI ID: <b className="font-mono">{acct.upiId}</b></p>
+                  <p className="mt-2 text-xs text-slate-400">Find your team in step 1 to get the QR code with your exact amount.</p>
+                </div>
               </div>
             ) : staticQr ? (
               <div className="mt-4 flex flex-col items-center gap-4">
@@ -161,6 +200,7 @@ function PayDesk() {
                 </div>
               </div>
             ) : <p className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-4 text-sm text-slate-400">{team ? 'The payment QR code is not shown right now. Please check again later or contact the help desk.' : 'Find your team in step 1 to see the QR code with your exact amount.'}</p>}
+            {bank && !(team?.closed && team.state !== 'paid') && <BankBox bank={bank} amount={team?.amount} teamId={team?.teamId} />}
             {String(ev.paymentNote || '') && <p className="mt-3 text-xs text-slate-400">{String(ev.paymentNote)}</p>}
             {String(ev.paymentClosesAt || '') && <p className="mt-2 text-xs text-slate-500">Last date to pay: <b className="text-slate-300">{when(String(ev.paymentClosesAt))}</b></p>}
 
@@ -170,10 +210,18 @@ function PayDesk() {
               : team.closed ? <p className="mt-3 text-sm text-slate-400">Payment is closed for this team.</p> : (
               <div className="mt-4 space-y-3">
                 <input className={inputCls} type="email" placeholder="Team leader email (receipt is sent here)" value={email} onChange={(e) => setEmail(e.target.value)} />
-                <input className={inputCls + ' font-mono uppercase tracking-wider'} placeholder="Transaction ID / UTR (12 digits)" value={utr} onChange={(e) => setUtr(e.target.value)} />
+                {bank && (
+                  <div className="flex flex-wrap gap-2 text-xs">
+                    <span className="self-center text-slate-400">I paid by:</span>
+                    {([['upi', 'UPI / QR code'], ['bank', 'Net banking (NEFT / IMPS)']] as const).map(([k, l]) => (
+                      <button key={k} type="button" onClick={() => setMethod(k)} className={`rounded-full border px-3 py-1.5 ${method === k ? 'border-brand-yellow bg-brand-yellow/15 font-semibold' : 'border-white/15 text-slate-300'}`}>{l}</button>
+                    ))}
+                  </div>
+                )}
+                <input className={inputCls + ' font-mono uppercase tracking-wider'} placeholder={method === 'bank' ? 'Bank UTR / reference number' : 'Transaction ID / UTR (12 digits)'} value={utr} onChange={(e) => setUtr(e.target.value)} />
                 <input className={inputCls} placeholder="Name of the person who paid (optional)" value={payer} onChange={(e) => setPayer(e.target.value)} />
                 <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-white/20 px-4 py-3 text-sm text-slate-300 hover:border-brand-cyan/60">
-                  <Upload size={16} /> {shot ? shot.name : 'Payment screenshot (required · image or PDF)'}
+                  <Upload size={16} /> {shot ? shot.name : method === 'bank' ? 'Screenshot of the bank transfer (required · image or PDF)' : 'Payment screenshot (required · image or PDF)'}
                   <input type="file" accept="image/*,.pdf" className="hidden" onChange={(e) => setShot(e.target.files?.[0] ?? null)} />
                 </label>
                 <button onClick={submit} disabled={busy} className="btn-primary w-full disabled:opacity-60">{busy ? <Loader2 size={16} className="animate-spin" /> : <Wallet size={16} />} Submit payment details</button>
@@ -189,7 +237,7 @@ function PayDesk() {
           <p className="text-center font-display text-xl font-bold text-ink">{team ? `Scan to pay ${rupee(team.amount)} · ${team.teamId}` : 'Scan to pay'}</p>
           {big.text ? <img src={qrSharp(big.text, 720).src} alt="UPI payment QR code" style={{ width: 'min(88vw, 72vh)', height: 'min(88vw, 72vh)', imageRendering: 'pixelated' }} />
             : <img src={big.img} alt="Payment QR code" style={{ maxWidth: '92vw', maxHeight: '78vh', width: 'auto', height: 'auto', objectFit: 'contain' }} />}
-          {String(ev.paymentPayee || '') && <p className="text-center text-sm text-ink">Your UPI app must show the name <b>{String(ev.paymentPayee)}</b> before you pay.</p>}
+          {(big.payee ?? String(ev.paymentPayee || '')) && <p className="text-center text-sm text-ink">Your UPI app must show the name <b>{big.payee ?? String(ev.paymentPayee || '')}</b> before you pay.</p>}
         </div>
       )}
     </div>
@@ -197,8 +245,7 @@ function PayDesk() {
 }
 
 /** After scanning, the UPI app shows the name of the account holder. Teams pay only if it matches. */
-function PayeeCheck({ amount }: { amount: number }) {
-  const ev = EVENT as Record<string, unknown>; const name = String(ev.paymentPayee || '');
+function PayeeCheck({ amount, name }: { amount: number; name: string }) {
   if (!name) return null;
   return (
     <div className="flex items-start gap-3 rounded-2xl border-2 border-brand-lime/60 bg-brand-lime/10 p-4 text-sm">
@@ -231,5 +278,32 @@ function LateRequest({ team }: { team: Team }) {
       {err && <p className="mt-2 text-xs text-red-700">{err}</p>}
       <button onClick={send} disabled={busy || !/@/.test(email) || reason.trim().length < 10} className="btn-primary mt-3 !py-2 disabled:opacity-50">{busy ? <Loader2 size={14} className="animate-spin" /> : null} Ask for a late payment</button>
     </div>
+  );
+}
+
+/** Net banking: the bank account with copy buttons, for teams whose UPI payment fails. */
+function BankBox({ bank, amount, teamId }: { bank: { holder: string; account: string; ifsc: string; name: string; branch: string }; amount?: number; teamId?: string }) {
+  const [copied, setCopied] = useState('');
+  const copy = (k: string, v: string) => { navigator.clipboard?.writeText(v).then(() => { setCopied(k); setTimeout(() => setCopied(''), 1500); }).catch(() => {}); };
+  const row = (k: string, l: string, v: string, mono = false) => v ? (
+    <div className="flex items-center justify-between gap-3 border-b border-white/10 py-1.5 last:border-0">
+      <span className="text-slate-400">{l}</span>
+      <span className="flex items-center gap-2 text-right"><b className={mono ? 'font-mono tracking-wide' : ''}>{v}</b>
+        <button type="button" onClick={() => copy(k, v)} className="rounded border border-white/15 px-1.5 py-0.5 text-[10px] text-slate-300">{copied === k ? 'Copied' : 'Copy'}</button></span>
+    </div>
+  ) : null;
+  return (
+    <details className="mt-5 rounded-2xl border border-sky-400/40 bg-sky-400/5 p-4 text-sm">
+      <summary className="cursor-pointer font-semibold">UPI not working? Pay by net banking (NEFT / IMPS / RTGS)</summary>
+      <div className="mt-3">
+        {row('holder', 'Account holder', bank.holder)}
+        {row('acc', 'Account number', bank.account, true)}
+        {row('ifsc', 'IFSC', bank.ifsc, true)}
+        {row('bank', 'Bank', bank.name + (bank.branch ? ', ' + bank.branch : ''))}
+        {amount ? row('amt', 'Amount', String(amount)) : null}
+        {teamId ? row('rem', 'Remarks / note', 'SANKALP2 ' + teamId) : null}
+      </div>
+      <p className="mt-3 text-xs text-slate-400">{amount ? <>Transfer exactly <b>{rupee(amount)}</b> once for the whole team, with the note above. </> : 'Find your team in step 1 to see your exact amount. '}Then, in step 3, choose <b>Net banking</b> and enter the <b>UTR / reference number</b> your bank shows, with a screenshot.</p>
+    </details>
   );
 }

@@ -34,7 +34,7 @@ export const SETTING_KEYS = [
   'pptChangeEnabled', 'pptChangeCloseAt', 'pptUploadCloseAt', 'teamDashInMenu', 'consentEnabled', 'consentDueAt',
 ] as const;
 /** Fee payment settings: always taken from the latest server copy (an empty or hidden value goes back to the default). */
-export const PAY_KEYS = ['paymentEnabled', 'paymentShowQr', 'paymentQr', 'paymentQrText', 'paymentUpiId', 'paymentPayee', 'paymentNote', 'paymentClosesAt', 'paymentAllowWaitlisted'] as const;
+export const PAY_KEYS = ['paymentEnabled', 'paymentShowQr', 'paymentQr', 'paymentQrText', 'paymentUpiId', 'paymentPayee', 'paymentAccounts', 'paymentShowBank', 'paymentBankName', 'paymentBankHolder', 'paymentBankAccount', 'paymentBankIfsc', 'paymentBankBranch', 'paymentNote', 'paymentClosesAt', 'paymentAllowWaitlisted'] as const;
 export const on = (v: unknown) => v === true || String(v) === 'true';
 export const LINK_KEYS = ['email', 'instagram', 'rulebook', 'consentLetter', 'pptTemplate', 'problemStatements'] as const;
 

@@ -445,7 +445,7 @@ function Registrations({ call, cfg, saveSettings, saveKey }: { call: Call; cfg: 
 }
 
 /* --------------------------------------------------------------- Settings */
-type FieldDef = { k: string; l: string; type: 'datetime' | 'number' | 'text' | 'url' | 'bool' | 'image' | 'doc'; hint?: string };
+type FieldDef = { k: string; l: string; type: 'datetime' | 'number' | 'text' | 'url' | 'bool' | 'image' | 'doc' | 'accounts'; hint?: string };
 const GROUPS: { title: string; fields: FieldDef[] }[] = [
   { title: 'Home page text', fields: [
     { k: 'tagline', l: 'Tagline', type: 'text' }, { k: 'datesLabel', l: 'Dates label', type: 'text' },
@@ -476,6 +476,13 @@ const GROUPS: { title: string; fields: FieldDef[] }[] = [
     { k: 'paymentQr', l: 'Payment QR code', type: 'image', hint: 'Upload a clear image of the UPI QR code. “Upload new” replaces it on the website at once (after Save settings).' },
     { k: 'paymentPayee', l: 'Account holder name — exactly as UPI apps show it after scanning', type: 'text', hint: 'Teams see “your UPI app must show this name” next to the QR, so they know the QR is genuine. Scan your own QR once and copy the name your UPI app shows.' },
     { k: 'paymentUpiId', l: 'UPI ID (needed for the QR code with the exact amount)', type: 'text', hint: 'With a UPI ID (e.g. name@okaxis), the website shows each team a QR code (after the Team ID is entered) with the team’s exact amount filled in (₹600 × members) and the note “SANKALP2 <Team ID>”. Test it once with your own phone before publishing results. Without a UPI ID, the uploaded QR image above is used and teams type the amount.' },
+    { k: 'paymentShowBank', l: 'Show bank details for net banking (NEFT / IMPS / RTGS)', type: 'bool', hint: 'For teams whose UPI payment fails. The website shows the account below with copy buttons; teams transfer the exact amount and enter the bank UTR / reference number.' },
+    { k: 'paymentBankHolder', l: 'Bank: account holder name', type: 'text' },
+    { k: 'paymentBankAccount', l: 'Bank: account number', type: 'text' },
+    { k: 'paymentBankIfsc', l: 'Bank: IFSC code', type: 'text' },
+    { k: 'paymentBankName', l: 'Bank name', type: 'text' },
+    { k: 'paymentBankBranch', l: 'Branch (optional)', type: 'text' },
+    { k: 'paymentAccounts', l: 'More payment accounts (each gets its own QR code)', type: 'accounts', hint: 'Add a second or third UPI account. The website shows “QR 1, QR 2 …” with each account’s name and UPI ID, and teams pay to any one of them, with their exact amount filled in. The account above stays QR 1.' },
     { k: 'paymentClosesAt', l: 'Last date and time to pay (extend any time)', type: 'datetime', hint: 'After this time, payment closes automatically for every shortlisted team that has not paid. Only the admin can give one team more time (late payment request, or a seat offered from the waitlist).' },
     { k: 'paymentNote', l: 'Note under the QR code (optional)', type: 'text' },
   ] },
@@ -544,6 +551,7 @@ function SettingsTab({ cfg, saveSettings, call }: { cfg: Cfg; saveSettings: (s: 
                 {fd.type === 'datetime' && <input type="datetime-local" className={inp + ' mt-1'} value={isoToLocal(String(s[fd.k] ?? ''))} onChange={(e) => set(fd.k, localToIso(e.target.value))} />}
                 {fd.type === 'number' && <input type="number" className={inp + ' mt-1'} value={String(s[fd.k] ?? '')} onChange={(e) => set(fd.k, Number(e.target.value))} />}
                 {(fd.type === 'text' || fd.type === 'url') && <input className={inp + ' mt-1'} value={String(s[fd.k] ?? '')} onChange={(e) => set(fd.k, e.target.value)} placeholder={fd.type === 'url' ? 'https://…' : ''} />}
+                {fd.type === 'accounts' && <AccountsEdit value={s[fd.k]} onChange={(v) => set(fd.k, v)} />}
                 {fd.type === 'bool' && <span className="mt-2 flex items-center gap-2 text-sm text-white"><input type="checkbox" className="h-5 w-5" checked={!!s[fd.k]} onChange={(e) => set(fd.k, e.target.checked)} />{s[fd.k] ? 'Yes' : 'No'}</span>}
                 {fd.type === 'doc' && (
                   <span className="mt-1 flex items-center gap-2">
@@ -1540,6 +1548,30 @@ export default function Admin() {
         )}
         <p className="mt-10 flex items-center gap-2 text-xs text-slate-500"><CheckCircle2 size={12} /> Changes are saved to your Google Sheet (Config tab) and appear on the website on the next page load.</p>
       </main>
+    </div>
+  );
+}
+
+/** Settings: extra UPI accounts for the payment page (name exactly as UPI apps show it, and the UPI ID). */
+function AccountsEdit({ value, onChange }: { value: unknown; onChange: (v: { payee: string; upiId: string }[]) => void }) {
+  const list = (Array.isArray(value) ? value : []) as { payee: string; upiId: string }[];
+  const put = (i: number, k: 'payee' | 'upiId', v: string) => onChange(list.map((a, j) => (j === i ? { ...a, [k]: v } : a)));
+  const box = 'w-full rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-sm text-white focus:border-brand-cyan/70 focus:outline-none';
+  return (
+    <div className="mt-1 space-y-2" onClick={(e) => e.preventDefault()}>
+      {list.map((a, i) => { const bad = a.upiId && !/^[\w.\-]{2,}@[\w.\-]{2,}$/.test(a.upiId.trim()); return (
+        <div key={i} className="rounded-lg border border-white/10 p-2">
+          <p className="mb-1 text-[11px] text-slate-400">QR {i + 2}</p>
+          <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+            <input className={box} placeholder="Name as UPI apps show it" value={a.payee} onChange={(e) => put(i, 'payee', e.target.value)} onClick={(e) => e.stopPropagation()} />
+            <input className={box + ' font-mono'} placeholder="UPI ID, e.g. name@okaxis" value={a.upiId} onChange={(e) => put(i, 'upiId', e.target.value.trim())} onClick={(e) => e.stopPropagation()} />
+            <button type="button" onClick={(e) => { e.stopPropagation(); onChange(list.filter((_, j) => j !== i)); }} className="rounded-lg border border-red-400/40 px-2 text-xs text-red-300">Remove</button>
+          </div>
+          {bad && <p className="mt-1 text-[11px] text-amber-300">This does not look like a UPI ID; it will not be shown.</p>}
+        </div>
+      ); })}
+      <button type="button" onClick={(e) => { e.stopPropagation(); onChange([...list, { payee: '', upiId: '' }]); }} className="rounded-lg border border-white/20 px-3 py-1.5 text-xs text-white">+ Add another account</button>
+      <p className="text-[11px] text-slate-500">Press Save settings after adding or changing accounts.</p>
     </div>
   );
 }

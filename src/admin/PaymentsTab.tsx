@@ -12,7 +12,7 @@ type SaveKey = (key: string, value: unknown) => Promise<boolean>;
 export type Pay = {
   teamId: string; team: string; status: string; leader: string; email: string; phone: string; members: number; amount: number; paid: boolean;
   fee?: number; submittedAmount?: number | null; received?: number | null; receivedNote?: string; depts?: string[]; memberNote?: string; feeNote?: string; offerPending?: boolean; movedBack?: string; moveMail?: string;
-  state: 'paid' | 'pending' | 'rejected' | 'unpaid'; payStatus: string; utr: string; payer: string; at: string; confirmedAt: string; by?: string; rejectedBy?: string;
+  state: 'paid' | 'pending' | 'rejected' | 'unpaid'; payStatus: string; utr: string; method?: string; payer: string; at: string; confirmedAt: string; by?: string; rejectedBy?: string;
   shot: string; receipt: boolean; history: { utr: string; at: string; note: string }[];
   adminChecked?: boolean; checkedAt?: string; payBy?: string; rejectMail?: string; lateRequest?: { state: string; reason: string; at: string } | null; rank?: number | null; released?: boolean; windowOpen?: boolean;
 };
@@ -118,7 +118,7 @@ export function PaymentBoard({ load, decide, onSend, top, refreshEvery, check, s
                 <td className="px-3 py-2 text-xs">{p.leader}<div className="text-slate-400">{p.phone} · {p.email}</div></td>
                 <td className="px-3 py-2 font-mono">{rupee(p.amount)}<div className="text-[11px] text-slate-500">{p.members} × {rupee(p.fee ?? p.amount / Math.max(1, p.members))}</div>
                   {p.received != null && <div className={`font-sans text-[11px] ${p.received === p.amount ? 'text-brand-lime' : 'text-amber-300'}`}>received {rupee(p.received)}{p.received === p.amount ? ' ✓' : ` · ${p.receivedNote}`}</div>}</td>
-                <td className="px-3 py-2 font-mono text-xs">{p.utr || '—'}{p.payer && <div className="font-sans text-slate-400">by {p.payer}</div>}
+                <td className="px-3 py-2 font-mono text-xs">{p.utr || '—'}{p.method === 'bank' && <span className="ml-1 rounded bg-sky-400/15 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-sky-500">Net banking</span>}{p.payer && <div className="font-sans text-slate-400">by {p.payer}</div>}
                   {p.shot && <div><button onClick={() => setSee(p)} className="mt-0.5 inline-flex items-center gap-1 font-sans text-brand-cyan hover:underline"><Eye size={11} /> Screenshot</button></div>}
                   {p.history.length > 0 && <div className="font-sans text-[11px] text-slate-500" title={p.history.map((h) => `${h.utr} · ${dt(h.at)} · ${h.note}`).join('\n')}>{p.history.length} earlier attempt(s)</div>}</td>
                 <td className="px-3 py-2 text-xs text-slate-400">{dt(p.at)}{p.confirmedAt && <div>verified {dt(p.confirmedAt)}</div>}
