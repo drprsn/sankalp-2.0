@@ -85,7 +85,7 @@ export default function Desk() {
       <header className="sticky top-0 z-10 border-b-[3px] border-ink bg-snow">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-3">
           <img src={EVENT.logoSmall} alt="" className="h-10 w-auto" />
-          <div className="mr-auto"><p className="font-head text-lg font-bold">Help desk · registered teams</p><p className="text-xs text-slate-500">{d ? `${d.name} · view only · updated ${when(d.at)}` : 'Loading…'}</p></div>
+          <div className="mr-auto"><p className="font-head text-lg font-bold">Help desk · registered teams</p><p className="text-xs text-slate-500">{d ? `${d.name} · ${d.directEdit ? 'can edit email / phone' : 'view only'} · updated ${when(d.at)}` : 'Loading…'}</p></div>
           <button onClick={load} className="btn-ghost !py-2"><RefreshCw size={14} className={busy ? 'animate-spin' : ''} /> Refresh</button>
           {d && <button onClick={() => csv(list)} className="btn-ghost !py-2"><Download size={14} /> Download list</button>}
           <button onClick={out} className="btn-ghost !py-2"><LogOut size={14} /> Log out</button>
@@ -177,7 +177,7 @@ export default function Desk() {
             );
           })}
         </ul>
-        <p className="mt-8 text-center text-xs text-slate-500">This page is view only (except the ID card check, when the admin turns it on). Marks are never shown here. Please do not share these contact details outside the organising team.</p>
+        <p className="mt-8 text-center text-xs text-slate-500">This page is view only, except what the admin turns on (ID card check, email / phone edits). Marks are never shown here. Please do not share these contact details outside the organising team.</p>
         {view && <FileModal title={`${view.t.teamId} · ID card of ${view.m.name} (${view.m.roll})`} onClose={() => setView(null)} load={async () => { const r = await api<FileData & { expired?: boolean }>({ action: 'viewerIdCard', token, teamId: view.t.teamId, index: view.m.index }); if (!r.ok) throw new Error(r.error ?? 'Could not load'); return r; }}>
           {d?.idCheckEnabled && view.t.status === 'Shortlisted' && <span className="flex flex-wrap items-center gap-2 text-xs">Check: <button onClick={() => { mark(view.t, view.m, 'ok'); setView(null); }} className="rounded border border-green-600 px-2 py-0.5 text-green-700">OK</button><button onClick={() => { mark(view.t, view.m, 'resubmit'); setView(null); }} className="rounded border border-red-500 px-2 py-0.5 text-red-600">Upload again</button></span>}
         </FileModal>}
@@ -205,7 +205,7 @@ function DeskChange({ token, t, d, onDone }: { token: string; t: T; d: Data; onD
       setMsg(kind === 'contact' && d.directEdit ? 'Saved. The new details are in the team record now.' : 'Sent to the admin for approval. Nothing changes until the admin approves.'); setEmail(''); setPhone(''); setReason(''); onDone(); }
     catch (e) { setMsg(e instanceof Error ? e.message : 'Could not send.'); } finally { setBusy(false); }
   };
-  const box = 'rounded-lg border border-black/15 bg-white px-2 py-1.5 text-xs';
+  const box = 'rounded-lg border border-black/25 bg-snow px-3 py-2 text-sm text-ink placeholder:text-slate-500 [color-scheme:light] focus:border-ink focus:outline-none';
   return (
     <div className="mt-4 rounded-xl border-2 border-dashed border-ink/20 p-3 text-xs">
       <p className="font-semibold">{d.directEdit ? 'Edit details' : 'Ask the admin to change details'}</p>
@@ -217,9 +217,10 @@ function DeskChange({ token, t, d, onDone }: { token: string; t: T; d: Data; onD
       </div>
       <div className="mt-2 grid gap-2 sm:grid-cols-2">
         <select className={box} value={idx} onChange={(e) => setIdx(Number(e.target.value))}>
-          <option value={0}>{kind === 'leader' ? 'New team leader…' : 'Member…'}</option>
-          {t.members.filter((m) => kind === 'contact' || m.index !== 1).map((m) => <option key={m.index} value={m.index}>{m.name} ({m.roll})</option>)}
+          <option value={0} className="bg-snow text-ink">{kind === 'leader' ? 'New team leader…' : 'Member…'}</option>
+          {t.members.filter((m) => kind === 'contact' || m.index !== 1).map((m) => <option key={m.index} value={m.index} className="bg-snow text-ink">{m.name} ({m.roll})</option>)}
         </select>
+        {kind === 'contact' && !!idx && (() => { const m = t.members.find((x) => x.index === idx); return m ? <p className="text-slate-600 sm:col-span-2">Now: <b className="text-ink">{m.email || '—'}</b> · <b className="text-ink">{m.phone || '—'}</b></p> : null; })()}
         {kind === 'contact' && <><input className={box} type="email" placeholder="New email (leave empty to keep)" value={email} onChange={(e) => setEmail(e.target.value)} />
           <input className={box} inputMode="numeric" placeholder="New phone (leave empty to keep)" value={phone} onChange={(e) => setPhone(e.target.value)} /></>}
         <input className={box + ' sm:col-span-2'} placeholder="Reason (for example: student says the email in the form is wrong)" value={reason} onChange={(e) => setReason(e.target.value)} />
