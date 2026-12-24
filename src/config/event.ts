@@ -79,7 +79,7 @@ export const EVENT = {
   paymentShowBank: false, // show bank account details for net banking (NEFT / IMPS / RTGS)
   paymentBankName: '', paymentBankHolder: '', paymentBankAccount: '', paymentBankIfsc: '', paymentBankBranch: '',
   paymentUpiLabel: '', // e.g. PhonePe — shown above QR 1 when there is more than one QR
-  paymentAccounts: [] as { payee: string; upiId: string; label?: string }[], // more UPI accounts; each gets its own QR code on the website
+  paymentAccounts: [] as { payee: string; upiId: string; label?: string; qr?: string; asIs?: boolean }[], // more UPI accounts; each gets its own QR code on the website
   paymentNote: '',
   paymentClosesAt: '2026-12-28T23:59:59+05:30',
   paymentAllowWaitlisted: false as boolean | string,

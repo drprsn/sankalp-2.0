@@ -44,17 +44,17 @@ export function Payment({ now }: { now: number }) {
   );
 }
 
-type Acct = { payee: string; upiId: string; label?: string; upi?: string };
+type Acct = { payee: string; upiId: string; label?: string; upi?: string; qr?: string; asIs?: boolean };
 const UPI_RE = /^[\w.\-]{2,}@[\w.\-]{2,}$/;
 /** Every UPI account the admin gave: the main one first, then the extra ones. */
 function accounts(): Acct[] {
   const ev = EVENT as Record<string, unknown>;
-  const main = { payee: String(ev.paymentPayee || ''), upiId: String(ev.paymentUpiId || '').trim(), label: String(ev.paymentUpiLabel || '') };
+  const main: Acct = { payee: String(ev.paymentPayee || ''), upiId: String(ev.paymentUpiId || '').trim(), label: String(ev.paymentUpiLabel || '') };
   const extra = (Array.isArray(ev.paymentAccounts) ? ev.paymentAccounts : []) as Acct[];
-  return [main, ...extra.map((a) => ({ payee: String(a?.payee || '').trim(), upiId: String(a?.upiId || '').trim(), label: String(a?.label || '').trim() }))].filter((a) => UPI_RE.test(a.upiId));
+  return [main, ...extra.map((a) => ({ payee: String(a?.payee || '').trim(), upiId: String(a?.upiId || '').trim(), label: String(a?.label || '').trim(), qr: String(a?.qr || ''), asIs: !!a?.asIs && /^upi:\/\//i.test(String(a?.qr || '')) }))].filter((a) => a.asIs || UPI_RE.test(a.upiId));
 }
 /** UPI link for one account, with the team's exact amount when known. */
-const upiLink = (a: Acct, amount?: number, teamId?: string) => 'upi://pay?pa=' + a.upiId + '&pn=' + encodeURIComponent((a.payee || 'SANKALP 2.0').slice(0, 40)) +
+const upiLink = (a: Acct, amount?: number, teamId?: string) => a.asIs && a.qr ? a.qr : 'upi://pay?pa=' + a.upiId + '&pn=' + encodeURIComponent((a.payee || 'SANKALP 2.0').slice(0, 40)) +
   (amount ? '&am=' + amount.toFixed(2) : '') + '&cu=INR' + (teamId ? '&tn=' + encodeURIComponent('SANKALP2 ' + teamId) : '');
 
 function PayDesk() {
@@ -79,8 +79,9 @@ function PayDesk() {
             <Qr text={link} size={multi ? 196 : 300} label={`UPI QR code${title ? ' ' + title : ''}${amount ? ' to pay ' + rupee(amount) : ''}`} />
             <span className="absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-ink text-snow opacity-80 group-hover:opacity-100"><Maximize2 size={13} /></span>
           </button>
+          {a.asIs && amount ? <p className="mt-2 rounded-lg bg-amber-300/15 px-2 py-1 text-xs font-semibold text-amber-500">Type the amount yourself: {rupee(amount)}</p> : null}
           {a.payee && <p className="mt-2 text-sm text-slate-300">Name: <b>{a.payee}</b></p>}
-          <p className="mt-0.5 break-all text-sm text-slate-300">UPI ID: <b className="font-mono">{a.upiId}</b></p>
+          {a.upiId && <p className="mt-0.5 break-all text-sm text-slate-300">UPI ID: <b className="font-mono">{a.upiId}</b></p>}
           <div className="mt-2 flex flex-wrap justify-center gap-1.5">
             <button type="button" onClick={() => setBig({ text: link, payee: a.payee })} className="btn-ghost !px-2.5 !py-1 text-[11px]"><Maximize2 size={11} /> Enlarge</button>
             <a href={qrSharp(link, 720).src} download={`SANKALP2-pay${teamId ? '-' + teamId : ''}${title ? '-' + title.replace(/\W+/g, '') : ''}.gif`} className="btn-ghost !px-2.5 !py-1 text-[11px]"><Download size={11} /> Download</a>
@@ -201,7 +202,8 @@ function PayDesk() {
 
             <div className="mt-6 flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-yellow text-ink"><Receipt size={18} /></span><p className="font-display text-lg font-semibold">3 · Enter the transaction ID</p></div>
             {!team ? <p className="mt-3 text-sm text-slate-400">Find your team in step 1 first.</p>
-              : team.state === 'paid' || team.state === 'pending' ? <p className="mt-3 text-sm text-slate-400">Nothing more to do here for {team.teamId}.</p>
+              : team.state === 'paid' ? <><p className="mt-3 text-sm text-slate-400">Nothing more to pay for {team.teamId}.</p><NextStep /></>
+              : team.state === 'pending' ? <p className="mt-3 text-sm text-slate-400">Nothing more to do here for {team.teamId}. Once the payment is verified, the next step is the consent form.</p>
               : team.closed ? <p className="mt-3 text-sm text-slate-400">Payment is closed for this team.</p> : (
               <div className="mt-4 space-y-3">
                 <input className={inputCls} type="email" placeholder="Team leader email (receipt is sent here)" value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -289,7 +291,7 @@ function BankBox({ bank, amount, teamId }: { bank: { holder: string; account: st
   ) : null;
   return (
     <details className="mt-5 rounded-2xl border border-sky-400/40 bg-sky-400/5 p-4 text-sm">
-      <summary className="cursor-pointer font-semibold">UPI not working? Pay by net banking (NEFT / IMPS / RTGS)</summary>
+      <summary className="cursor-pointer font-semibold">UPI not working? Quick transfer (IMPS / NEFT / RTGS) to our bank account</summary>
       <div className="mt-3">
         {row('holder', 'Account holder', bank.holder)}
         {row('acc', 'Account number', bank.account, true)}
@@ -298,7 +300,24 @@ function BankBox({ bank, amount, teamId }: { bank: { holder: string; account: st
         {amount ? row('amt', 'Amount', String(amount)) : null}
         {teamId ? row('rem', 'Remarks / note', 'SANKALP2 ' + teamId) : null}
       </div>
-      <p className="mt-3 text-xs text-slate-400">{amount ? <>Transfer exactly <b>{rupee(amount)}</b> once for the whole team, with the note above. </> : 'Find your team in step 1 to see your exact amount. '}Then, in step 3, choose <b>Net banking</b> and enter the <b>UTR / reference number</b> your bank shows, with a screenshot.</p>
+      <p className="mt-3 text-xs text-slate-400">{amount ? <>Transfer exactly <b>{rupee(amount)}</b> once for the whole team, with the note above. </> : 'Find your team in step 1 to see your exact amount. '}Use your bank app’s <b>quick transfer / IMPS</b> (add the account as a beneficiary if your bank asks). Then, in step 3, choose <b>Net banking</b> and enter the <b>UTR / reference number</b> your bank shows, with a screenshot.</p>
     </details>
+  );
+}
+
+/** After the fee is verified: what the students do next (consent form). */
+function NextStep() {
+  const go = () => { const el = document.getElementById('team-desk'); if (!el) { location.href = '/#register'; return; } window.dispatchEvent(new CustomEvent('sankalp-teamdesk', { detail: 'status' })); el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  return (
+    <div className="mt-4 rounded-2xl border-2 border-brand-lime/60 bg-brand-lime/10 p-4 text-sm">
+      <p className="font-display text-lg font-semibold text-brand-lime">✓ Fee paid successfully. Next step: consent form</p>
+      <ol className="mt-2 list-decimal space-y-1 pl-5 text-slate-300">
+        <li>Every member opens <b>Register → Team status</b> with the Team ID and <b>their own email</b>.</li>
+        <li>Download your consent form (PDF), get it signed by your parent / guardian.</li>
+        <li>Fill in your parent’s name and mobile number, and upload a clear photo of the signed form.</li>
+        <li>When <b>all members’</b> forms are verified, your <b>venue (lab)</b> appears in Team status.</li>
+      </ol>
+      <button onClick={go} className="btn-primary mt-3 !py-1.5 text-xs">Go to Team status</button>
+    </div>
   );
 }

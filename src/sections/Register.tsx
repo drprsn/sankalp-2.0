@@ -353,9 +353,9 @@ function RegistrationForm({ now }: { now: number }) {
 
 type Status = { team: string; teamId: string; problem: string; status: string; paid: boolean; published: boolean; whatsapp?: string; paymentLink?: string; members: { index: number; name: string; roll: string; branch: string; change?: string }[]; modification: string; changePending?: boolean; memberNote?: string;
   leader?: boolean; pptChange?: string; pptRequestOpen?: boolean; pptUploadOpen?: boolean; pptUploadUntil?: string; payState?: string; payOnSite?: boolean;
-  idResubmit?: { index: number; name: string; roll: string; note: string }[]; memberChangeOpen?: boolean; consent?: Consent | null;
+  idResubmit?: { index: number; name: string; roll: string; note: string }[]; memberChangeOpen?: boolean; consent?: Consent | null; venue?: { lab?: string; note?: string; locked?: boolean; done?: number; total?: number; waiting?: string[]; notYet?: boolean } | null;
   waitlistPosition?: number; marks?: { total: number; max: number; criteria: { label: string; max: number; score: number | null }[] | null } };
-type Consent = { index: number; name: string; roll: string; type: string; parentName: string; relation: string; parentPhone: string; hostel: string; room: string; hostelFor?: string; state: string; note: string; uploadedAt: string; due: string; hostelSingle?: boolean; done?: boolean };
+type Consent = { index: number; name: string; roll: string; type: string; parentName: string; relation: string; parentPhone: string; parentPhone2?: string; parentEdit?: boolean; hostel: string; room: string; hostelFor?: string; state: string; note: string; uploadedAt: string; due: string; hostelSingle?: boolean; done?: boolean };
 
 /** Round 1 marks in Team status (shown only if the admin allows: total, and optionally criteria-wise). */
 function Marks({ m }: { m: NonNullable<Status['marks']> }) {
@@ -378,6 +378,8 @@ function TeamDesk() {
   const [id, setId] = useState(''); const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false); const [res, setRes] = useState<Status | null>(null); const [err, setErr] = useState(''); const [msg, setMsg] = useState('');
   const [type, setType] = useState<'name' | 'member' | 'remove'>('name');
+  // The highlighted banner above (“Team member change? Click here”) opens a tab of this box.
+  useEffect(() => { const h = (e: Event) => { const m = (e as CustomEvent).detail; if (m === 'status' || m === 'change' || m === 'ppt') { setMode(m); setErr(''); setMsg(''); setRes(null); } }; window.addEventListener('sankalp-teamdesk', h); return () => window.removeEventListener('sankalp-teamdesk', h); }, []);
   const [newName, setNewName] = useState(''); const [idx, setIdx] = useState(0); const [nm, setNm] = useState<Member>(blank()); const [reason, setReason] = useState('');
 
   const check = async () => {
@@ -424,7 +426,7 @@ function TeamDesk() {
           <button key={k} onClick={() => { setMode(k); setErr(''); setMsg(''); setRes(null); }} className={`flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-2 font-semibold ${mode === k ? 'bg-ink text-snow' : 'text-slate-300'}`}><I size={14} />{l}</button>
         ))}
       </div>
-      <p className="mt-4 text-sm text-slate-400">{mode === 'status' ? 'Any member: Team ID + your email. Shortlisted teams who pay and confirm their slot for the 24-hour hackathon get the WhatsApp group link here and by email.' : mode === 'change' ? 'Team leader only, and only once: change the team name or replace one member. Applies after admin approval.' : 'Team leader only, and only once: ask to replace the Round 1 PPT. If the organisers approve, you can upload the new PPT one time.'}</p>
+      <p className="mt-4 text-sm text-slate-400">{mode === 'status' ? 'Any member: Team ID + your email. Shortlisted teams who pay and confirm their slot for the 24-hour hackathon get the WhatsApp group link here and by email.' : mode === 'change' ? 'Team leader only: change the team name, replace a member or remove a member (one request at a time). Nothing changes until the organisers approve it.' : 'Team leader only, and only once: ask to replace the Round 1 PPT. If the organisers approve, you can upload the new PPT one time.'}</p>
       <div className="mt-4 space-y-3">
         <input className={inputCls + ' uppercase'} placeholder="Team ID (e.g. SANKALP214)" value={id} onChange={(e) => setId(e.target.value)} />
         <input className={inputCls} type="email" placeholder={mode === 'status' ? 'Your email' : 'Team leader email'} value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -452,7 +454,11 @@ function TeamDesk() {
             {res.paymentLink && !res.paid && (res.payOnSite ? <a href="#payment" className="btn-ghost"><Wallet size={16} /> Pay fee</a> : <a href={res.paymentLink} target="_blank" rel="noopener noreferrer" className="btn-ghost"><Wallet size={16} /> Pay fee</a>)}
           </div>
           {res.idResubmit && res.idResubmit.length > 0 && <IdAgain teamId={res.teamId} email={email} list={res.idResubmit} onDone={check} />}
+          {res.venue && (res.venue.lab
+            ? <div className="mt-5 rounded-xl border-2 border-brand-lime/60 bg-brand-lime/10 p-4 text-sm"><p className="text-xs font-semibold uppercase tracking-wider text-brand-lime">Your venue for the 24-hour hackathon</p><p className="mt-1 font-display text-2xl font-bold text-white">{res.venue.lab}</p>{res.venue.note && <p className="mt-1 text-xs text-slate-300">{res.venue.note}</p>}<p className="mt-1 text-xs text-slate-400">All consent forms of your team are verified. Report at this lab on 8 January.</p></div>
+            : <div className="mt-5 rounded-xl border border-amber-300/40 bg-amber-300/10 p-4 text-sm"><p className="font-semibold text-amber-300">🔒 Venue (lab) — shown after consent forms are verified</p><p className="mt-1 text-xs text-slate-300">{res.venue.notYet ? 'All consent forms are verified. Your lab will appear here once the organisers assign it.' : <>Your lab is shown here only after <b>every member’s</b> consent form is uploaded and verified: <b>{res.venue.done} of {res.venue.total}</b> done.{res.venue.waiting?.length ? <> Waiting for: {res.venue.waiting.join(', ')}.</> : null}</>}</p></div>)}
           {res.consent && <ConsentPanel teamId={res.teamId} email={email} c={res.consent} onDone={check} />}
+          {!res.consent && res.paid && <div className="mt-5 rounded-xl border border-brand-lime/40 bg-brand-lime/10 p-4 text-sm"><p className="font-semibold text-brand-lime">✓ Fee paid — your seat is confirmed.</p><p className="mt-1 text-xs text-slate-300"><b>Next step: consent form.</b> When consent forms open, every member logs in here (Team status) with <b>their own email</b>, downloads their form, gets it signed by a parent / guardian and uploads it. Each member also gets an email with the form.</p></div>}
         </motion.div>
       )}
 
@@ -535,10 +541,11 @@ export function Register({ now }: { now: number }) {
       <div className="container-x relative">
         <SectionHead {...head('register')} />
         <div className="mt-8"><InternalNotice /></div>
+        <TeamDeskBanner />
         <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[1.6fr_1fr]">
           <Reveal className="card !p-5 sm:!p-8"><RegistrationForm now={now} /></Reveal>
           <Reveal delay={0.1} className="space-y-6">
-            <div className="card"><TeamDesk /></div>
+            <div id="team-desk" className="card scroll-mt-28"><TeamDesk /></div>
             <div className="card">
               <div className="flex items-center gap-3"><Users size={20} className="text-brand-cyan" /><p className="font-display text-lg font-semibold">Guidelines before you register</p></div>
               <ul className="mt-4 space-y-2 text-sm text-slate-300">
@@ -579,7 +586,7 @@ function IdAgain({ teamId, email, list, onDone }: { teamId: string; email: strin
 
 /** Each student of a paid team: download the personal consent form, fill in the details and upload the signed form. */
 function ConsentPanel({ teamId, email, c, onDone }: { teamId: string; email: string; c: Consent; onDone: () => void }) {
-  const [f, setF] = useState({ type: c.type || '', parentName: c.parentName, relation: c.relation || 'Father', parentPhone: c.parentPhone, hostel: c.hostel, room: c.room, hostelFor: c.hostelFor || '' });
+  const [f, setF] = useState({ type: c.type || '', parentName: c.parentName, relation: c.relation || 'Father', parentPhone: c.parentPhone, parentPhone2: c.parentPhone2 || '', hostel: c.hostel, room: c.room, hostelFor: c.hostelFor || '' });
   const [file, setFile] = useState<File | null>(null); const [busy, setBusy] = useState(''); const [err, setErr] = useState(''); const [ok, setOk] = useState('');
   const done = c.state === 'verified' || !!c.done; const sent = c.state === 'submitted'; const covered = c.state === 'hostel';
   const single = f.type === 'hostel' && c.hostelSingle !== false; // hostellers: one undertaking from the hostel in-charge
@@ -593,7 +600,9 @@ function ConsentPanel({ teamId, email, c, onDone }: { teamId: string; email: str
   const submit = async () => {
     setErr(''); setOk('');
     if (!f.type) { setErr('Choose day scholar or hosteller.'); return; }
+    if (!f.parentName.trim()) { setErr('Enter your parent’s / guardian’s name.'); return; }
     if (!/^[6-9]\d{9}$/.test(f.parentPhone.replace(/\D/g, ''))) { setErr('Enter a valid 10-digit mobile number of your parent / guardian.'); return; }
+    if (f.parentPhone2.trim() && !/^[6-9]\d{9}$/.test(f.parentPhone2.replace(/\D/g, ''))) { setErr('The second number is not a valid 10-digit mobile number. Leave it empty if there is none.'); return; }
     if (f.type === 'hostel' && (!f.hostelFor || !f.hostel.trim() || !f.room.trim())) { setErr('Choose boys or girls hostel and enter the hostel name and room number.'); return; }
     if (!file && !single) { setErr('Choose the photo or scan of the signed form.'); return; }
     setBusy('up');
@@ -602,6 +611,7 @@ function ConsentPanel({ teamId, email, c, onDone }: { teamId: string; email: str
   };
   return (
     <div className="mt-5 rounded-xl border border-white/15 bg-white/[0.04] p-4 text-sm">
+      {!done && <p className="mb-2 rounded-lg bg-brand-lime/15 px-3 py-2 text-xs font-semibold text-brand-lime">✓ Your team’s fee is paid. Next step: each member fills in and uploads their own consent form here.</p>}
       <p className="font-semibold">Consent form · {c.name} ({c.roll})</p>
       <p className={`mt-1 text-xs ${done ? 'text-brand-lime' : c.state === 'redo' ? 'text-red-300' : 'text-slate-400'}`}>
         {done ? (c.type === 'hostel' && c.state !== 'verified' ? '✓ Covered by the undertaking signed by your hostel in-charge.' : '✓ Verified by the organisers. Bring the signed paper form on 8 January.') : covered ? 'Details saved (hosteller). Your hostel in-charge signs one undertaking for all SANKALP hostellers; you need not upload a form.' : sent ? 'Uploaded — waiting for the organisers to check it.' : c.state === 'redo' ? `Please upload again: ${c.note}` : `Not uploaded yet.${c.due ? ` Last date: ${new Date(c.due).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}.` : ''}`}
@@ -612,10 +622,12 @@ function ConsentPanel({ teamId, email, c, onDone }: { teamId: string; email: str
           <div className="mt-3 flex gap-2 text-xs">
             {([['day', 'Day scholar — parent signs'], ['hostel', 'Hosteller — hostel in-charge signs one undertaking']] as const).map(([k, l]) => <button key={k} onClick={() => setF({ ...f, type: k })} className={`flex-1 rounded-xl border px-3 py-2 font-semibold ${f.type === k ? 'border-brand-cyan bg-brand-cyan/10 text-white' : 'border-white/15 text-slate-300'}`}>{l}</button>)}
           </div>
-          <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
-            <input className={inputCls} placeholder="Parent / guardian name" value={f.parentName} onChange={(e) => setF({ ...f, parentName: e.target.value })} />
+          <p className="mt-3 text-xs font-semibold text-slate-300">Parent / guardian details <span className="text-red-300">(* required)</span></p>
+          <div className="mt-1 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <input className={inputCls} placeholder="Parent / guardian name *" value={f.parentName} onChange={(e) => setF({ ...f, parentName: e.target.value })} />
             <select className={inputCls + ' bg-navy-900'} value={f.relation} onChange={(e) => setF({ ...f, relation: e.target.value })}>{['Father', 'Mother', 'Guardian'].map((x) => <option key={x}>{x}</option>)}</select>
-            <input className={inputCls} inputMode="numeric" placeholder="Parent mobile number" value={f.parentPhone} onChange={(e) => setF({ ...f, parentPhone: e.target.value })} />
+            <input className={inputCls} inputMode="numeric" placeholder="Parent mobile number *" value={f.parentPhone} onChange={(e) => setF({ ...f, parentPhone: e.target.value })} />
+            <input className={inputCls} inputMode="numeric" placeholder="Second mobile number (optional)" value={f.parentPhone2} onChange={(e) => setF({ ...f, parentPhone2: e.target.value })} />
           </div>
           {f.type === 'hostel' && <>
             <div className="mt-2 flex gap-2 text-xs">{([['boys', 'Boys hostel'], ['girls', 'Girls hostel']] as const).map(([k, l]) => <button key={k} onClick={() => setF({ ...f, hostelFor: k })} className={`flex-1 rounded-xl border px-3 py-2 font-semibold ${f.hostelFor === k ? 'border-brand-cyan bg-brand-cyan/10 text-white' : 'border-white/15 text-slate-300'}`}>{l}</button>)}</div>
@@ -629,8 +641,52 @@ function ConsentPanel({ teamId, email, c, onDone }: { teamId: string; email: str
           <button onClick={submit} disabled={!!busy} className="btn-primary mt-3 w-full !py-2 disabled:opacity-60">{busy === 'up' ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />} {single && !file ? 'Save my details' : 'Upload signed consent form'}</button>
         </>
       )}
+      {(done || sent || covered) && c.parentEdit && <ParentEdit teamId={teamId} email={email} c={c} onDone={onDone} />}
       {err && <p className="mt-2 text-xs text-red-300">{err}</p>}
       {ok && <p className="mt-2 text-xs text-brand-lime">{ok}</p>}
+    </div>
+  );
+}
+/** After submitting: correct the parent / guardian details (only while the admin allows it). */
+function ParentEdit({ teamId, email, c, onDone }: { teamId: string; email: string; c: Consent; onDone: () => void }) {
+  const [open, setOpen] = useState(false); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');
+  const [f, setF] = useState({ parentName: c.parentName, relation: c.relation || 'Father', parentPhone: c.parentPhone, parentPhone2: c.parentPhone2 || '' });
+  const save = async () => {
+    setMsg(''); if (!f.parentName.trim() || !/^[6-9]\d{9}$/.test(f.parentPhone.replace(/\D/g, ''))) { setMsg('Enter the parent’s name and a valid 10-digit mobile number.'); return; }
+    setBusy(true);
+    try { const r = await api({ action: 'consentParentEdit', teamId, email: email.trim(), ...f }); if (!r.ok) throw new Error(r.error); setMsg('Saved. The organisers can see the new details.'); setOpen(false); onDone(); }
+    catch (e) { setMsg(e instanceof Error ? e.message : 'Could not save.'); } finally { setBusy(false); }
+  };
+  return (
+    <div className="mt-3 border-t border-white/10 pt-3 text-xs">
+      <p className="text-slate-400">Parent: <b className="text-white">{c.parentName}</b> ({c.relation}) · {c.parentPhone}{c.parentPhone2 ? ` / ${c.parentPhone2}` : ''}</p>
+      {!open ? <button onClick={() => setOpen(true)} className="btn-ghost mt-2 !py-1 text-xs">Correct parent details</button> : (
+        <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <input className={inputCls} placeholder="Parent / guardian name *" value={f.parentName} onChange={(e) => setF({ ...f, parentName: e.target.value })} />
+          <select className={inputCls + ' bg-navy-900'} value={f.relation} onChange={(e) => setF({ ...f, relation: e.target.value })}>{['Father', 'Mother', 'Guardian'].map((x) => <option key={x}>{x}</option>)}</select>
+          <input className={inputCls} inputMode="numeric" placeholder="Parent mobile number *" value={f.parentPhone} onChange={(e) => setF({ ...f, parentPhone: e.target.value })} />
+          <input className={inputCls} inputMode="numeric" placeholder="Second mobile number (optional)" value={f.parentPhone2} onChange={(e) => setF({ ...f, parentPhone2: e.target.value })} />
+          <button onClick={save} disabled={busy} className="btn-primary !py-1.5 text-xs sm:col-span-2">{busy ? <Loader2 size={14} className="animate-spin" /> : null} Save parent details</button>
+        </div>
+      )}
+      {msg && <p className="mt-1 text-brand-lime">{msg}</p>}
+    </div>
+  );
+}
+
+/** Highlighted links to the Team status box: students were not sure where to change members or fill the consent form. */
+function TeamDeskBanner() {
+  const go = (m: 'status' | 'change') => { window.dispatchEvent(new CustomEvent('sankalp-teamdesk', { detail: m })); document.getElementById('team-desk')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  return (
+    <div className="mt-6 grid gap-3 sm:grid-cols-2">
+      <button onClick={() => go('change')} className="flex items-center gap-3 rounded-2xl border-[3px] border-ink bg-brand-yellow px-4 py-3 text-left text-ink shadow-[0_5px_0_#0B1D30] transition hover:-translate-y-0.5">
+        <Repeat2 size={26} className="shrink-0" />
+        <span><b className="block font-display text-lg leading-tight">Team member change? Click here</b><span className="text-sm">Team leader: replace or remove a member, or change the team name (Team status → Request a change).</span></span>
+      </button>
+      <button onClick={() => go('status')} className="flex items-center gap-3 rounded-2xl border-[3px] border-ink bg-brand-mint px-4 py-3 text-left text-ink shadow-[0_5px_0_#0B1D30] transition hover:-translate-y-0.5">
+        <FileUp size={26} className="shrink-0" />
+        <span><b className="block font-display text-lg leading-tight">Fee paid? Fill your consent form here</b><span className="text-sm">Each member: Team status → your Team ID and <b>your own email</b> → download, sign and upload the form.</span></span>
+      </button>
     </div>
   );
 }

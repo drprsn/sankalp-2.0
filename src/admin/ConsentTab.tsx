@@ -10,7 +10,7 @@ type SaveKey = (key: string, value: unknown) => Promise<boolean>;
 type Cfg = Record<string, unknown> & { settings?: Record<string, unknown> };
 export type CRow = {
   teamId: string; team: string; index: number; name: string; change?: string; roll: string; branch: string; year: string; phone: string; email: string;
-  type: string; parentName: string; relation: string; parentPhone: string; hostel: string; room: string; state: string; note: string; by: string;
+  type: string; parentName: string; relation: string; parentPhone: string; parentPhone2?: string; parentEditedAt?: string; hostel: string; room: string; state: string; note: string; by: string;
   uploadedAt: string; mailedAt: string; remindedAt: string; hasFile: boolean; calls: { at: string; by: string; reached: boolean; note: string }[];
   hostelFor?: string; done?: boolean;
 };
@@ -18,13 +18,13 @@ export type Undertaking = { received?: boolean; at?: string; by?: string; note?:
 export type CData = { rows: CRow[]; summary: Record<string, number>; due: string; undertakings?: Record<string, Undertaking>; hostelSingle?: boolean };
 const inp = 'w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-brand-cyan/70 focus:outline-none';
 const dt = (s: string) => { const d = new Date(s); return s && !isNaN(+d) ? d.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—'; };
-const stLabel: Record<string, string> = { '': 'Not uploaded', submitted: 'Uploaded — to check', verified: 'Verified', redo: 'Asked to upload again', hostel: 'Hosteller — hostel undertaking' };
+const stLabel: Record<string, string> = { '': 'Not uploaded', submitted: 'Uploaded — to check', verified: 'Verified', redo: 'Rejected — student to correct and upload again', hostel: 'Hosteller — hostel undertaking' };
 const stTone: Record<string, string> = { '': 'text-slate-500', submitted: 'text-amber-600', verified: 'text-green-700', redo: 'text-red-600', hostel: 'text-blue-700' };
 
 /**
  * The consent tracking table, shared by Admin → Consent forms and the consent team page (/consent): who uploaded,
  * day scholar or hosteller, parent's name and phone (tap to call), the uploaded form (opened through the backend),
- * Verify / Ask again, and a log of calls to parents.
+ * Verify / Reject with a reason, and a log of calls to parents.
  */
 export function ConsentBoard({ load, update, file, refreshEvery }: {
   load: () => Promise<CData | null>; update: (r: CRow, op: 'verify' | 'redo' | 'call', extra?: Record<string, unknown>) => Promise<boolean>;
@@ -37,7 +37,7 @@ export function ConsentBoard({ load, update, file, refreshEvery }: {
     && (!q || `${r.teamId} ${r.team} ${r.name} ${r.roll} ${r.parentName} ${r.parentPhone} ${r.branch}`.toLowerCase().includes(q.toLowerCase()))), [d, q, f]);
   const act = async (r: CRow, op: 'verify' | 'redo' | 'call') => {
     let extra: Record<string, unknown> = {};
-    if (op === 'redo') { const n = prompt(`Ask ${r.name} (${r.roll}) to upload the consent form again. Reason (shown to the student):`, 'The form is not fully signed or the photo is not clear.'); if (n === null) return; extra = { note: n }; }
+    if (op === 'redo') { const n = prompt(`Reject the consent form of ${r.name} (${r.roll}).\nWrite the reason — the student sees it, corrects the form or the parent details, uploads again, and you verify again.\nFor example: "Parent's number is wrong — please give the correct number and upload the form again."`, ''); if (n === null) return; if (!n.trim()) { alert('Please write the reason for rejecting.'); return; } extra = { note: n.trim() }; }
     if (op === 'call') { const reached = confirm(`Call to ${r.relation || 'parent'} of ${r.name}: ${r.parentPhone || 'no number'}\n\nOK = spoke to the parent · Cancel = could not reach`); const n = prompt('Note about the call (optional):', reached ? 'Parent informed about the 24-hour event.' : 'Not reachable.'); if (n === null) return; extra = { reached, note: n }; }
     if (await update(r, op, extra)) await reload();
   };
@@ -51,14 +51,14 @@ export function ConsentBoard({ load, update, file, refreshEvery }: {
   return (
     <div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
-        {[['Students', s.students], ['Emailed', s.mailed], ['To check', s.submitted], ['Verified', s.verified], ['Upload again', s.redo], ['Not yet', s.notYet], ['Parents called', s.called]].map(([l, v]) => (
+        {[['Students', s.students], ['Emailed', s.mailed], ['To check', s.submitted], ['Verified', s.verified], ['Rejected', s.redo], ['Not yet', s.notYet], ['Parents called', s.called]].map(([l, v]) => (
           <div key={String(l)} className="rounded-2xl border-2 border-ink bg-snow p-3"><p className="font-display text-2xl font-bold">{v ?? '–'}</p><p className="text-xs text-slate-500">{l}</p></div>
         ))}
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <input className={inp + ' max-w-xs'} placeholder="Search student, roll, parent, team…" value={q} onChange={(e) => setQ(e.target.value)} />
         <select className={inp + ' !w-auto'} value={f} onChange={(e) => setF(e.target.value)} aria-label="Filter">
-          <option value="all">All students</option><option value="none">Not uploaded</option><option value="submitted">To check</option><option value="redo">Asked to upload again</option><option value="verified">Verified</option><option value="nocall">Parent not called yet</option><option value="hostel">Hostellers</option>
+          <option value="all">All students</option><option value="none">Not uploaded</option><option value="submitted">To check</option><option value="redo">Rejected</option><option value="verified">Verified</option><option value="nocall">Parent not called yet</option><option value="hostel">Hostellers</option>
         </select>
         <button onClick={reload} className="btn-ghost !py-2 text-xs"><RefreshCw size={12} className={busy ? 'animate-spin' : ''} /> Refresh</button>
         <button onClick={csv} disabled={!d?.rows.length} className="btn-ghost !py-2 text-xs disabled:opacity-40"><Download size={12} /> CSV</button>
@@ -73,13 +73,13 @@ export function ConsentBoard({ load, update, file, refreshEvery }: {
                 <td className="px-3 py-2"><b>{r.name}</b><ChangeTag change={r.change} /><div className="font-mono text-xs text-slate-400">{r.roll} · {r.branch} {r.year}</div>{r.phone && <a href={'tel:' + r.phone} className="text-xs underline">{r.phone}</a>}</td>
                 <td className="px-3 py-2 text-xs"><span className="font-mono">{r.teamId}</span><div>{r.team}</div></td>
                 <td className="px-3 py-2 text-xs">{r.type === 'hostel' ? <>Hosteller{r.hostelFor ? ` (${r.hostelFor === 'girls' ? 'girls' : 'boys'})` : ''}<div className="text-slate-400">{r.hostel} · room {r.room}</div></> : r.type === 'day' ? 'Day scholar' : '—'}</td>
-                <td className="px-3 py-2 text-xs">{r.parentName ? <>{r.parentName} <span className="text-slate-400">({r.relation})</span></> : '—'}{r.parentPhone && <div><a href={'tel:' + r.parentPhone} className="inline-flex items-center gap-1 font-semibold underline"><Phone size={11} /> {r.parentPhone}</a></div>}</td>
+                <td className="px-3 py-2 text-xs">{r.parentName ? <>{r.parentName} <span className="text-slate-400">({r.relation})</span></> : '—'}{r.parentPhone && <div><a href={'tel:' + r.parentPhone} className="inline-flex items-center gap-1 font-semibold underline"><Phone size={11} /> {r.parentPhone}</a></div>}{r.parentPhone2 && <div><a href={'tel:' + r.parentPhone2} className="inline-flex items-center gap-1 underline"><Phone size={11} /> {r.parentPhone2}</a></div>}{r.parentEditedAt && <div className="font-semibold text-amber-600">(parent details changed by the student)</div>}</td>
                 <td className={`px-3 py-2 text-xs font-semibold ${stTone[r.state] ?? ''}`}>{stLabel[r.state] ?? r.state}{r.by && <div className="font-normal text-slate-400">by {r.by}</div>}{r.uploadedAt && <div className="font-normal text-slate-400">{dt(r.uploadedAt)}</div>}{r.state === 'redo' && r.note && <div className="font-normal text-slate-400">{r.note}</div>}{!r.mailedAt && <div className="font-normal text-amber-600">form not emailed yet</div>}</td>
                 <td className="px-3 py-2 text-xs">{r.calls.length ? r.calls.slice(-2).map((c, i) => <div key={i} className={c.reached ? 'text-green-700' : 'text-red-600'} title={c.note}>{dt(c.at)} · {c.reached ? 'reached' : 'no answer'} · {c.by.replace(/ \(.*\)$/, '')}</div>) : <span className="text-slate-400">not called</span>}</td>
                 <td className="px-3 py-2"><div className="flex flex-wrap gap-1">
                   {r.hasFile && <button onClick={() => setSee(r)} className="btn-ghost !px-2 !py-1 text-xs"><Eye size={12} /> Form</button>}
                   {r.hasFile && r.state !== 'verified' && <button onClick={() => act(r, 'verify')} className="btn-primary !px-2 !py-1 text-xs"><CheckCircle2 size={12} /> Verify</button>}
-                  {r.hasFile && <button onClick={() => act(r, 'redo')} className="btn-ghost !px-2 !py-1 text-xs"><RotateCcw size={12} /> Ask again</button>}
+                  {r.hasFile && <button onClick={() => act(r, 'redo')} className="btn-ghost !px-2 !py-1 text-xs"><RotateCcw size={12} /> Reject</button>}
                   <button onClick={() => act(r, 'call')} className="btn-ghost !px-2 !py-1 text-xs"><PhoneCall size={12} /> Log call</button>
                 </div></td>
               </tr>
@@ -89,9 +89,9 @@ export function ConsentBoard({ load, update, file, refreshEvery }: {
         </table>
       </div>
       {see && <FileModal title={`Consent form · ${see.name} (${see.roll}) · ${see.teamId}`} load={() => file(see)} onClose={() => setSee(null)}>
-        <span className="flex flex-wrap items-center gap-2 text-xs">{see.type === 'hostel' ? `Hosteller · ${see.hostel} · room ${see.room}` : 'Day scholar'} · {see.parentName} ({see.relation}) · {see.parentPhone}
+        <span className="flex flex-wrap items-center gap-2 text-xs">{see.type === 'hostel' ? `Hosteller · ${see.hostel} · room ${see.room}` : 'Day scholar'} · {see.parentName} ({see.relation}) · {see.parentPhone}{see.parentPhone2 ? ` / ${see.parentPhone2}` : ''}
           {see.state !== 'verified' && <button onClick={async () => { await act(see, 'verify'); setSee(null); }} className="rounded border border-green-600 px-2 py-0.5 text-green-700">Verify</button>}
-          <button onClick={async () => { await act(see, 'redo'); setSee(null); }} className="rounded border border-red-500 px-2 py-0.5 text-red-600">Ask again</button></span>
+          <button onClick={async () => { await act(see, 'redo'); setSee(null); }} className="rounded border border-red-500 px-2 py-0.5 text-red-600">Reject (give reason)</button></span>
       </FileModal>}
     </div>
   );
@@ -151,7 +151,7 @@ export function ConsentTab({ call, cfg, saveKey, saveSettings }: { call: Call; c
         update={async (r, op, extra) => !!(await call({ action: 'consentAdminUpdate', teamId: r.teamId, index: r.index, op, ...(extra ?? {}) }))}
         file={async (r) => (await call<FileData>({ action: 'adminFile', teamId: r.teamId, what: 'consent', index: r.index })) as FileData | null} />
 
-      <Logins call={call} kind="consentTeam" title="Consent team logins" page="/consent" help="Organisers or coordinators chosen by you. They see the consent tracking table above at /consent: open uploaded forms, Verify / Ask again, call parents and log each call. They cannot change anything else." />
+      <Logins call={call} kind="consentTeam" title="Consent team logins" page="/consent" help="Organisers or coordinators chosen by you. They see the consent tracking table above at /consent: open uploaded forms, Verify / Reject with a reason, call parents and log each call. They cannot change anything else." />
 
       {pv && <SendPreviewModal fresh call={call} saveKey={saveKey} note={pv.key === 'consentForm' ? 'One email to EACH student of these teams, with their own consent form attached as a PDF.' : 'Reminder to each student of these teams who has not uploaded the form yet.'}
         items={[{ key: pv.key, count: pv.ids.length, teamIds: pv.ids }]} onClose={(go) => { const x = pv; setPv(null); if (go) send(x.key, x.ids); }} />}

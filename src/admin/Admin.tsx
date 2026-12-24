@@ -489,9 +489,13 @@ const GROUPS: { title: string; fields: FieldDef[] }[] = [
   ] },
   { title: 'Help desk: ID card check (turn on after shortlisting)', fields: [
     { k: 'idCheckEnabled', l: 'Help desk can mark ID cards of shortlisted teams “OK” or “upload again”', type: 'bool', hint: 'The help desk sees ID cards view-only on /desk. Emails asking a student to upload the ID card again are sent by the admin (Payments → Emails waiting for you) after a check.' },
+    { k: 'deskEditContacts', l: 'Help desk can ask to change a member’s email or phone number', type: 'bool', hint: 'The help desk enters the new email / phone with a reason on /desk. Nothing changes until you approve it in Change requests.' },
+    { k: 'deskEditLeader', l: 'Help desk can ask to change the team leader', type: 'bool', hint: 'The chosen member becomes the leader (their details move to the leader slot). Applied only after you approve it in Change requests.' },
   ] },
   { title: 'Consent forms (students of paid teams)', fields: [
     { k: 'consentEnabled', l: 'Students can fill in and upload the consent form on the website', type: 'bool' },
+    { k: 'venueTeams', l: 'Teams see their lab on Team status (only after every member’s consent form is verified)', type: 'bool', hint: 'Until all members of a team are verified (hostellers: hostel undertaking received), Team status shows a lock with “2 of 4 done” and who is pending.' },
+    { k: 'consentParentEdit', l: 'Students can correct their parent / guardian details after submitting', type: 'bool', hint: 'Team status shows “Correct parent details”. The consent team sees “(parent details changed by the student)”. If a number is wrong and you want a new signed form, reject the form with the reason instead.' },
     { k: 'consentDueAt', l: 'Last date to upload the consent form', type: 'datetime' },
   ] },
   { title: 'Crew dashboard (/crew)', fields: [
@@ -877,7 +881,7 @@ function RequestsTab({ call, cfg, saveSettings }: { call: Call; cfg: Cfg; saveSe
               <div className="flex flex-wrap items-center gap-2 text-xs"><span className="font-mono">{q['Request ID']}</span><span className="rounded-full bg-white/10 px-2 py-0.5">{q['Type']}</span>
                 <span className={q['Status'] === 'Pending' ? 'text-amber-300' : q['Status'] === 'Approved' ? 'text-brand-lime' : 'text-red-300'}>{q['Status']}</span><span className="text-slate-500">{new Date(q['Requested at']).toLocaleString('en-IN')}</span></div>
               <p className="mt-2 font-semibold">{q['Team ID']} · {q['Team name']}</p>
-              <p className="mt-1 text-sm text-slate-300">{q['Type'] === 'Late payment' ? <>Pay the fee after the last date ({d.amount ? '₹' + d.amount : ''}). <span className="text-xs text-slate-400">· Approve = you give the team a number of hours to pay; the leader is emailed the QR code.</span></> : q['Type'] === 'PPT re-upload' ? <>Replace the Round 1 PPT. {d.oldPpt && <a href={d.oldPpt} target="_blank" rel="noopener noreferrer" className="text-brand-cyan underline">Current PPT</a>} <span className="text-xs text-slate-400">· Approve = the leader can upload a new PPT once; it replaces the current PPT, which is then deleted automatically.</span></> : q['Type'] === 'Team name' ? <>Rename to <b>{d.newName}</b></> : q['Type'] === 'Remove member' ? <>Remove <b>{d.oldMember?.name}</b> ({d.oldMember?.roll}) from the team <span className="text-xs text-slate-400">· The fee is worked out again for the smaller team; if the team already paid, a refund is your decision.</span></> : <>Replace <b>{d.oldMember?.name}</b> ({d.oldMember?.roll}) with <b>{d.newMember?.name}</b> ({d.newMember?.roll} · {d.newMember?.branch} · {d.newMember?.batch} · {d.newMember?.phone} · {d.newMember?.email}) {d.newMember?.idCard && <a href={d.newMember.idCard} target="_blank" rel="noopener noreferrer" className="text-brand-cyan underline">ID card</a>}</>}</p>
+              <p className="mt-1 text-sm text-slate-300">{q['Type'] === 'Late payment' ? <>Pay the fee after the last date ({d.amount ? '₹' + d.amount : ''}). <span className="text-xs text-slate-400">· Approve = you give the team a number of hours to pay; the leader is emailed the QR code.</span></> : q['Type'] === 'PPT re-upload' ? <>Replace the Round 1 PPT. {d.oldPpt && <a href={d.oldPpt} target="_blank" rel="noopener noreferrer" className="text-brand-cyan underline">Current PPT</a>} <span className="text-xs text-slate-400">· Approve = the leader can upload a new PPT once; it replaces the current PPT, which is then deleted automatically.</span></> : q['Type'] === 'Team name' ? <>Rename to <b>{d.newName}</b></> : q['Type'] === 'Contact details' ? <>Help desk ({d.byDesk}): <b>{d.name}</b> ({d.roll}) — {d.email ? <>email {d.oldEmail || '—'} → <b>{d.email}</b> </> : null}{d.phone ? <>phone {d.oldPhone || '—'} → <b>{d.phone}</b></> : null}</> : q['Type'] === 'Team leader' ? <>Help desk ({d.byDesk}): make <b>{d.name}</b> ({d.roll}) the team leader in place of {d.oldLeader}</> : q['Type'] === 'Remove member' ? <>Remove <b>{d.oldMember?.name}</b> ({d.oldMember?.roll}) from the team <span className="text-xs text-slate-400">· The fee is worked out again for the smaller team; if the team already paid, a refund is your decision.</span></> : <>Replace <b>{d.oldMember?.name}</b> ({d.oldMember?.roll}) with <b>{d.newMember?.name}</b> ({d.newMember?.roll} · {d.newMember?.branch} · {d.newMember?.batch} · {d.newMember?.phone} · {d.newMember?.email}) {d.newMember?.idCard && <a href={d.newMember.idCard} target="_blank" rel="noopener noreferrer" className="text-brand-cyan underline">ID card</a>}</>}</p>
               <p className="mt-1 text-xs text-slate-400">Reason: {q['Reason']}{q['Admin note'] ? ` · Note: ${q['Admin note']}` : ''}</p>
               {q['Status'] === 'Pending' && <div className="mt-3 flex gap-2"><button onClick={() => decide(q, true)} className="btn-primary !px-4 !py-1.5 text-xs">{q['Type'] === 'PPT re-upload' ? 'Approve (allow one upload)' : q['Type'] === 'Late payment' ? 'Approve (give time to pay)' : 'Approve & apply'}</button><button onClick={() => decide(q, false)} className="btn-ghost !px-4 !py-1.5 text-xs">Reject</button></div>}
             </div>
@@ -1554,15 +1558,16 @@ export default function Admin() {
 }
 
 /** Settings: extra UPI accounts for the payment page (name exactly as UPI apps show it, and the UPI ID). */
-function AccountsEdit({ value, onChange }: { value: unknown; onChange: (v: { payee: string; upiId: string; label: string }[]) => void }) {
-  const list = (Array.isArray(value) ? value : []) as { payee: string; upiId: string; label: string }[];
+function AccountsEdit({ value, onChange }: { value: unknown; onChange: (v: { payee: string; upiId: string; label: string; qr?: string; asIs?: boolean }[]) => void }) {
+  const list = (Array.isArray(value) ? value : []) as { payee: string; upiId: string; label: string; qr?: string; asIs?: boolean }[];
   const [msg, setMsg] = useState('');
-  const put = (i: number, p: Partial<{ payee: string; upiId: string; label: string }>) => onChange(list.map((a, j) => (j === i ? { ...a, ...p } : a)));
+  const put = (i: number, p: Partial<{ payee: string; upiId: string; label: string; qr?: string; asIs?: boolean }>) => onChange(list.map((a, j) => (j === i ? { ...a, ...p } : a)));
   const fromImage = async (i: number, f: File | undefined) => {
     if (!f) return; setMsg('Reading the QR code…');
     const t = await readQr(f);
-    if (!t || !upiId(t)) { setMsg('No UPI QR code found in that image. Type the name and UPI ID instead.'); return; }
-    put(i, { upiId: upiId(t), payee: upiName(t) || list[i].payee }); setMsg(`Read: ${upiName(t) || '(no name in QR)'} · ${upiId(t)}. Check it, then Save settings.`);
+    if (!t || !/^upi:\/\//i.test(t)) { setMsg('No UPI QR code found in that image. Type the name and UPI ID instead.'); return; }
+    const merchant = /[?&](mc|tr|tid|mode|purpose)=/i.test(t) || /razorpay|rzp/i.test(t);
+    put(i, { upiId: upiId(t), payee: upiName(t) || list[i].payee, qr: t, asIs: merchant || !!list[i].asIs }); setMsg(`Read: ${upiName(t) || '(no name in QR)'} · ${upiId(t)}.${merchant ? ' This looks like a merchant QR (for example Razorpay), so it is kept exactly as it is and payers type the amount themselves.' : ''} Check it, then Save settings.`);
   };
   const box = 'w-full rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-sm text-white focus:border-brand-cyan/70 focus:outline-none';
   const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
@@ -1581,7 +1586,8 @@ function AccountsEdit({ value, onChange }: { value: unknown; onChange: (v: { pay
             Fill from a QR image (screenshot of the PhonePe / Paytm QR)
             <input type="file" accept="image/*" className="hidden" onClick={stop} onChange={(e) => fromImage(i, e.target.files?.[0])} />
           </span>
-          {bad && <p className="mt-1 text-[11px] text-amber-300">This does not look like a UPI ID; it will not be shown.</p>}
+          {a.qr && <label className="ml-2 mt-1.5 inline-flex items-center gap-1.5 text-[11px] text-slate-300" onClick={stop}><input type="checkbox" checked={!!a.asIs} onChange={(e) => put(i, { asIs: e.target.checked })} /> Use the QR exactly as it is (Razorpay / merchant QR — payers type the amount)</label>}
+          {bad && !a.asIs && <p className="mt-1 text-[11px] text-amber-300">This does not look like a UPI ID; it will not be shown.</p>}
         </div>
       ); })}
       <button type="button" onClick={(e) => { stop(e); onChange([...list, { payee: '', upiId: '', label: '' }]); }} className="rounded-lg border border-white/20 px-3 py-1.5 text-xs text-white">+ Add another QR code</button>

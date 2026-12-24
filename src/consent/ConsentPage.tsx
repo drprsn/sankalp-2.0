@@ -50,7 +50,7 @@ export default function ConsentPage() {
         </div>
       </header>
       <main className="mx-auto max-w-7xl px-4 py-6">
-        <p className="mb-4 text-sm text-slate-500">Open each uploaded form → <b>Verify</b> if it is fully signed and clear, or <b>Ask again</b> with a reason. Call the parent / guardian (tap the number) to inform them about the 24-hour event, and <b>Log call</b> each time. Hostellers: the warden signs the form.</p>
+        <p className="mb-4 text-sm text-slate-500">Open each uploaded form → <b>Verify</b> if it is fully signed and clear, or <b>Reject</b> with a reason (for example a wrong parent number — the student corrects it and uploads again, then you verify again). Call the parent / guardian (tap the number) to inform them about the 24-hour event, and <b>Log call</b> each time. Hostellers: the warden signs the form.</p>
         {err && <p className="mb-4 rounded-xl border-2 border-red-300 bg-red-50 p-3 text-sm text-red-700">{err}</p>}
         <ConsentBoard load={load} refreshEvery={90}
           update={async (r, op, extra) => { const x = await api({ action: 'consentUpdate', token, teamId: r.teamId, index: r.index, op, ...(extra ?? {}) }); if (!x.ok) setErr(x.error ?? 'Could not save'); return x.ok; }}

@@ -58,7 +58,7 @@ const DEFAULT_CHECKPOINTS = [
   { id: 'final', title: 'Final code push (GitHub link)', opensAt: '2027-01-09T10:00:00+05:30', dueAt: '2027-01-09T14:15:00+05:30', final: true },
 ];
 const PRIVATE_SETTINGS = ['whatsappShortlisted', 'whatsappWaitlisted', 'paymentLink', 'financeCanEmail', 'crewNotice',
-  'autoMoveUnpaid', 'autoOfferLeft', 'autoOfferHours', 'venueDesk', 'venueCrew', 'facultyEnabled', 'facultyTeams', 'facultyCrew', 'facultyNotice', 'crewConsentEnabled', 'crewConsentDueAt'];
+  'autoMoveUnpaid', 'autoOfferLeft', 'autoOfferHours', 'venueDesk', 'venueCrew', 'facultyEnabled', 'facultyTeams', 'facultyCrew', 'facultyNotice', 'crewConsentEnabled', 'crewConsentDueAt', 'deskEditContacts', 'deskEditLeader', 'consentParentEdit', 'venueTeams'];
 
 /* =================================================================== SETUP */
 
@@ -708,7 +708,8 @@ function status_(teamId, email) {
     leader: String(r['M1 Email']).toLowerCase() === clean_(email, 120).toLowerCase(), pptChange: pptState_(r), pptRequestOpen: w.enabled && now_() <= w.reqClose,
     pptUploadOpen: now_() <= w.upClose, pptUploadUntil: new Date(w.upClose).toISOString(), payState: payStateOf_(r), payOnSite: pay && !payWindow_(r, s),
     idResubmit: idResubmitList_(r), memberChangeOpen: !truthy_(s.memberChangeStopped) && now_() <= ms_(s.changeRequestsCloseAt, ms_('2027-01-05T23:59:59+05:30', 0)),
-    consent: published && st === 'Shortlisted' && isPaid_(r) ? consentStatus_(r, clean_(email, 120).toLowerCase()) : null };
+    consent: published && st === 'Shortlisted' && isPaid_(r) ? consentStatus_(r, clean_(email, 120).toLowerCase()) : null,
+    venue: published && st === 'Shortlisted' && isPaid_(r) ? teamVenue_(r, s) : null };
   // The WhatsApp group link is given only after the payment is confirmed AND the admin has cross-checked it.
   if (published && st === 'Shortlisted' && isPaid_(r) && payOf_(r).adminChecked) res.whatsapp = s.whatsappShortlisted || '';
   if (published && st === 'Shortlisted') res.paymentLink = s.paymentLink || (pay ? SITE_URL + '/#payment' : '');
@@ -762,6 +763,8 @@ function doPost(e) {
     if (a === 'judgePpt') return out_(judgePpt_(b));
     if (a === 'viewerIdCard') return out_(viewerIdCard_(b));
     if (a === 'viewerIdMark') { lock.waitLock(20000); return out_(viewerIdMark_(b)); }
+    if (a === 'viewerChangeReq') { lock.waitLock(20000); return out_(viewerChangeReq_(b)); }
+    if (a === 'consentParentEdit') { lock.waitLock(20000); return out_(consentParentEdit_(b)); }
     if (a === 'reuploadId') { lock.waitLock(25000); return out_(reuploadId_(b)); }
     if (a === 'consentDownload') return out_(consentDownload_(b));
     if (a === 'consentSubmit') { lock.waitLock(25000); return out_(consentSubmit_(b)); }
@@ -962,8 +965,46 @@ function resendRegEmails_() {
 /* ========================================================= CHANGE REQUEST */
 
 const REMOVE_TYPE = 'Remove member';
+const CONTACT_TYPE = 'Contact details';  // raised by the help desk; applied only after the admin approves
+const LEADER_TYPE = 'Team leader';       // raised by the help desk (if the admin allows it); applied only after the admin approves
+/** Swaps two member slots (all member columns and every per-member record), e.g. to make member i the team leader. */
+function swapSlots_(r, a, b) {
+  const va = MF.map((f) => r['M' + a + ' ' + f]), vb = MF.map((f) => r['M' + b + ' ' + f]);
+  MF.forEach((f, j) => { const x = f === 'Phone' ? (v) => (v ? "'" + String(v).replace(/^'/, '') : '') : (v) => v;
+    setCell_(SH.REG, REG_HEADERS, r._row, 'M' + a + ' ' + f, x(vb[j])); setCell_(SH.REG, REG_HEADERS, r._row, 'M' + b + ' ' + f, x(va[j])); });
+  [['Consent (JSON)', consentOf_(r)], ['ID check (JSON)', idChecks_(r)], ['Member changes (JSON)', mchg_(r)]].forEach(([col, o]) => {
+    const A = o['M' + a], B = o['M' + b]; if (!A && !B) return;
+    if (B) o['M' + a] = B; else delete o['M' + a]; if (A) o['M' + b] = A; else delete o['M' + b];
+    setCell_(SH.REG, REG_HEADERS, r._row, col, JSON.stringify(o));
+  });
+}
+/** Help desk: propose a new email / phone for a member, or a new team leader. Nothing changes until the admin approves (Change requests). */
+function viewerChangeReq_(b) {
+  let v; try { v = viewer_(b.token); } catch (e) { return { ok: false, error: e.message, expired: true }; }
+  const s = settings_(); const r = regs_().find((x) => x['Team ID'] === String(b.teamId)); if (!r) return { ok: false, error: 'Team not found.' };
+  const m = members_(r).find((x) => x.index === Number(b.index)); if (!m) return { ok: false, error: 'Member not found.' };
+  const reason = clean_(b.reason, 300); if (!reason) return { ok: false, error: 'Write the reason (for example: student says the old email is wrong).' };
+  let type, details;
+  if (b.kind === 'leader') {
+    if (!truthy_(s.deskEditLeader)) return { ok: false, error: 'The admin has not allowed the help desk to change team leaders.' };
+    if (m.index === 1) return { ok: false, error: 'This member is already the team leader.' };
+    type = LEADER_TYPE; details = { memberIndex: m.index, roll: m.roll, name: m.name, oldLeader: (members_(r)[0] || {}).name || '', byDesk: v.name };
+  } else {
+    if (!truthy_(s.deskEditContacts)) return { ok: false, error: 'The admin has not allowed the help desk to change contact details.' };
+    const email = clean_(b.email, 120).toLowerCase(), phone = clean_(b.phone, 15).replace(/\D/g, '');
+    if (!email && !phone) return { ok: false, error: 'Enter the new email or the new phone number.' };
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { ok: false, error: 'That email does not look right.' };
+    if (phone && !/^[6-9]\d{9}$/.test(phone)) return { ok: false, error: 'Enter a valid 10-digit mobile number.' };
+    type = CONTACT_TYPE; details = { memberIndex: m.index, roll: m.roll, name: m.name, email, phone, oldEmail: m.email, oldPhone: m.phone.replace(/^'/, ''), byDesk: v.name };
+  }
+  if (table_(SH.REQ, REQ_HEADERS).some((q) => q['Team ID'] === r['Team ID'] && q['Status'] === 'Pending' && q['Type'] === type)) return { ok: false, error: 'A ' + type.toLowerCase() + ' change for this team is already waiting for the admin.' };
+  const id = 'REQ-' + r['Team ID'] + '-' + Utilities.getUuid().slice(0, 4).toUpperCase();
+  addRow_(SH.REQ, [id, r['Team ID'], r['Team name'], type, JSON.stringify(details), reason + ' (help desk: ' + v.name + ')', 'Pending', new Date(), '', '']);
+  return { ok: true, requestId: id };
+}
+
 /** A team may raise more than one team name / member request while requests are open, but only one at a time. */
-const changePending_ = (r) => table_(SH.REQ, REQ_HEADERS).some((q) => q['Team ID'] === r['Team ID'] && q['Status'] === 'Pending' && q['Type'] !== PPT_TYPE && q['Type'] !== LATE_TYPE);
+const changePending_ = (r) => table_(SH.REQ, REQ_HEADERS).some((q) => q['Team ID'] === r['Team ID'] && q['Status'] === 'Pending' && [PPT_TYPE, LATE_TYPE, CONTACT_TYPE, LEADER_TYPE].indexOf(q['Type']) < 0);
 /** A new person in member slot idx: the old person's consent form and ID check no longer apply. */
 function resetSlot_(r, idx) {
   const c = consentOf_(r); if (c['M' + idx]) { delete c['M' + idx]; setCell_(SH.REG, REG_HEADERS, r._row, 'Consent (JSON)', JSON.stringify(c)); }
@@ -1028,6 +1069,15 @@ function decideRequest_(b) {
       if (nameTaken_(d.newName, r['Team ID'])) return { ok: false, error: 'That team name is now taken by another team.' };
       setCell_(SH.REG, REG_HEADERS, r._row, 'Team name', d.newName);
       r['Team name'] = d.newName;
+    } else if (q['Type'] === CONTACT_TYPE) {
+      const m = members_(r).find((x) => x.index === Number(d.memberIndex));
+      if (!m || m.roll !== d.roll) return { ok: false, error: 'That member is no longer in the team.' };
+      if (d.email) setCell_(SH.REG, REG_HEADERS, r._row, 'M' + m.index + ' Email', d.email);
+      if (d.phone) setCell_(SH.REG, REG_HEADERS, r._row, 'M' + m.index + ' Phone', "'" + d.phone);
+    } else if (q['Type'] === LEADER_TYPE) {
+      const all = members_(r); const m = all.find((x) => x.index === Number(d.memberIndex));
+      if (!m || m.roll !== d.roll || m.index === 1) return { ok: false, error: 'That member is not in the team any more, or is already the leader.' };
+      swapSlots_(r, 1, m.index);
     } else if (q['Type'] === REMOVE_TYPE) {
       const all = members_(r); const cur = all.find((m) => m.index === Number(d.memberIndex));
       if (!cur || cur.roll !== d.oldMember.roll) return { ok: false, error: 'That member is no longer in the team.' };
@@ -1058,7 +1108,7 @@ function decideRequest_(b) {
   const fresh = regs_().find((x) => x['Team ID'] === r['Team ID']);
   const to = emailsOf_(fresh);
   mail_(to, 'SANKALP 2.0 — Change request ' + (b.approve ? 'approved' : 'rejected') + ' · ' + r['Team ID'], 'Change request ' + (b.approve ? 'approved' : 'rejected'),
-    '<p>Dear team,</p>' + teamHead_(fresh) + '<p>Your change request <b>' + q['Request ID'] + '</b> is <b>' + (b.approve ? 'approved — the change is applied' : 'rejected — no change was made') + '</b>.' + (note ? '<br>Note: ' + esc_(note) : '') + '</p>' +
+    '<p>Dear team,</p>' + teamHead_(fresh) + '<p>' + (d.byDesk ? 'The change raised for your team at the help desk' : 'Your change request') + ' <b>' + q['Request ID'] + '</b> is <b>' + (b.approve ? 'approved — the change is applied' : 'rejected — no change was made') + '</b>.' + (note ? '<br>Note: ' + esc_(note) : '') + '</p>' +
     (b.approve ? memberTable_(fresh) : '') + (b.approve && q['Type'] !== 'Team name' && isPaid_(fresh) ? '<p>The new team list is used everywhere from now on: payments, help desk, consent forms, ID cards and certificates. A new member must fill in their own consent form on the website.</p>' : '') + '<p>If you need another change, the team leader can raise a new request while change requests are open.</p>');
   return { ok: true };
 }
@@ -1984,7 +2034,9 @@ function viewerData_(b) {
   }));
   const s = settings_();
   return { ok: true, name: (viewers_().find((v) => v.username === u) || {}).name || u, teams, at: new Date().toISOString(),
-    idCheckEnabled: show && truthy_(s.idCheckEnabled), resultsPublished: !!s.resultsPublished, resultsShown: show, labs: labs ? venueLabs_() : null };
+    idCheckEnabled: show && truthy_(s.idCheckEnabled), resultsPublished: !!s.resultsPublished, resultsShown: show, labs: labs ? venueLabs_() : null,
+    canEditContacts: truthy_(s.deskEditContacts), canEditLeader: truthy_(s.deskEditLeader),
+    pending: table_(SH.REQ, REQ_HEADERS).filter((q) => q['Status'] === 'Pending' && (q['Type'] === CONTACT_TYPE || q['Type'] === LEADER_TYPE)).map((q) => ({ teamId: q['Team ID'], type: q['Type'], details: (() => { try { return JSON.parse(q['Details (JSON)']); } catch (e) { return {}; } })() })) };
 }
 
 /* ======================================================================== FINANCE TEAM DASHBOARD (/finance)
@@ -3021,7 +3073,7 @@ function consentStatus_(r, email) {
   const m = members_(r).find((x) => x.email.toLowerCase() === email); if (!m) return null;
   const s = settings_(); if (!truthy_(s.consentEnabled)) return null;
   const x = consentOf_(r)['M' + m.index] || {};
-  return { index: m.index, name: m.name, roll: m.roll, type: x.type || '', parentName: x.parentName || '', relation: x.relation || '', parentPhone: x.parentPhone || '',
+  return { index: m.index, name: m.name, roll: m.roll, type: x.type || '', parentName: x.parentName || '', relation: x.relation || '', parentPhone: x.parentPhone || '', parentPhone2: x.parentPhone2 || '', parentEdit: truthy_(s.consentParentEdit), paid: isPaid_(r),
     hostel: x.hostel || '', room: x.room || '', hostelFor: x.hostelFor || '', state: x.state || '', note: x.state === 'redo' ? x.note || '' : '', uploadedAt: x.uploadedAt || '', due: s.consentDueAt || '',
     hostelSingle: hostelSingle_(), done: consentDone_(x) };
 }
@@ -3043,6 +3095,8 @@ function consentSubmit_(b) {
   const parentName = clean_(b.parentName, 80), relation = clean_(b.relation, 30), phone = clean_(b.parentPhone, 15).replace(/\D/g, '');
   if (!parentName || !relation) return { ok: false, error: 'Enter your parent’s / guardian’s name and relation.' };
   if (!/^[6-9]\d{9}$/.test(phone)) return { ok: false, error: 'Enter a valid 10-digit mobile number of your parent / guardian.' };
+  const phone2 = clean_(b.parentPhone2, 15).replace(/\D/g, '');
+  if (phone2 && !/^[6-9]\d{9}$/.test(phone2)) return { ok: false, error: 'The second parent / guardian number is not a valid 10-digit mobile number. Leave it empty if there is none.' };
   const hostel = clean_(b.hostel, 60), room = clean_(b.room, 20); const hostelFor = b.hostelFor === 'girls' ? 'girls' : b.hostelFor === 'boys' ? 'boys' : '';
   if (type === 'hostel' && (!hostel || !room || !hostelFor)) return { ok: false, error: 'Hostellers: choose boys or girls hostel and enter the hostel name and room number.' };
   // Hostellers are covered by ONE undertaking signed by the hostel in-charge (boys and girls separately), so their own form is optional.
@@ -3050,9 +3104,24 @@ function consentSubmit_(b) {
   if (!single && (!b.file || !b.file.data)) return { ok: false, error: 'Upload a photo or scan of the signed consent form.' };
   let file = null;
   if (b.file && b.file.data) { try { file = saveFile_(DriveApp.getFolderById(fileId_(r['Team folder'])), b.file, r['Team ID'] + '_CONSENT_M' + m.index + '_' + m.roll, ['jpg', 'jpeg', 'png', 'webp', 'pdf'], 5); } catch (e) { return { ok: false, error: e.message }; } }
-  c['M' + m.index] = Object.assign({}, cur, { type, parentName, relation, parentPhone: phone, hostel: type === 'hostel' ? hostel : '', room: type === 'hostel' ? room : '', hostelFor: type === 'hostel' ? hostelFor : '',
+  c['M' + m.index] = Object.assign({}, cur, { type, parentName, relation, parentPhone: phone, parentPhone2: phone2, hostel: type === 'hostel' ? hostel : '', room: type === 'hostel' ? room : '', hostelFor: type === 'hostel' ? hostelFor : '',
     file: file ? file.getUrl() : (single ? '' : cur.file || ''), uploadedAt: new Date().toISOString(), state: file ? 'submitted' : 'hostel', note: '' });
   setCell_(SH.REG, REG_HEADERS, r._row, 'Consent (JSON)', JSON.stringify(c));
+  return { ok: true };
+}
+/** Student: correct the parent / guardian details after submitting (only while the admin allows it). The consent team sees that they changed. */
+function consentParentEdit_(b) {
+  let f; try { f = consentFind_(b); } catch (e) { return { ok: false, error: e.message }; }
+  if (!truthy_(settings_().consentParentEdit)) return { ok: false, error: 'Changing parent details is not open now. Please contact the help desk.' };
+  const { r, m } = f; const c = consentOf_(r); const x = c['M' + m.index] || {};
+  if (!x.type) return { ok: false, error: 'Submit your consent form first.' };
+  const parentName = clean_(b.parentName, 80), relation = clean_(b.relation, 30), phone = clean_(b.parentPhone, 15).replace(/\D/g, ''), phone2 = clean_(b.parentPhone2, 15).replace(/\D/g, '');
+  if (!parentName || !relation) return { ok: false, error: 'Enter your parent’s / guardian’s name and relation.' };
+  if (!/^[6-9]\d{9}$/.test(phone)) return { ok: false, error: 'Enter a valid 10-digit mobile number of your parent / guardian.' };
+  if (phone2 && !/^[6-9]\d{9}$/.test(phone2)) return { ok: false, error: 'The second number is not a valid 10-digit mobile number.' };
+  x.history = (x.history || []).concat([{ at: new Date().toISOString(), parentName: x.parentName, relation: x.relation, parentPhone: x.parentPhone, parentPhone2: x.parentPhone2 || '' }]).slice(-10);
+  Object.assign(x, { parentName, relation, parentPhone: phone, parentPhone2: phone2, parentEditedAt: new Date().toISOString() });
+  c['M' + m.index] = x; setCell_(SH.REG, REG_HEADERS, r._row, 'Consent (JSON)', JSON.stringify(c));
   return { ok: true };
 }
 function consentSummary_() {
@@ -3082,7 +3151,7 @@ function consentList_() {
   const rows = [];
   regs_().filter(consentEligible_).forEach((r) => { const c = consentOf_(r); members_(r).forEach((m) => { const x = c['M' + m.index] || {};
     rows.push({ teamId: r['Team ID'], team: r['Team name'], index: m.index, name: m.name, roll: m.roll, branch: m.branch, year: m.year, phone: m.phone.replace(/^'/, ''), email: m.email,
-      type: x.type || '', parentName: x.parentName || '', relation: x.relation || '', parentPhone: String(x.parentPhone || '').replace(/^'/, ''), hostel: x.hostel || '', room: x.room || '',
+      type: x.type || '', parentName: x.parentName || '', relation: x.relation || '', parentPhone: String(x.parentPhone || '').replace(/^'/, ''), parentPhone2: String(x.parentPhone2 || ''), parentEditedAt: x.parentEditedAt || '', hostel: x.hostel || '', room: x.room || '',
       hostelFor: x.hostelFor || '', state: x.state || '', note: x.note || '', by: x.by || '', uploadedAt: x.uploadedAt || '', mailedAt: x.mailedAt || '', remindedAt: x.remindedAt || '', hasFile: !!x.file, calls: x.calls || [], done: consentDone_(x) }); }); });
   return { ok: true, rows, summary: consentSummary_(), due: settings_().consentDueAt || '', undertakings: undertakings_(), hostelSingle: hostelSingle_() };
 }
@@ -3093,7 +3162,7 @@ function consentUpdate_(b, who) {
   const m = members_(r).find((x) => x.index === Number(b.index)); if (!m) return { ok: false, error: 'Student not found.' };
   const c = consentOf_(r); const x = c['M' + m.index] || {};
   if (b.op === 'verify') { if (!x.file) return { ok: false, error: 'No form uploaded yet.' }; x.state = 'verified'; x.by = who; x.verifiedAt = new Date().toISOString(); x.note = ''; }
-  else if (b.op === 'redo') { x.state = 'redo'; x.note = clean_(b.note, 200) || 'Please upload a clear photo of the fully signed form.'; x.by = who; }
+  else if (b.op === 'redo') { const n = clean_(b.note, 200); if (!n) return { ok: false, error: 'Write the reason for rejecting, so the student knows what to correct.' }; x.state = 'redo'; x.note = n; x.by = who; x.rejectedAt = new Date().toISOString(); }
   else if (b.op === 'call') { x.calls = (x.calls || []).concat([{ at: new Date().toISOString(), by: who, reached: !!b.reached, note: clean_(b.note, 200) }]).slice(-20); }
   else return { ok: false, error: 'Unknown action.' };
   c['M' + m.index] = x; setCell_(SH.REG, REG_HEADERS, r._row, 'Consent (JSON)', JSON.stringify(c));
@@ -3169,6 +3238,15 @@ function venueCfg_() {
   return { labs: labs.map((l) => ({ name: String(l.name || ''), cap: Math.max(0, Number(l.cap) || 0), note: String(l.note || '') })).filter((l) => l.name), assign: v.assign && typeof v.assign === 'object' ? v.assign : {} };
 }
 /** Labs with how many teams and students are placed there (shortlisted teams only). */
+/** Team status: the team's lab, shown only when the admin allows it AND every member's consent form is verified (hostellers: hostel undertaking received). */
+function teamVenue_(r, s) {
+  if (!truthy_(s.venueTeams)) return null;
+  const c = consentOf_(r); const ms = members_(r); const done = ms.filter((m) => consentDone_(c['M' + m.index] || {})).length;
+  if (done < ms.length) return { locked: true, done, total: ms.length, waiting: ms.filter((m) => !consentDone_(c['M' + m.index] || {})).map((m) => m.name) };
+  const v = venueCfg_(); const lab = v.assign[r['Team ID']] || '';
+  if (!lab) return { locked: true, done, total: ms.length, waiting: [], notYet: true };
+  return { lab, note: (v.labs.find((l) => l.name === lab) || {}).note || '' };
+}
 function venueLabs_() {
   const v = venueCfg_(); const sl = regs_().filter((r) => r['Status'] === 'Shortlisted');
   return v.labs.map((l) => { const t = sl.filter((r) => v.assign[r['Team ID']] === l.name);
