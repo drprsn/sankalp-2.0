@@ -68,8 +68,8 @@ type SumRow = { teamId: string; team: string; problemId: string; status: string;
  * The remaining teams go to the waitlist in order of marks. Marks are never shown on the website; the admin decides
  * whether each team's own marks are written in its result email.
  */
-type Show = { shortlist: boolean; waitlist: boolean; teamId: boolean; paid: boolean; rank: boolean; teamStatus: boolean; marks: boolean; criteria: boolean };
-const SHOW_DEF: Show = { shortlist: true, waitlist: true, teamId: true, paid: false, rank: false, teamStatus: true, marks: false, criteria: false };
+type Show = { shortlist: boolean; waitlist: boolean; teamId: boolean; paid: boolean; rank: boolean; late: boolean; teamStatus: boolean; marks: boolean; criteria: boolean };
+const SHOW_DEF: Show = { shortlist: true, waitlist: true, teamId: true, paid: false, rank: false, late: true, teamStatus: true, marks: false, criteria: false };
 const SHOW_KEYS = Object.keys(SHOW_DEF) as (keyof Show)[];
 const isOn = (v: unknown) => v === true || String(v) === 'true';
 /**
@@ -207,7 +207,7 @@ function PublishStep({ H, cfg, saveSettings, disabled, counts, sample }: { H: St
   const [show, setShow] = useState<Show>(Object.fromEntries(SHOW_KEYS.map((k) => [k, saved[k] === undefined ? SHOW_DEF[k] : saved[k] === true || String(saved[k]) === 'true'])) as Show);
   const [desk, setDesk] = useState(isOn(st.deskResults)); const [crew, setCrew] = useState(isOn(st.crewTeams));
   const [review, setReview] = useState(false); const [msg, setMsg] = useState('');
-  const opts: [keyof Show, string][] = [['shortlist', `Shortlisted teams list (${counts.sl})`], ['waitlist', `Waitlisted teams list (${counts.wl})`], ['teamId', 'Team ID in the lists'], ['paid', '✓ mark for teams whose fee is paid'], ['rank', 'Round 1 rank in the lists and in Team status'], ['teamStatus', 'Teams can see their own result in Register → Team status']];
+  const opts: [keyof Show, string][] = [['shortlist', `Shortlisted teams list (${counts.sl})`], ['waitlist', `Waitlisted teams list (${counts.wl})`], ['teamId', 'Team ID in the lists'], ['paid', '✓ mark for teams whose fee is paid'], ['rank', 'Round 1 rank in the lists and in Team status'], ['late', 'Red mark for teams that did not pay by the last date'], ['teamStatus', 'Teams can see their own result in Register → Team status']];
   const fields = ['S.No', show.rank && 'Rank', 'Team name', show.teamId && 'Team ID'].filter(Boolean) as string[];
   const confirmPublish = async () => {
     await saveSettings({ ...st, resultsPublished: true, resultsShow: show, deskResults: desk, crewTeams: crew });

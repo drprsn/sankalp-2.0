@@ -369,7 +369,9 @@ function RegistrationForm({ now }: { now: number }) {
   );
 }
 
+const fmtDt = (v: string) => { const d = new Date(v); return v && !isNaN(+d) ? d.toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—'; };
 type Status = { team: string; teamId: string; problem: string; status: string; paid: boolean; published: boolean; whatsapp?: string; paymentLink?: string; members: { index: number; name: string; roll: string; branch: string; change?: string }[]; modification: string; changePending?: boolean; memberNote?: string;
+  movedBack?: { at: string; closedAt: string }; payBy?: string; payLate?: boolean;
   leader?: boolean; pptChange?: string; pptRequestOpen?: boolean; pptUploadOpen?: boolean; pptUploadUntil?: string; payState?: string; payOnSite?: boolean;
   idResubmit?: { index: number; name: string; roll: string; note: string }[]; memberChangeOpen?: boolean; consent?: Consent | null; venue?: { lab?: string; note?: string; locked?: boolean; done?: number; total?: number; waiting?: string[]; notYet?: boolean } | null;
   waitlistPosition?: number; rank?: number; rankOf?: number; marks?: { total: number; max: number; criteria: { label: string; max: number; score: number | null }[] | null } };
@@ -476,6 +478,10 @@ function TeamDesk() {
           {!res.published && <p className="mt-1 text-sm text-slate-400">{PUBLIC.resultsOut ? <>Round 1 results are out. See the <a href="#results" className="font-semibold text-brand-cyan underline">Results</a> section; the team leader also gets the result by email.</> : <>Results appear here on {fmtDay(EVENT.resultsPublishAt)}.</>}</p>}
           {res.status === 'Shortlisted' && <p className="mt-2 text-sm text-slate-300">{res.paid ? '✓ Fee received — your registration and seat for SANKALP 2.0 are confirmed.' : res.payState === 'pending' ? 'Payment details received — waiting for verification. The WhatsApp group link comes with the receipt.' : 'Your registration and seat are confirmed only after the fee is paid. The WhatsApp group link is shared after the payment is checked.'}</p>}
           {res.published && !!res.rank && <p className="mt-2 text-sm text-slate-300">Round 1 rank: <b className="text-white">{res.rank}</b>{res.rankOf ? <> of {res.rankOf} teams</> : null}</p>}
+          {res.status === 'Shortlisted' && !res.paid && res.payState !== 'pending' && res.payBy && (res.payLate
+            ? <p className="mt-2 rounded-xl border-2 border-red-500 bg-red-500/10 p-3 text-sm font-semibold text-red-300">The last date to pay ({fmtDt(res.payBy)}) is over and the fee is not received. Your team will be moved to the waitlist. If you already paid, contact the help desk with the transaction ID now.</p>
+            : <p className="mt-2 text-sm text-slate-300">Last date to pay: <b className="text-white">{fmtDt(res.payBy)}</b></p>)}
+          {res.movedBack && <p className="mt-2 rounded-xl border-2 border-red-500 bg-red-500/10 p-3 text-sm text-red-300"><b>Moved to the waitlist — fee not paid on time.</b> The last date to pay was {fmtDt(res.movedBack.closedAt)}. Your team was moved to the end of the waitlist on {fmtDt(res.movedBack.at)} and the seat went to the next team in the order of Round 1 marks. Payment is closed for your team. If a seat is offered to your team again, the team leader will get an email.</p>}
           {res.published && res.status === 'Waitlisted' && !!res.waitlistPosition && <p className="mt-2 text-sm text-slate-300">Waitlist position: <b className="text-white">{res.waitlistPosition}</b>. Seats that become free go to waitlisted teams in this order.</p>}
           {res.marks && <Marks m={res.marks} />}
           {res.status === 'Seat released' && <p className="mt-2 text-sm text-slate-300">The fee was not paid by the last date, so the seat was offered to a team on the waitlist.</p>}
@@ -483,7 +489,7 @@ function TeamDesk() {
           {res.modification && <p className="mt-2 text-xs text-slate-400">Change request: {res.modification}</p>}
           <div className="mt-4 flex flex-wrap gap-2">
             {res.whatsapp && <a href={res.whatsapp} target="_blank" rel="noopener noreferrer" className="btn !bg-[#25D366] !text-ink"><MessageCircle size={16} /> Join WhatsApp group</a>}
-            {res.paymentLink && !res.paid && (res.payOnSite ? <a href="#payment" className="btn-ghost"><Wallet size={16} /> Pay fee</a> : <a href={res.paymentLink} target="_blank" rel="noopener noreferrer" className="btn-ghost"><Wallet size={16} /> Pay fee</a>)}
+            {res.paymentLink && !res.paid && !res.payLate && (res.payOnSite ? <a href="#payment" className="btn-ghost"><Wallet size={16} /> Pay fee</a> : <a href={res.paymentLink} target="_blank" rel="noopener noreferrer" className="btn-ghost"><Wallet size={16} /> Pay fee</a>)}
           </div>
           {res.idResubmit && res.idResubmit.length > 0 && <IdAgain teamId={res.teamId} email={email} list={res.idResubmit} onDone={check} />}
           {res.venue && (res.venue.lab

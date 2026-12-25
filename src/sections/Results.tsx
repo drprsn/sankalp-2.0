@@ -33,12 +33,13 @@ function Table({ rows, kind }: { rows: TeamRow[]; kind: 'Shortlisted' | 'Waitlis
         </div>
         <ul className="max-h-[520px] divide-y divide-white/5 overflow-y-auto">
           {list.map((r) => (
-            <motion.li key={r.n} initial={{ opacity: 0 }} animate={{ opacity: 1 }} style={grid} className="grid items-center gap-3 px-5 py-3.5 text-sm transition hover:bg-white/[0.04]">
+            <motion.li key={r.n} initial={{ opacity: 0 }} animate={{ opacity: 1 }} style={grid} className={`grid items-center gap-3 px-5 py-3.5 text-sm transition hover:bg-white/[0.04] ${r.late ? 'border-l-4 border-red-500 bg-red-500/10' : ''}`}>
               <span className="font-mono text-slate-500">{String(r.n).padStart(2, '0')}</span>
               {hasRank && <span className="font-mono text-sm font-semibold text-brand-yellow">{r.rank ? '#' + r.rank : '—'}</span>}
               <span className="flex min-w-0 items-center gap-2 font-semibold text-white">
                 <span className="truncate">{r.team}</span>
                 {kind === 'Shortlisted' && r.paid && <CheckCircle2 size={14} className="shrink-0 text-brand-lime" aria-label="Confirmed" />}
+                {r.late && <span className="shrink-0 rounded-full bg-red-500 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">{r.late === 'moved' ? 'Fee not paid on time · moved to waitlist' : 'Fee not paid by last date'}</span>}
               </span>
               {hasId && <span className="font-mono text-xs text-slate-300 sm:text-sm">{r.teamId}</span>}
             </motion.li>
@@ -46,7 +47,7 @@ function Table({ rows, kind }: { rows: TeamRow[]; kind: 'Shortlisted' | 'Waitlis
           {list.length === 0 && <li className="px-5 py-10 text-center text-slate-400">No team matches “{q}”.</li>}
         </ul>
       </div>
-      <p className="mt-3 text-xs text-slate-500">{rows.length} teams {kind.toLowerCase()}, in the order of Round 1 marks{kind === 'Waitlisted' ? ' — seats that become free go to waitlisted teams in this order' : ''}{kind === 'Shortlisted' && rows.some((r) => r.paid) ? ' · ✓ = fee paid, seat confirmed' : ''}</p>
+      <p className="mt-3 text-xs text-slate-500">{rows.length} teams {kind.toLowerCase()}, in the order of Round 1 marks{kind === 'Waitlisted' ? ' — seats that become free go to waitlisted teams in this order' : ''}{kind === 'Shortlisted' && rows.some((r) => r.paid) ? ' · ✓ = fee paid, seat confirmed' : ''}{rows.some((r) => r.late === 'moved') ? ' · teams in red did not pay the fee by the last date, so they moved to the end of the waitlist and cannot pay now' : ''}{rows.some((r) => r.late === 'unpaid') ? ' · teams in red did not pay by the last date and will move to the waitlist' : ''}</p>
     </div>
   );
 }

@@ -708,14 +708,27 @@ function publicConfig_() {
     // Serial number, team name and Team ID only, in the order of the Round 1 marks (the shortlisting order), so the
     // waitlist shows who comes next. No problem statement, leader or marks on the website.
     const all = byRank_(regs_());
-    const row = (r, i) => { const o = { sno: i + 1, team: r['Team name'] }; if (sh.teamId) o.teamId = r['Team ID']; if (sh.paid) o.paid = r['Fee paid'] === true; if (sh.rank && Number(r['Round 1 rank'])) o.rank = Number(r['Round 1 rank']); return o; };
+    const row = (r, i) => { const o = { sno: i + 1, team: r['Team name'] }; if (sh.teamId) o.teamId = r['Team ID']; if (sh.paid) o.paid = r['Fee paid'] === true; if (sh.rank && origRank_(r)) o.rank = origRank_(r);
+      if (sh.late && r['Status'] === 'Shortlisted' && payLate_(r, s)) o.late = 'unpaid';           // last date over, not paid yet (red)
+      if (sh.late && r['Status'] === 'Waitlisted' && payOf_(r).movedBack) o.late = 'moved';          // moved to the waitlist for not paying in time (red)
+      return o; };
     res.config.resultsShow = sh;
-    if (sh.shortlist) res.config.shortlist = all.filter((r) => r['Status'] === 'Shortlisted').map(row);
-    if (sh.waitlist) res.config.waitlist = all.filter((r) => r['Status'] === 'Waitlisted').map(row);
+    // A team offered a seat shows in the shortlist only after the admin approves it and sends its email.
+    if (sh.shortlist) res.config.shortlist = all.filter((r) => pubStatus_(r) === 'Shortlisted').map(row);
+    if (sh.waitlist) res.config.waitlist = all.filter((r) => pubStatus_(r) === 'Waitlisted').map(row);
   }
   return res;
 }
 
+/** Round 1 rank as first given (a team moved to the end of the waitlist keeps its original rank here). */
+const origRank_ = (r) => Number(payOf_(r).origRank) || Number(r['Round 1 rank']) || null;
+/** Status shown to the public and to the team: a seat offered from the waitlist stays "Waitlisted" until the admin sends its email. */
+const pubStatus_ = (r) => (r['Status'] === 'Shortlisted' && payOf_(r).offerPending ? 'Waitlisted' : r['Status']);
+/** Shortlisted, fee not paid, nothing waiting for the check, and the time to pay is over. */
+function payLate_(r, s) {
+  if (r['Status'] !== 'Shortlisted' || isPaid_(r) || payStateOf_(r) === 'pending' || payOf_(r).offerPending) return false;
+  const w = payWindow_(r, s); return !!w && !/not open/.test(w);
+}
 /** Teams in shortlisting order: Round 1 rank saved with the shortlist, then the Round 1 score, then Team ID. */
 function byRank_(list) {
   const rk = (r) => Number(r['Round 1 rank']) || 1e9; const sc = (r) => (r['Round 1 score'] === '' || r['Round 1 score'] == null ? -1 : Number(r['Round 1 score']));
@@ -732,7 +745,7 @@ function status_(teamId, email) {
   if (!r) return { ok: false, error: 'No team found with this Team ID and email.' };
   const s = settings_();
   const published = !!s.resultsPublished && resultsShow_(s).teamStatus;
-  const st = published ? r['Status'] : 'Submitted';
+  const st = published ? pubStatus_(r) : 'Submitted';
   const w = pptWindow_(s); const pay = truthy_(s.paymentEnabled);
   const res = { ok: true, team: r['Team name'], teamId: r['Team ID'], problem: r['Problem ID'], status: st, paid: isPaid_(r), published,
     members: members_(r).map((m) => ({ index: m.index, name: m.name, roll: m.roll, branch: m.branch, change: m.change || '' })), modification: String(r['Modification'] || ''), changePending: changePending_(r), memberNote: memberNote_(r),
@@ -745,9 +758,11 @@ function status_(teamId, email) {
   if (published && st === 'Shortlisted' && isPaid_(r) && payOf_(r).adminChecked) res.whatsapp = s.whatsappShortlisted || '';
   if (published && st === 'Shortlisted') res.paymentLink = s.paymentLink || (pay ? SITE_URL + '/#payment' : '');
   if (published && st === 'Waitlisted') res.whatsapp = s.whatsappWaitlisted || '';
-  if (published && st === 'Waitlisted') { const wl = byRank_(regs_().filter((x) => x['Status'] === 'Waitlisted')); res.waitlistPosition = wl.findIndex((x) => x['Team ID'] === r['Team ID']) + 1; }
+  if (published && st === 'Waitlisted') { const wl = byRank_(regs_().filter((x) => pubStatus_(x) === 'Waitlisted')); res.waitlistPosition = wl.findIndex((x) => x['Team ID'] === r['Team ID']) + 1; }
+  if (published && st === 'Waitlisted' && payOf_(r).movedBack) res.movedBack = { at: payOf_(r).movedBack, closedAt: payOf_(r).payBy || s.paymentClosesAt || '' };
+  if (published && st === 'Shortlisted' && !isPaid_(r)) { res.payBy = payOf_(r).payBy || s.paymentClosesAt || ''; res.payLate = payLate_(r, s); }
   const sh = resultsShow_(s);
-  if (published && sh.rank && Number(r['Round 1 rank'])) { res.rank = Number(r['Round 1 rank']); res.rankOf = regs_().filter((x) => Number(x['Round 1 rank'])).length; }
+  if (published && sh.rank && origRank_(r)) { res.rank = origRank_(r); res.rankOf = regs_().filter((x) => Number(x['Round 1 rank'])).length; }
   if (published && sh.marks) {
     const sc = r1Score_(r);
     if (sc != null) res.marks = { total: sc, max: criteria_().round1.items.reduce((a, x) => a + Number(x[1]), 0),
@@ -868,6 +883,7 @@ function doPost(e) {
       setConfigKey_('settings', Object.assign({}, getConfig_().settings || {}, o)); bust_(); return out_({ ok: true }); }
     if (a === 'releaseSeats') { lock.waitLock(25000); return out_(releaseSeats_(b)); }
     if (a === 'promoteWaitlist') { lock.waitLock(25000); return out_(promoteWaitlist_(b)); }
+    if (a === 'extendPayBy') { lock.waitLock(25000); return out_(extendPayBy_(b)); }
     if (a === 'sendTemplate') { lock.waitLock(25000); return out_(sendTemplate_(b)); }
     if (a === 'sendAny') { lock.waitLock(28000); return out_(sendAny_(b)); }
     if (a === 'scoreMailGet') return out_(scoreMailGet_());
@@ -1316,10 +1332,13 @@ function payOpen_(s) {
   if (now_() > ms_(s.paymentClosesAt, ms_('2026-12-25T23:59:59+05:30', 0))) return 'Fee payment is closed (last date passed).';
   return '';
 }
+const fmtIst_ = (v) => { const t = ms_(v, 0); return t ? Utilities.formatDate(new Date(t), 'Asia/Kolkata', 'd MMM yyyy, h:mm a') : '—'; };
 function payEligible_(r, s) {
   if (!s.resultsPublished) return 'Results are not out yet. Only shortlisted teams pay the fee.';
   if (r['Status'] === 'Shortlisted') return '';
   // Waitlisted teams pay only after the admin offers them a seat (they then become Shortlisted with their own time to pay).
+  if (r['Status'] === 'Waitlisted' && payOf_(r).movedBack) return 'Payment is closed for team ' + r['Team ID'] + '. The fee was not paid by the last date (' + fmtIst_(payOf_(r).payBy || s.paymentClosesAt) + '), so the team was moved to the waitlist on ' + fmtIst_(payOf_(r).movedBack) + ' and the seat went to the next team in the order of Round 1 marks. A waitlisted team cannot pay. If a seat is offered to your team again, the team leader will get an email.';
+  if (r['Status'] === 'Shortlisted' && payOf_(r).offerPending) return 'Your team is on the waitlist. Payment opens only after the organisers confirm a seat for your team by email.';
   if (r['Status'] === 'Waitlisted') return 'Your team is on the waitlist. If a seat becomes free, the organisers offer it in the order of Round 1 marks and the team leader gets an email; payment opens for your team only then.';
   if (r['Status'] === 'Seat released') return 'The seat of your team was released because the fee was not paid by the last date. If you paid before the last date, contact the help desk with the transaction ID.';
   return 'Only shortlisted teams pay the fee.';
@@ -1415,10 +1434,11 @@ function listPayments_() {
       members: f.n, fee: f.fee, amount: f.amount, submittedAmount: Number(p.amount) || null, received: p.received == null ? null : Number(p.received), receivedNote: p.receivedNote || '', paid: isPaid_(r), state: payStateOf_(r), payStatus: String(r['Payment status'] || ''), utr: String(r['Transaction ID'] || p.utr || ''), method: p.method || '',
       payer: p.payer || '', at: p.at || '', confirmedAt: p.confirmedAt || '', by: p.by || '', rejectedBy: p.rejectedBy || '', shot: p.shot || '', receipt: String(r['Emailed']).indexOf('Receipt ✓') >= 0, history: p.history || [],
       adminChecked: !!p.adminChecked, checkedAt: p.checkedAt || '', payBy: p.payBy || '', rejectMail: p.rejectMail || '', lateRequest: p.lateRequest || null,
-      rank: Number(r['Round 1 rank']) || null, released: r['Status'] === 'Seat released', windowOpen: !isPaid_(r) && !payWindow_(r, s),
+      rank: Number(r['Round 1 rank']) || null, origRank: origRank_(r), score: r['Round 1 score'] === '' || r['Round 1 score'] == null ? null : Number(r['Round 1 score']), late: payLate_(r, s), extended: (p.extended || []).length, released: r['Status'] === 'Seat released', windowOpen: !isPaid_(r) && !payWindow_(r, s),
       depts: members_(r).map((m) => String(m.branch || '').trim().toUpperCase() || '—'), offerPending: !!p.offerPending, movedBack: p.movedBack || '', moveMail: p.moveMail || '', memberNote: memberNote_(r), feeNote: feeNote_(r) };
   });
-  return { ok: true, rows, auto: { move: s.autoMoveUnpaid !== false && String(s.autoMoveUnpaid) !== 'false', offersLeft: Number(s.autoOfferLeft) || 0, hours: Number(s.autoOfferHours) || 48, last: lastAuto_() }, open: !payOpen_(s), closedWhy: payOpen_(s), closesAt: s.paymentClosesAt || '2026-12-25T23:59:59+05:30', enabled: truthy_(s.paymentEnabled),
+  let tie = null; try { tie = JSON.parse(P().getProperty('AUTO_SEATS_TIE') || 'null'); } catch (e) { tie = null; }
+  return { ok: true, rows, auto: { move: s.autoMoveUnpaid !== false && String(s.autoMoveUnpaid) !== 'false', offersLeft: Number(s.autoOfferLeft) || 0, hours: Number(s.autoOfferHours) || 48, last: lastAuto_(), tie }, open: !payOpen_(s), closedWhy: payOpen_(s), closesAt: s.paymentClosesAt || '2026-12-25T23:59:59+05:30', enabled: truthy_(s.paymentEnabled),
     deadlinePassed: now_() > ms_(s.paymentClosesAt, ms_('2026-12-25T23:59:59+05:30', 0)) };
 }
 /** Admin: verify (mark paid, no email) or reject (team is emailed and can submit again). Rejecting a paid team un-marks the fee. */
@@ -1683,7 +1703,7 @@ function scoreSummary_(round) {
 
 /* ---------- Round 1 results: (1) statuses (applyShortlist), (2) website, (3) emails — three separate steps, each
  * confirmed by the admin. Help desk and crew see results only when the admin allows it (off by default). */
-const RESULTS_SHOW_DEFAULT = { shortlist: true, waitlist: true, teamId: true, paid: false, rank: false, teamStatus: true, marks: false, criteria: false };
+const RESULTS_SHOW_DEFAULT = { shortlist: true, waitlist: true, teamId: true, paid: false, rank: false, late: true, teamStatus: true, marks: false, criteria: false };
 function resultsShow_(s) { const o = Object.assign({}, RESULTS_SHOW_DEFAULT, (s || settings_()).resultsShow || {}); Object.keys(o).forEach((k) => { o[k] = o[k] === true || String(o[k]) === 'true'; }); return o; }
 function publishResults_(b) {
   const cfg = getConfig_(); const st = cfg.settings || {};
@@ -2628,7 +2648,7 @@ function moveToWaitlistEnd_(list, how) {
   if (!list.length) return;
   let top = 0; regs_().forEach((r) => { top = Math.max(top, Number(r['Round 1 rank']) || 0); });
   list.slice().sort((a, b) => (Number(a['Round 1 rank']) || 1e9) - (Number(b['Round 1 rank']) || 1e9)).forEach((r) => {
-    const p = payOf_(r); p.movedBack = new Date().toISOString(); p.moveMail = 'pending'; delete p.offerPending;
+    const p = payOf_(r); if (!p.origRank && Number(r['Round 1 rank'])) p.origRank = Number(r['Round 1 rank']); p.movedBack = new Date().toISOString(); p.moveMail = 'pending'; delete p.offerPending;
     setCell_(SH.REG, REG_HEADERS, r._row, 'Payment (JSON)', JSON.stringify(p)); r['Payment (JSON)'] = JSON.stringify(p);
     setCell_(SH.REG, REG_HEADERS, r._row, 'Status', 'Waitlisted'); r['Status'] = 'Waitlisted';
     setCell_(SH.REG, REG_HEADERS, r._row, 'Round 1 rank', ++top);
@@ -2658,8 +2678,19 @@ function autoSeats_() {
     const cap = venueCfg_().labs.reduce((a, l) => a + l.cap, 0);
     let free = cap - regs_().filter((r) => r['Status'] === 'Shortlisted').reduce((a, r) => a + members_(r).length, 0);
     const wl = regs_().filter((r) => r['Status'] === 'Waitlisted' && !payOf_(r).movedBack).sort((a, b) => (Number(a['Round 1 rank']) || 1e9) - (Number(b['Round 1 rank']) || 1e9));
-    for (const r of wl) {
+    const sc = (r) => (r['Round 1 score'] === '' || r['Round 1 score'] == null ? null : Number(r['Round 1 score']));
+    for (let i = 0; i < wl.length; i++) {
+      const r = wl[i];
       if (left <= 0) break; const n = members_(r).length; if (n > free) break; // strict Round 1 order: stop at the first team that does not fit
+      // equal marks: at the start of a group of tied teams, offer the whole group together or none of it (the admin decides then)
+      const sameAsPrev = i > 0 && sc(r) != null && sc(wl[i - 1]) === sc(r);
+      if (!sameAsPrev) {
+        let gi = i; while (gi + 1 < wl.length && sc(r) != null && sc(wl[gi + 1]) === sc(r)) gi++;
+        const group = wl.slice(i, gi + 1);
+        if (group.length > 1 && (group.length > left || group.reduce((a2, x) => a2 + members_(x).length, 0) > free)) {
+          P().setProperty('AUTO_SEATS_TIE', JSON.stringify({ at: new Date().toISOString(), score: sc(r), teams: group.map((x) => x['Team ID']) })); break;
+        }
+      }
       const p = payOf_(r); p.offerPending = true; p.offerHours = Number(s.autoOfferHours) || 48; p.offeredAt = new Date().toISOString(); delete p.payBy;
       setCell_(SH.REG, REG_HEADERS, r._row, 'Payment (JSON)', JSON.stringify(p));
       setCell_(SH.REG, REG_HEADERS, r._row, 'Status', 'Shortlisted');
@@ -2678,13 +2709,31 @@ function installSeatsTrigger_() {
   try { if (!ScriptApp.getProjectTriggers().some((t) => t.getHandlerFunction() === 'autoSeatsTick')) ScriptApp.newTrigger('autoSeatsTick').timeBased().everyMinutes(15).create(); }
   catch (e) { Logger.log('Seat check not scheduled: ' + e); }
 }
+/** Last date to pay from the admin: an exact date/time (payBy) or a number of hours from now. */
+function payByOf_(b) {
+  if (b.payBy) { const t = ms_(b.payBy, 0); return t > now_() && t < now_() + 30 * 86400000 ? new Date(t).toISOString() : ''; }
+  return new Date(now_() + Math.max(1, Math.min(720, Number(b.hours) || 48)) * 3600000).toISOString();
+}
+/** Admin: give picked shortlisted teams (not paid yet) their own last date to pay — extend, or set a new one. */
+function extendPayBy_(b) {
+  const until = payByOf_(b); if (!until) return { ok: false, error: 'Choose a date and time in the future (within 30 days).' };
+  const ids = (Array.isArray(b.teamIds) ? b.teamIds : []).map(String); let done = 0; const skipped = [];
+  regs_().filter((r) => ids.indexOf(String(r['Team ID'])) >= 0).forEach((r) => {
+    if (r['Status'] !== 'Shortlisted' || isPaid_(r) || payOf_(r).offerPending) { skipped.push(r['Team ID']); return; }
+    const p = payOf_(r); p.payBy = until; p.extended = (p.extended || []).concat([{ to: until, at: new Date().toISOString() }]);
+    setCell_(SH.REG, REG_HEADERS, r._row, 'Payment (JSON)', JSON.stringify(p)); done++;
+  });
+  bust_(); return { ok: true, extended: done, skipped, payBy: until };
+}
 function promoteWaitlist_(b) {
   const ids = (Array.isArray(b.teamIds) ? b.teamIds : []).map(String);
-  const hours = Math.max(1, Math.min(168, Number(b.hours) || 48)); const until = new Date(now_() + hours * 3600000).toISOString();
+  const until = payByOf_(b); if (!until) return { ok: false, error: 'Choose a date and time in the future (within 30 days) for the last date to pay.' };
+  P().deleteProperty('AUTO_SEATS_TIE');
   let done = 0; const skipped = [];
   regs_().filter((r) => ids.indexOf(String(r['Team ID'])) >= 0).forEach((r) => {
     if (r['Status'] !== 'Waitlisted') { skipped.push(r['Team ID']); return; }
     const p = payOf_(r); p.payBy = until; p.offeredAt = new Date().toISOString(); delete p.offerPending;
+    if (p.movedBack) { p.movedBackBefore = p.movedBack; delete p.movedBack; delete p.moveMail; if (p.origRank) setCell_(SH.REG, REG_HEADERS, r._row, 'Round 1 rank', p.origRank); }
     setCell_(SH.REG, REG_HEADERS, r._row, 'Payment (JSON)', JSON.stringify(p)); r['Payment (JSON)'] = JSON.stringify(p);
     setCell_(SH.REG, REG_HEADERS, r._row, 'Status', 'Shortlisted');
     done++;
@@ -2736,7 +2785,8 @@ function sendTemplate_(b) {
     let to = toOf_(key, r).split(', ').filter(Boolean);
     if (key === 'consentForm' || key === 'consentReminder') return consentMail_(r, key, b) ? sent++ : failed++;
     if (key === 'promoted' && payOf_(r).offerPending) { // automatic offer: the time to pay starts now, when the admin sends the email
-      const p = payOf_(r); p.payBy = new Date(now_() + (Number(p.offerHours) || 48) * 3600000).toISOString(); delete p.offerPending;
+      const p = payOf_(r); p.payBy = (b.payBy && payByOf_(b)) || new Date(now_() + (Number(p.offerHours) || 48) * 3600000).toISOString(); delete p.offerPending;
+      if (p.movedBack) { p.movedBackBefore = p.movedBack; delete p.movedBack; delete p.moveMail; }
       setCell_(SH.REG, REG_HEADERS, r._row, 'Payment (JSON)', JSON.stringify(p)); r['Payment (JSON)'] = JSON.stringify(p);
     }
     if (b.toAll) to = emailsOf_(r);
@@ -2749,6 +2799,7 @@ function sendTemplate_(b) {
       if (key === 'idResubmit') { const c = idChecks_(r); Object.keys(c).forEach((k) => { if (c[k].state === 'resubmit') c[k].mailed = new Date().toISOString(); }); setCell_(SH.REG, REG_HEADERS, r._row, 'ID check (JSON)', JSON.stringify(c)); }
     } else failed++;
   });
+  if (key === 'promoted' || key === 'seatReleased') bust_(); // the website lists change when an offer is confirmed
   return { ok: true, sent, failed, quotaLeft: MailApp.getRemainingDailyQuota() };
 }
 /** Admin → Emails → Send an email now: any email, to one team, picked teams or a whole group, after the preview.
