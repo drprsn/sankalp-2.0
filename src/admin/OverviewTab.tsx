@@ -133,7 +133,7 @@ function TeamSizes({ sizes }: { sizes: SizeRow[] }) {
   const [open, setOpen] = useState<number | null>(null); const [st, setSt] = useState('all'); const [q, setQ] = useState('');
   const row = sizes.find((x) => x.size === open);
   const list = (row?.list ?? []).filter((t) => (st === 'all' || (st === 'paid' ? t.paid : t.status === st)) && (!q || `${t.teamId} ${t.team} ${t.leader} ${t.problemId}`.toLowerCase().includes(q.toLowerCase())));
-  const tone: Record<string, string> = { Shortlisted: 'text-green-700', Waitlisted: 'text-amber-700', 'Not shortlisted': 'text-slate-500', 'Seat released': 'text-red-700' };
+  const tone: Record<string, string> = { Dropped: 'text-red-700', Shortlisted: 'text-green-700', Waitlisted: 'text-amber-700', 'Not shortlisted': 'text-slate-500', 'Seat released': 'text-red-700' };
   return (
     <div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">

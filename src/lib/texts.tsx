@@ -20,6 +20,7 @@ export const TEXT_DEFAULTS: Record<string, SecText & { label: string }> = {
   prizes: { label: 'Prizes', eyebrow: '07 · Prizes', title: 'Win from a [{prize}*] pool' },
   rules: { label: 'Rules', eyebrow: '08 · Rules', title: 'Play fair. [Build bold.]', lead: 'Read these before you register. Breaking them can lead to disqualification.' },
   facilities: { label: 'Facilities', eyebrow: '08 · On campus', title: 'We’ve got you [covered]', lead: 'Everything you need to stay focused for 24 hours.' },
+  workshops: { label: 'Add-on workshops', eyebrow: 'Inside the 24 hours · Workshop', title: 'A workshop inside [the hackathon]', lead: 'Two hours of the 24-hour hackathon are a hands-on workshop for every paid and confirmed participant. No separate registration.' },
   gallery: { label: 'Gallery', eyebrow: '09 · Gallery', title: 'Moments from [SANKALP 2025]', lead: 'Winners, the jury at work and 24 hours of building — from the first edition.' },
   judges: { label: 'Judges', eyebrow: 'Judges · Partners', title: 'Meet the [judges]', lead: 'Industry experts who evaluate the Round 1 presentations and the Grand Finale. Tap a judge to know more.' },
   team: { label: 'Team', eyebrow: 'The people', title: 'Meet the [organising committee]', lead: 'From the Chief Patron to the student volunteers. Hover a photo to see the name; tap a row to see everyone in it.' },

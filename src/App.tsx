@@ -10,6 +10,7 @@ import { About } from './sections/About';
 import { Checklist } from './sections/Checklist';
 import { Faq } from './sections/Faq';
 import { Gallery } from './sections/Gallery';
+import { Workshops } from './sections/Workshops';
 import { Mentors } from './sections/Mentors';
 import { Problems } from './sections/Problems';
 import { Register } from './sections/Register';
@@ -55,6 +56,7 @@ export default function App() {
         <Rules />
         <Facilities />
         <PixelDivider id="d3" />
+        <Workshops />
         <Gallery />
         <Mentors />
         <Team />

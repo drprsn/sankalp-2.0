@@ -8,7 +8,7 @@ import { TEXT_DEFAULTS, type SecText } from '../lib/texts';
  * An "Edit as code" switch stays available for rare advanced changes. */
 
 type Call = <T = Record<string, unknown>>(body: Record<string, unknown>) => Promise<(T & { ok: boolean }) | null>;
-type FT = 'text' | 'long' | 'number' | 'bool' | 'select' | 'image' | 'date' | 'list' | 'color' | 'link';
+type FT = 'text' | 'long' | 'number' | 'bool' | 'select' | 'image' | 'date' | 'list' | 'color' | 'link' | 'doc';
 export type Field = { k: string; l: string; t?: FT; opts?: string[]; free?: boolean; ph?: string; wide?: boolean };
 export type Schema = { kind: 'strings'; itemLabel: string; ph?: string } | { kind: 'objects'; itemLabel: string; fields: Field[]; title: (x: Rec) => string };
 type Rec = Record<string, unknown>;
@@ -31,6 +31,16 @@ export const SCHEMAS: Record<string, Schema> = {
     { k: 'detail', l: 'Detail (optional)', t: 'long', wide: true }, { k: 'highlight', l: 'Highlight this date', t: 'bool' }] },
   partners: { kind: 'objects', itemLabel: 'partner', title: (x) => s(x, 'name'), fields: [
     { k: 'name', l: 'Name' }, { k: 'note', l: 'Note (e.g. Collaboration partner)' }, { k: 'logo', l: 'Logo', t: 'image', wide: true }, { k: 'href', l: 'Website link', t: 'link', wide: true }] },
+  workshops: { kind: 'objects', itemLabel: 'workshop', title: (x) => `${s(x, 'title')}${x.hidden ? ' (hidden)' : ''}`, fields: [
+    { k: 'title', l: 'Workshop title', wide: true }, { k: 'tagline', l: 'Tagline', wide: true }, { k: 'by', l: 'Presented by', ph: 'e.g. D&Dev and MVGR present' },
+    { k: 'status', l: 'Status', t: 'select', opts: ['Part of the hackathon', 'Upcoming', 'Completed'], free: true }, { k: 'duration', l: 'Duration', ph: 'e.g. 2 hours, inside the 24 hours' },
+    { k: 'mode', l: 'Mode', t: 'select', opts: ['Offline', 'Online', 'Hybrid'], free: true }, { k: 'date', l: 'Date(s)', ph: 'e.g. 6 – 7 January 2027' }, { k: 'time', l: 'Time', ph: 'e.g. 10:00 AM – 4:00 PM' },
+    { k: 'venue', l: 'Venue', ph: 'e.g. Seminar Hall, CSE Block' }, { k: 'fee', l: 'Fee', ph: 'e.g. Free for SANKALP teams' }, { k: 'speaker', l: 'Resource person' }, { k: 'speakerRole', l: 'Designation / organisation' },
+    { k: 'audience', l: 'Who attends', ph: 'e.g. All paid and confirmed participants' }, { k: 'prize', l: 'Prizes / gifts (optional)' }, { k: 'contact', l: 'Link text (e.g. @handle)' }, { k: 'link', l: 'Link (optional)', t: 'link' },
+    { k: 'note', l: 'Highlighted note', t: 'long', wide: true },
+    { k: 'about', l: 'About the workshop', t: 'long', wide: true }, { k: 'topics', l: 'What students will learn', t: 'list', wide: true, ph: 'One topic' },
+    { k: 'brochure', l: 'Brochure (PDF or image) — for download', t: 'doc', wide: true }, { k: 'pages', l: 'Brochure pages as images (shown on the website, in order)', t: 'list', wide: true, ph: 'Image link, e.g. /workshop/glitch-1.webp' },
+    { k: 'register', l: 'Registration link (leave empty when there is no registration)', t: 'link', wide: true }, { k: 'highlight', l: 'Highlight (green card + link in the top section)', t: 'bool' }, { k: 'hidden', l: 'Hide this workshop', t: 'bool' }] },
   gallery: { kind: 'objects', itemLabel: 'photo', title: (x) => s(x, 'caption') || s(x, 'src'), fields: [
     { k: 'src', l: 'Photo', t: 'image', wide: true }, { k: 'caption', l: 'Caption' }, { k: 'category', l: 'Category', t: 'select', opts: ['Moments', 'Winners', 'Evaluation', 'Teams at work', 'Organisers'], free: true }] },
   faq: { kind: 'objects', itemLabel: 'question', title: (x) => `${s(x, 'tag')} · ${s(x, 'q')}`, fields: [
@@ -68,6 +78,21 @@ export const SCHEMAS: Record<string, Schema> = {
   domains: { kind: 'objects', itemLabel: 'domain', title: (x) => s(x, 'label'), fields: [
     { k: 'label', l: 'Domain' }, { k: 'icon', l: 'Icon', t: 'select', opts: ['globe', 'brain', 'cpu', 'shield', 'leaf', 'code', 'rocket', 'sparkles'] }] },
 };
+
+/** Upload button for a brochure: a PDF (Drive file) or an image. */
+function DocUpload({ call, onUrl }: { call: Call; onUrl: (u: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <span className="btn-ghost relative shrink-0 !px-3 !py-2 text-xs">{busy ? <Loader2 size={13} className="animate-spin" /> : <ImageIcon size={13} />} Upload
+      <input type="file" accept="application/pdf,image/*" className="absolute inset-0 cursor-pointer opacity-0" onChange={async (e) => {
+        const f = e.target.files?.[0]; if (!f) return; setBusy(true);
+        const img = /^image\//.test(f.type);
+        const r = await call<{ url: string }>({ action: img ? 'uploadImage' : 'uploadDoc', name: f.name, type: f.type, data: await fileToBase64(f) });
+        setBusy(false); if (r) onUrl(r.url);
+      }} />
+    </span>
+  );
+}
 
 /** Upload button that returns a Drive link for an image. */
 function Upload({ call, onUrl }: { call: Call; onUrl: (u: string) => void }) {
@@ -113,6 +138,12 @@ function FieldBox({ f, x, set, call }: { f: Field; x: Rec; set: (k: string, v: u
       case 'select': return f.free
         ? <><input className={inp} list={id} value={String(v ?? '')} onChange={(e) => set(f.k, e.target.value)} /><datalist id={id}>{f.opts!.map((o) => <option key={o} value={o} />)}</datalist></>
         : <select className={inp} value={String(v ?? '')} onChange={(e) => set(f.k, e.target.value)}><option value="">Choose…</option>{f.opts!.map((o) => <option key={o}>{o}</option>)}</select>;
+      case 'doc': return (
+        <div className="flex items-center gap-2">
+          <input className={inp} value={String(v ?? '')} placeholder="Upload a PDF or image, or paste a link" onChange={(e) => set(f.k, e.target.value)} />
+          {v ? <a href={String(v)} target="_blank" rel="noreferrer" className="btn-ghost shrink-0 !px-3 !py-2 text-xs">Open</a> : null}
+          <DocUpload call={call} onUrl={(u) => set(f.k, u)} />
+        </div>);
       case 'image': return (
         <div className="flex items-center gap-2">
           {v ? <img src={String(v)} alt="" className="h-12 w-12 shrink-0 rounded-lg border border-white/15 object-cover" /> : <span className="grid h-12 w-12 shrink-0 place-items-center rounded-lg border border-dashed border-white/20 text-[10px] text-slate-500">none</span>}

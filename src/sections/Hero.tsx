@@ -1,4 +1,5 @@
 import { InternalNotice } from '../components/InternalNotice';
+import { WorkshopCallout } from './Workshops';
 import { AnimatePresence, motion, useScroll, useTransform } from 'framer-motion';
 import { ArrowRight, CalendarPlus, ChevronDown, Clock, MapPin, Megaphone, Users } from 'lucide-react';
 import { useRef } from 'react';
@@ -123,6 +124,7 @@ export function Hero({ now }: { now: number }) {
               <li className="flex items-center gap-2"><Users size={16} className="text-brand-cyan" /> Teams of 2–4</li>
             </motion.ul>
             <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.15 }} className="mt-6"><InternalNotice variant="pill" /></motion.div>
+            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.18 }} className="mt-4"><WorkshopCallout /></motion.div>
 
             <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.2 }} className="mt-9 flex flex-wrap gap-3">
               <RegisterButton now={now} />

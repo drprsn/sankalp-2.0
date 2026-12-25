@@ -26,13 +26,13 @@ const EVENT_START = '2027-01-08T14:00:00+05:30'; // hour 0
 const EVENT_END = '2027-01-09T14:00:00+05:30'; // code freeze
 const SH = { REG: 'Registrations', CFG: 'Config', JURY: 'Jury', SCORES: 'Scores', REQ: 'Requests', PROG: 'Progress', TEAM: 'Team', FAC: 'Faculty associates' };
 const MAX_PPT_MB = 10, MAX_ID_MB = 3, MIN_MEMBERS = 2, MAX_MEMBERS = 4, ID_START = 201;
-const STATUSES = ['Submitted', 'Shortlisted', 'Waitlisted', 'Not shortlisted', 'Seat released'];
+const STATUSES = ['Submitted', 'Shortlisted', 'Waitlisted', 'Not shortlisted', 'Seat released', 'Dropped'];
 const MF = ['Name', 'Roll no', 'Branch', 'Batch', 'Year', 'Section', 'Phone', 'Email', 'ID card'];
 const MKEYS = ['name', 'roll', 'branch', 'batch', 'year', 'section', 'phone', 'email', 'idCard'];
 
 const REG_HEADERS = ['Team ID', 'Submitted at', 'Team name', 'Problem ID', 'Problem title', 'Team size']
   .concat([1, 2, 3, 4].flatMap((i) => MF.map((f) => 'M' + i + ' ' + f)))
-  .concat(['All roll numbers', 'Team folder', 'PPT link', 'Status', 'Fee paid', 'Modification', 'Emailed', 'Notes', 'Mentor', 'Mentor dept', 'Dashboard code', 'GitHub check', 'PPT change', 'Payment status', 'Transaction ID', 'Payment (JSON)', 'Round 1 rank', 'Round 1 score', 'ID check (JSON)', 'PPT view (PDF)', 'Consent (JSON)', 'Event problem (JSON)', 'Member changes (JSON)']);
+  .concat(['All roll numbers', 'Team folder', 'PPT link', 'Status', 'Fee paid', 'Modification', 'Emailed', 'Notes', 'Mentor', 'Mentor dept', 'Dashboard code', 'GitHub check', 'PPT change', 'Payment status', 'Transaction ID', 'Payment (JSON)', 'Round 1 rank', 'Round 1 score', 'ID check (JSON)', 'PPT view (PDF)', 'Consent (JSON)', 'Event problem (JSON)', 'Member changes (JSON)', 'Drop (JSON)']);
 const JURY_HEADERS = ['Username', 'Name', 'Designation', 'Rounds', 'Salt', 'Hash', 'Active', 'Created', 'Type', 'Locations (JSON)'];
 /** Evaluation venues for Round 2 (admin-editable in Content → Lab locations). Round 1 is online. */
 const DEFAULT_LABS = ['Babbage Lab', 'Codd Lab', 'Panini Lab', 'Turing Lab', 'Lee Lab'];
@@ -380,6 +380,7 @@ function members_(r) {
   return out;
 }
 /* Approved member changes, kept so every dashboard can mark them: { M3: { tag: 'new member', replaced: {name, roll}, at }, removed: [{ name, roll, at }] } */
+const dropOf_ = (r) => { try { return JSON.parse(r['Drop (JSON)'] || '{}') || {}; } catch (e) { return {}; } };
 const mchg_ = (r) => { try { return JSON.parse(r['Member changes (JSON)'] || '{}') || {}; } catch (e) { return {}; } };
 /** One line for dashboards, e.g. "New member: Ravi (replaced Kiran) · Removed: Sita". Empty if nothing changed. */
 function memberNote_(r) {
@@ -392,7 +393,9 @@ function memberNote_(r) {
 function feeNote_(r) {
   if (!isPaid_(r)) return '';
   const p = payOf_(r); const paid = Number(p.received != null ? p.received : p.amount) || 0; const f = feeOf_(r);
-  return paid > f.amount ? 'Paid ₹' + paid + ' earlier; the team now has ' + f.n + ' member' + (f.n === 1 ? '' : 's') + ' (₹' + f.amount + '). Any refund is the admin\u2019s decision.' : '';
+  const bal = balanceDue_(r);
+  if (bal > 0) return 'Balance fee ₹' + bal + ' pending for added member' + (addedNames_(r).length === 1 ? '' : 's') + (addedNames_(r).length ? ': ' + addedNames_(r).join(', ') : '') + (balancePending_(r) ? ' (balance payment waiting for check)' : '');
+  return paidTotal_(r) > f.amount ? 'Paid ₹' + paidTotal_(r) + ' earlier; the team now has ' + f.n + ' member' + (f.n === 1 ? '' : 's') + ' (₹' + f.amount + '). Any refund is the admin\u2019s decision.' : '';
 }
 const emailsOf_ = (r) => members_(r).map((m) => m.email).filter((e) => /@/.test(e));
 const leaderEmail_ = (r) => { const m = members_(r)[0]; return m && /@/.test(m.email) ? [m.email] : []; };
@@ -467,6 +470,9 @@ const EMAIL_DEFAULTS = {
   seatReleased: { label: 'Moved to the waitlist — fee not paid in time (to team leader, sent by the admin)', title: 'Moved to the waitlist',
     subject: 'SANKALP 2.0 — Fee not paid in time: team moved to the waitlist · {teamId} · {teamName}',
     body: 'Dear team leader,\n\n{teamDetails}\n\nThe last date to pay the fee for SANKALP 2.0 was **{payBy}**. We did not receive the payment from your team, so your team is **moved to the end of the waitlist** and the seat is offered to the next team.\n\nIf a seat becomes free again, the team leader gets an email.\n\nIf you paid before the last date and this is a mistake, reply to this email with the transaction ID and the screenshot.' },
+  balanceDue: { label: 'Members added · balance fee to pay (to team leader, sent by the admin)', title: 'Balance fee for added members',
+    subject: 'SANKALP 2.0 — Balance fee for added members · {teamId} · {teamName}',
+    body: 'Dear team leader,\n\n{teamDetails}\n\nYour request to add members is **approved**. Added: **{addedMembers}**.\n\nYour team had already paid for the earlier members. **Balance fee to pay now: {balanceFee}** ({fee} per added member).\n\nOpen the **Fee payment** section of the website ({paymentLink}), enter your Team ID **{teamId}** — it shows only the balance amount — pay once, and enter the transaction ID and the screenshot on the same page.\n\nThe seat of the added member(s) is confirmed only after the balance payment is checked by the organisers. For any payment issue, contact the help desk on the website.' },
   latePayApproved: { label: 'Late payment request · approved (to team leader)', title: 'Late payment allowed',
     subject: 'SANKALP 2.0 — Late payment allowed · {teamId} · {teamName}',
     body: 'Dear team leader,\n\n{teamDetails}\n\nYour request to pay the fee after the last date is **approved**. Open the **Fee payment** section of the website ({paymentLink}) and enter your Team ID **{teamId}**: it shows your amount — **{teamFee}** ({memberCount} members × {fee}) — and the payment QR code. Pay by **{payBy}**, then enter the transaction ID and the screenshot on the same page.\n\nYour registration and seat are confirmed only after the payment is checked by the organisers.' },
@@ -492,7 +498,7 @@ function emailVars_(r, extra) {
     teamId: esc_(r['Team ID']), teamName: esc_(r['Team name']), leaderName: esc_((members_(r)[0] || {}).name || ''),
     problemId: esc_(r['Problem ID']), problemTitle: esc_(r['Problem title']),
     mentor: r['Mentor'] ? '<b>' + esc_(r['Mentor']) + '</b>' + (r['Mentor dept'] ? ' (' + esc_(r['Mentor dept']) + ')' : '') : 'not requested',
-    fee: inr_(fee), teamFee: inr_(fee * n), payBy: fmtDateTime_(payOf_(r).payBy || s.paymentClosesAt, '25 December 2026, 11:59 PM'),
+    fee: inr_(fee), teamFee: inr_(fee * n), balanceFee: inr_(r['Payment (JSON)'] !== undefined ? balanceDue_(r) : 0), addedMembers: esc_(r['Payment (JSON)'] !== undefined ? addedNames_(r).join(', ') || '—' : '—'), payBy: fmtDateTime_(payOf_(r).payBy || s.paymentClosesAt, '25 December 2026, 11:59 PM'),
     paymentLink: link(s.paymentLink || SITE_URL + '/#payment', s.paymentLink ? 'payment link' : SITE_URL + '/#payment'),
     whatsapp: link(s.whatsappShortlisted), waitlistWhatsapp: link(s.whatsappWaitlisted), resultsDate: fmtDate_(s.resultsPublishAt, '21 December 2026'),
     website: link(SITE_URL), teamDetails: teamHead_(r), members: memberTable_(r), dashboardAccess: '',
@@ -599,6 +605,62 @@ function cleanMember_(m) {
  * same roll number or college email. Returns the reason to show, or '' when the person is free.
  * A shortlisted team cannot take a member of a waitlisted team (that would let a waitlisted student skip the queue).
  */
+/** Was this student removed from another team earlier? Returns that team's ID (shown to the admin), or ''. */
+function removedFrom_(m) {
+  const roll = String(m.roll || '').toUpperCase();
+  const x = regs_().find((t) => (mchg_(t).removed || []).some((y) => String(y.roll).toUpperCase() === roll));
+  return x ? x['Team ID'] + ' · ' + x['Team name'] + ' (' + x['Status'] + ')' : '';
+}
+/** Marks a team as Dropped (not attending). The earlier status is kept so the admin can undo it. Fee details stay as they are; any refund is the admin's decision. */
+function dropTeam_(r, reason, by) {
+  const d = { from: r['Status'] || 'Submitted', reason: clean_(reason, 300), at: new Date().toISOString(), by: by || 'Admin', paid: isPaid_(r), members: members_(r).length, rank: origRank_(r) };
+  setCell_(SH.REG, REG_HEADERS, r._row, 'Drop (JSON)', JSON.stringify(d));
+  setCell_(SH.REG, REG_HEADERS, r._row, 'Status', 'Dropped'); r['Status'] = 'Dropped';
+  bust_(); return d;
+}
+/** Admin: drop chosen teams with a reason. */
+function adminDrop_(b) {
+  const ids = (Array.isArray(b.teamIds) ? b.teamIds : []).map(String); const reason = clean_(b.reason, 300);
+  if (!ids.length) return { ok: false, error: 'Choose the team(s) to drop.' }; if (!reason) return { ok: false, error: 'Write the reason for dropping.' };
+  let done = 0; regs_().filter((r) => ids.indexOf(String(r['Team ID'])) >= 0 && r['Status'] !== 'Dropped').forEach((r) => { dropTeam_(r, reason, b.by || 'Admin'); done++; });
+  return { ok: true, dropped: done };
+}
+/** Admin: undo a drop — the team gets back its earlier status. */
+function undoDrop_(b) {
+  const r = regs_().find((x) => x['Team ID'] === clean_(b.teamId, 20)); if (!r) return { ok: false, error: 'Team not found.' };
+  if (r['Status'] !== 'Dropped') return { ok: false, error: 'This team is not dropped.' };
+  const d = dropOf_(r); const to = STATUSES.indexOf(d.from) >= 0 && d.from !== 'Dropped' ? d.from : 'Waitlisted';
+  setCell_(SH.REG, REG_HEADERS, r._row, 'Status', to);
+  d.undoneAt = new Date().toISOString(); d.undoneTo = to; setCell_(SH.REG, REG_HEADERS, r._row, 'Drop (JSON)', JSON.stringify({ history: (d.history || []).concat([d]) }));
+  bust_(); return { ok: true, status: to };
+}
+/** Admin: the separate list of dropped teams. */
+function listDropped_() {
+  return { ok: true, rows: regs_().filter((r) => r['Status'] === 'Dropped').map((r) => { const d = dropOf_(r); return { teamId: r['Team ID'], team: r['Team name'], leader: (members_(r)[0] || {}).name || '', members: members_(r).length,
+    from: d.from || '', reason: d.reason || '', at: d.at || '', by: d.by || '', paid: isPaid_(r), amount: isPaid_(r) ? paidTotal_(r) : 0 }; }) };
+}
+/** First empty member place (2..4) of a team, or 0. */
+function freeSlot_(r) { for (let i = 2; i <= MAX_MEMBERS; i++) if (!String(r['M' + i + ' Name'] || '').trim() && !String(r['M' + i + ' Roll no'] || '').trim()) return i; return 0; }
+/** Puts a new person in an empty place of the team (approved "Add members" request). */
+function applyAdd_(r, m) {
+  const idx = freeSlot_(r); if (!idx) return 0;
+  MKEYS.forEach((k, j) => setCell_(SH.REG, REG_HEADERS, r._row, 'M' + idx + ' ' + MF[j], k === 'phone' ? "'" + m[k] : m[k]));
+  const rolls = String(r['All roll numbers']).split(',').map((y) => y.trim()).filter(Boolean).concat([m.roll]);
+  setCell_(SH.REG, REG_HEADERS, r._row, 'All roll numbers', rolls.join(', '));
+  setCell_(SH.REG, REG_HEADERS, r._row, 'Team size', members_(regs_().find((x) => x['Team ID'] === r['Team ID'])).length);
+  const mc = mchg_(r); mc['M' + idx] = { tag: 'added', added: true, at: new Date().toISOString() };
+  setCell_(SH.REG, REG_HEADERS, r._row, 'Member changes (JSON)', JSON.stringify(mc));
+  resetSlot_(r, idx); return idx;
+}
+/** Money received from a paid team: the first payment plus every verified balance payment. */
+function paidTotal_(r) {
+  const p = payOf_(r); if (!isPaid_(r)) return 0;
+  return (Number(p.received != null ? p.received : p.amount) || 0) + (p.extra || []).filter((x) => x.state === 'paid').reduce((a, x) => a + (Number(x.received != null ? x.received : x.amount) || 0), 0);
+}
+/** Balance fee of a paid team that has more members now than it paid for (members added later). */
+function balanceDue_(r) { if (!isPaid_(r)) return 0; return Math.max(0, feeOf_(r).amount - paidTotal_(r)); }
+const balancePending_ = (r) => (payOf_(r).extra || []).some((x) => x.state === 'pending');
+const addedNames_ = (r) => { const c = mchg_(r); return members_(r).filter((m) => c['M' + m.index] && c['M' + m.index].added).map((m) => m.name); };
 function memberClash_(m, teamId) {
   const roll = String(m.roll || '').toUpperCase(), email = String(m.email || '').toLowerCase();
   const mine = regs_().find((x) => x['Team ID'] === teamId) || {};
@@ -745,7 +807,7 @@ function status_(teamId, email) {
   if (!r) return { ok: false, error: 'No team found with this Team ID and email.' };
   const s = settings_();
   const published = !!s.resultsPublished && resultsShow_(s).teamStatus;
-  const st = published ? pubStatus_(r) : 'Submitted';
+  const st = r['Status'] === 'Dropped' ? 'Dropped' : published ? pubStatus_(r) : 'Submitted';
   const w = pptWindow_(s); const pay = truthy_(s.paymentEnabled);
   const res = { ok: true, team: r['Team name'], teamId: r['Team ID'], problem: r['Problem ID'], status: st, paid: isPaid_(r), published,
     members: members_(r).map((m) => ({ index: m.index, name: m.name, roll: m.roll, branch: m.branch, change: m.change || '' })), modification: String(r['Modification'] || ''), changePending: changePending_(r), memberNote: memberNote_(r),
@@ -760,6 +822,8 @@ function status_(teamId, email) {
   if (published && st === 'Waitlisted') res.whatsapp = s.whatsappWaitlisted || '';
   if (published && st === 'Waitlisted') { const wl = byRank_(regs_().filter((x) => pubStatus_(x) === 'Waitlisted')); res.waitlistPosition = wl.findIndex((x) => x['Team ID'] === r['Team ID']) + 1; }
   if (published && st === 'Waitlisted' && payOf_(r).movedBack) res.movedBack = { at: payOf_(r).movedBack, closedAt: payOf_(r).payBy || s.paymentClosesAt || '' };
+  if (r['Status'] === 'Dropped') res.dropped = { reason: dropOf_(r).reason || '', at: dropOf_(r).at || '' };
+  if (published && balanceDue_(r) > 0) res.balance = { due: balanceDue_(r), names: addedNames_(r), pending: balancePending_(r) };
   if (published && st === 'Shortlisted' && !isPaid_(r)) { res.payBy = payOf_(r).payBy || s.paymentClosesAt || ''; res.payLate = payLate_(r, s); }
   const sh = resultsShow_(s);
   if (published && sh.rank && origRank_(r)) { res.rank = origRank_(r); res.rankOf = regs_().filter((x) => Number(x['Round 1 rank'])).length; }
@@ -883,6 +947,10 @@ function doPost(e) {
       setConfigKey_('settings', Object.assign({}, getConfig_().settings || {}, o)); bust_(); return out_({ ok: true }); }
     if (a === 'releaseSeats') { lock.waitLock(25000); return out_(releaseSeats_(b)); }
     if (a === 'promoteWaitlist') { lock.waitLock(25000); return out_(promoteWaitlist_(b)); }
+    if (a === 'dropTeams') { lock.waitLock(25000); return out_(adminDrop_(b)); }
+    if (a === 'undoDrop') { lock.waitLock(25000); return out_(undoDrop_(b)); }
+    if (a === 'listDropped') return out_(listDropped_());
+    if (a === 'decideBalance') { lock.waitLock(25000); return out_(decideBalance_(b)); }
     if (a === 'extendPayBy') { lock.waitLock(25000); return out_(extendPayBy_(b)); }
     if (a === 'sendTemplate') { lock.waitLock(25000); return out_(sendTemplate_(b)); }
     if (a === 'sendAny') { lock.waitLock(28000); return out_(sendAny_(b)); }
@@ -1014,7 +1082,9 @@ function resendRegEmails_() {
 /* ========================================================= CHANGE REQUEST */
 
 const REMOVE_TYPE = 'Remove member';
-const MULTI_TYPE = 'Member changes';   // several removals / replacements in one request
+const MULTI_TYPE = 'Member changes';
+const ADD_TYPE = 'Add members';
+const DROP_TYPE = 'Drop out';          // the team is not attending the hackathon (leader asks with a reason; the admin approves)       // a shortlisted team with free places adds new members (admin approves; a paid team then pays the balance)   // several removals / replacements in one request
 const CONTACT_TYPE = 'Contact details';  // raised by the help desk; applied only after the admin approves
 const LEADER_TYPE = 'Team leader';       // raised by the help desk (if the admin allows it); applied only after the admin approves
 /** Swaps two member slots (all member columns and every per-member record), e.g. to make member i the team leader. */
@@ -1149,13 +1219,35 @@ function requestChange_(b) {
     const folder = DriveApp.getFolderById(fileId_(r['Team folder']));
     changes.forEach((c) => { if (c._id) { c.newMember.idCard = saveFile_(folder, c._id, r['Team ID'] + '_ID_change_' + c.newMember.roll, ['jpg', 'jpeg', 'png', 'webp', 'pdf'], MAX_ID_MB).getUrl(); delete c._id; } });
     details = { changes };
+  } else if (b.type === 'drop') {
+    if (r['Status'] === 'Dropped') return { ok: false, error: 'Your team is already marked as dropped.' };
+    if (reason.length < 10) return { ok: false, error: 'Please write the reason for not attending in a few words.' };
+    details = { from: r['Status'] || 'Submitted', paid: isPaid_(r), members: members_(r).length };
+  } else if (b.type === 'add') {
+    if (r['Status'] !== 'Shortlisted' || payOf_(r).offerPending) return { ok: false, error: 'Only a shortlisted team can add members.' };
+    const free = MAX_MEMBERS - members_(r).length; const list = Array.isArray(b.adds) ? b.adds : [];
+    if (free <= 0) return { ok: false, error: 'Your team already has ' + MAX_MEMBERS + ' members, so no one can be added.' };
+    if (!list.length) return { ok: false, error: 'Enter the details of the member to add.' };
+    if (list.length > free) return { ok: false, error: 'Your team has only ' + free + ' free place' + (free === 1 ? '' : 's') + '.' };
+    const adds = []; const seen = {};
+    for (let i = 0; i < list.length; i++) {
+      const m = cleanMember_(list[i].member || {}); const er = memberError_(m, 'New member ' + (i + 1)); if (er) return { ok: false, error: er };
+      if (!list[i].idCard || !list[i].idCard.data) return { ok: false, error: 'Upload the college ID card of ' + (m.name || 'new member ' + (i + 1)) + '.' };
+      if (seen[m.roll] || seen[m.email]) return { ok: false, error: 'The same person is entered twice.' }; seen[m.roll] = seen[m.email] = 1;
+      const why = memberClash_(m, r['Team ID']); if (why) return { ok: false, error: m.name + ': ' + why };
+      adds.push({ member: m, _id: list[i].idCard, wasIn: removedFrom_(m) });
+    }
+    const folder = DriveApp.getFolderById(fileId_(r['Team folder']));
+    adds.forEach((a) => { a.member.idCard = saveFile_(folder, a._id, r['Team ID'] + '_ID_add_' + a.member.roll, ['jpg', 'jpeg', 'png', 'webp', 'pdf'], MAX_ID_MB).getUrl(); delete a._id; });
+    const fee = Number(s.feePerParticipant || 600);
+    details = { adds, fee, paid: isPaid_(r), balance: isPaid_(r) ? fee * adds.length : 0 };
   } else return { ok: false, error: 'Choose what to change.' };
 
   const id = 'REQ-' + r['Team ID'] + '-' + Utilities.getUuid().slice(0, 4).toUpperCase();
-  addRow_(SH.REQ, [id, r['Team ID'], r['Team name'], b.type === 'name' ? 'Team name' : b.type === 'remove' ? REMOVE_TYPE : b.type === 'multi' ? MULTI_TYPE : 'Member', JSON.stringify(details), reason, 'Pending', new Date(), '', '']);
+  addRow_(SH.REQ, [id, r['Team ID'], r['Team name'], b.type === 'name' ? 'Team name' : b.type === 'remove' ? REMOVE_TYPE : b.type === 'multi' ? MULTI_TYPE : b.type === 'add' ? ADD_TYPE : b.type === 'drop' ? DROP_TYPE : 'Member', JSON.stringify(details), reason, 'Pending', new Date(), '', '']);
   setCell_(SH.REG, REG_HEADERS, r._row, 'Modification', 'Requested (' + id + ')');
   mail_(emailsOf_(r), 'SANKALP 2.0 — Change request received · ' + r['Team ID'], 'Change request received',
-    '<p>Dear team,</p>' + teamHead_(r) + '<p>Your request <b>' + id + '</b> (' + (b.type === 'name' ? 'team name → <b>' + esc_(details.newName) + '</b>' : b.type === 'multi' ? details.changes.map((c) => (c.action === 'remove' ? 'remove <b>' + esc_(c.oldMember.name) + '</b>' : 'replace <b>' + esc_(c.oldMember.name) + '</b> with <b>' + esc_(c.newMember.name) + '</b>')).join(', ') : b.type === 'remove' ? 'remove member <b>' + esc_(details.oldMember.name) + '</b>' : 'replace member ' + esc_(details.oldMember.name) + ' with <b>' + esc_(details.newMember.name) + '</b>') + ') is waiting for approval. Nothing changes until the organisers approve it.</p>');
+    '<p>Dear team,</p>' + teamHead_(r) + '<p>Your request <b>' + id + '</b> (' + (b.type === 'name' ? 'team name → <b>' + esc_(details.newName) + '</b>' : b.type === 'drop' ? '<b>drop out — not attending SANKALP 2.0</b>' : b.type === 'add' ? 'add ' + details.adds.map((a) => '<b>' + esc_(a.member.name) + '</b>').join(', ') + (details.balance ? ' — after approval, balance fee ' + inr_(details.balance) + ' is to be paid' : '') : b.type === 'multi' ? details.changes.map((c) => (c.action === 'remove' ? 'remove <b>' + esc_(c.oldMember.name) + '</b>' : 'replace <b>' + esc_(c.oldMember.name) + '</b> with <b>' + esc_(c.newMember.name) + '</b>')).join(', ') : b.type === 'remove' ? 'remove member <b>' + esc_(details.oldMember.name) + '</b>' : 'replace member ' + esc_(details.oldMember.name) + ' with <b>' + esc_(details.newMember.name) + '</b>') + ') is waiting for approval. Nothing changes until the organisers approve it.</p>');
   return { ok: true, requestId: id };
 }
 
@@ -1175,6 +1267,15 @@ function decideRequest_(b) {
       if (nameTaken_(d.newName, r['Team ID'])) return { ok: false, error: 'That team name is now taken by another team.' };
       setCell_(SH.REG, REG_HEADERS, r._row, 'Team name', d.newName);
       r['Team name'] = d.newName;
+    } else if (q['Type'] === DROP_TYPE) {
+      dropTeam_(r, q['Reason'] || 'Requested by the team', 'Team request ' + q['Request ID'] + ' (approved by admin)');
+    } else if (q['Type'] === ADD_TYPE) {
+      const adds = d.adds || [];
+      if (MAX_MEMBERS - members_(r).length < adds.length) return { ok: false, error: 'The team does not have ' + adds.length + ' free place(s) now.' };
+      for (const a of adds) { const why = memberClash_(a.member, r['Team ID']); if (why) return { ok: false, error: a.member.name + ': ' + why }; }
+      adds.forEach((a) => applyAdd_(regs_().find((x) => x['Team ID'] === r['Team ID']), a.member));
+      const t = regs_().find((x) => x['Team ID'] === r['Team ID']);
+      if (balanceDue_(t) > 0) { const p = payOf_(t); p.balanceMail = 'pending'; setCell_(SH.REG, REG_HEADERS, t._row, 'Payment (JSON)', JSON.stringify(p)); }
     } else if (q['Type'] === MULTI_TYPE) {
       const all = members_(r); const ch = d.changes || [];
       for (const c of ch) { const cur = all.find((m) => m.index === Number(c.memberIndex)); if (!cur || cur.roll !== c.oldMember.roll) return { ok: false, error: c.oldMember.name + ' is no longer in that place in the team.' }; }
@@ -1324,7 +1425,7 @@ function receiptHtml_(r) {
   const row = (k, v) => '<tr><td style="padding:6px 10px;color:#64748b">' + k + '</td><td style="padding:6px 10px"><b>' + v + '</b></td></tr>';
   return '<table cellpadding="0" style="border-collapse:collapse;font-size:14px;border:1px solid #dde3ee;border-radius:8px">' +
     row('Receipt no.', receiptNo_(r)) + row('Team', esc_(r['Team name']) + ' (' + esc_(r['Team ID']) + ')') + row('Team leader', esc_((members_(r)[0] || {}).name || '')) +
-    row('Members', f.n + ' × ' + inr_(f.fee)) + row('Amount paid', inr_(p.amount || f.amount)) + row('Transaction ID', esc_(p.utr || r['Transaction ID'] || '—')) +
+    row('Members', f.n + ' × ' + inr_(f.fee)) + row('Amount paid', inr_(paidTotal_(r) || p.amount || f.amount)) + row('Transaction ID', esc_(p.utr || r['Transaction ID'] || '—')) +
     row('Paid on', esc_(fmtDateTime_(p.at, '—'))) + row('Confirmed on', esc_(fmtDateTime_(p.confirmedAt, '—'))) + '</table>';
 }
 function payOpen_(s) {
@@ -1340,6 +1441,7 @@ function payEligible_(r, s) {
   if (r['Status'] === 'Waitlisted' && payOf_(r).movedBack) return 'Payment is closed for team ' + r['Team ID'] + '. The fee was not paid by the last date (' + fmtIst_(payOf_(r).payBy || s.paymentClosesAt) + '), so the team was moved to the waitlist on ' + fmtIst_(payOf_(r).movedBack) + ' and the seat went to the next team in the order of Round 1 marks. A waitlisted team cannot pay. If a seat is offered to your team again, the team leader will get an email.';
   if (r['Status'] === 'Shortlisted' && payOf_(r).offerPending) return 'Your team is on the waitlist. Payment opens only after the organisers confirm a seat for your team by email.';
   if (r['Status'] === 'Waitlisted') return 'Your team is on the waitlist. If a seat becomes free, the organisers offer it in the order of Round 1 marks and the team leader gets an email; payment opens for your team only then.';
+  if (r['Status'] === 'Dropped') return 'Team ' + r['Team ID'] + ' has dropped out of SANKALP 2.0 (not attending), so payment is closed. If this is a mistake, contact the help desk.';
   if (r['Status'] === 'Seat released') return 'The seat of your team was released because the fee was not paid by the last date. If you paid before the last date, contact the help desk with the transaction ID.';
   return 'Only shortlisted teams pay the fee.';
 }
@@ -1365,6 +1467,13 @@ function payLookup_(teamId) {
   if (!r) return { ok: false, error: 'No team found with this Team ID.' };
   const el = payEligible_(r, s); if (el) return { ok: false, error: el };
   const f = feeOf_(r, s); const st = payStateOf_(r); const w = st === 'paid' || st === 'pending' ? '' : payWindow_(r, s); const p = payOf_(r);
+  const bal = balanceDue_(r);
+  if (bal > 0) { // paid team with members added later: only the balance is paid now (the last date does not apply)
+    const names = addedNames_(r);
+    return { ok: true, teamId: r['Team ID'], team: r['Team name'], leader: (members_(r)[0] || {}).name || '', members: Math.max(1, Math.round(bal / f.fee)), fee: f.fee, amount: bal,
+      state: balancePending_(r) ? 'balancePending' : 'balance', addedNames: names, paidMembers: f.n - names.length, totalMembers: f.n,
+      note: ((p.extra || []).filter((x) => x.state === 'rejected').pop() || {}).note || '', closed: '', payBy: '', lateRequest: '', upi: upiOf_(r, s) };
+  }
   return { ok: true, teamId: r['Team ID'], team: r['Team name'], leader: (members_(r)[0] || {}).name || '', members: f.n, fee: f.fee, amount: f.amount, state: st,
     note: st === 'rejected' ? String(r['Payment status']).replace(/^Rejected:?\s*/, '') : '', closed: w, payBy: p.payBy || s.paymentClosesAt || '',
     lateRequest: p.lateRequest ? p.lateRequest.state : '', upi: upiOf_(r, s) };
@@ -1378,6 +1487,7 @@ function paySubmit_(b) {
   const el = payEligible_(r, s); if (el) return { ok: false, error: el };
   if (!isPaid_(r)) { const w = payWindow_(r, s); if (w) return { ok: false, error: w }; }
   if ((leaderEmail_(r)[0] || '') !== clean_(b.email, 120).toLowerCase()) return { ok: false, error: 'Enter the team leader’s email (the one given at registration). The confirmation email is sent there.' };
+  if (isPaid_(r) && balanceDue_(r) > 0) return payBalance_(r, b);
   if (isPaid_(r)) return { ok: true, state: 'paid', receiptNo: receiptNo_(r) };
   if (payStateOf_(r) === 'pending') return { ok: false, error: 'Your payment details are already waiting for verification. After verification the team leader gets the confirmation email.' };
   const utr = clean_(b.utr, 30).toUpperCase().replace(/[\s-]+/g, '');
@@ -1398,6 +1508,35 @@ function paySubmit_(b) {
   const em = buildEmail_('paymentPending', r); mail_(leaderEmail_(r), em.subject, em.title, em.inner);
   bust_();
   return { ok: true, state: 'pending' };
+}
+/** A paid team pays the balance fee for members added later. The admin checks it (Payments → Balance). */
+function payBalance_(r, b) {
+  if (balancePending_(r)) return { ok: false, error: 'Your balance payment is already waiting for verification.' };
+  const utr = clean_(b.utr, 30).toUpperCase().replace(/[\s-]+/g, '');
+  if (!/^[A-Z0-9]{10,22}$/.test(utr)) return { ok: false, error: 'Enter the transaction ID / UTR exactly as shown in your payment app.' };
+  const used = regs_().some((x) => String(x['Transaction ID']).toUpperCase() === utr || (payOf_(x).extra || []).some((y) => y.utr === utr && y.state !== 'rejected'));
+  if (used) return { ok: false, error: 'This transaction ID is already used. Please check it.' };
+  if (!b.shot || !b.shot.data) return { ok: false, error: 'Upload the payment screenshot (image or PDF).' };
+  const p = payOf_(r); const bal = balanceDue_(r); let shot = '';
+  try { shot = saveFile_(DriveApp.getFolderById(fileId_(r['Team folder'])), b.shot, r['Team ID'] + '_BALANCE_' + utr, ['jpg', 'jpeg', 'png', 'webp', 'pdf'], 3).getUrl(); }
+  catch (err) { return { ok: false, error: 'Screenshot: ' + err.message }; }
+  p.extra = (p.extra || []).concat([{ utr, amount: bal, method: b.method === 'bank' ? 'bank' : 'upi', payer: clean_(b.payer, 80), at: new Date().toISOString(), shot, state: 'pending', for: addedNames_(r) }]);
+  setCell_(SH.REG, REG_HEADERS, r._row, 'Payment (JSON)', JSON.stringify(p)); bust_();
+  return { ok: true, state: 'balancePending' };
+}
+/** Admin: verify or reject the latest balance payment of a team. */
+function decideBalance_(b) {
+  const r = regs_().find((x) => x['Team ID'] === clean_(b.teamId, 20)); if (!r) return { ok: false, error: 'Team not found.' };
+  const p = payOf_(r); const x = (p.extra || []).filter((y) => y.state === 'pending').pop(); if (!x) return { ok: false, error: 'No balance payment is waiting for this team.' };
+  if (b.approve) {
+    const rec = b.received === '' || b.received == null ? x.amount : Number(b.received);
+    if (!isFinite(rec)) return { ok: false, error: 'Enter the amount received.' };
+    if (Math.round(rec) !== Number(x.amount) && !clean_(b.note, 300)) return { ok: false, error: 'The amount received does not match the balance ₹' + x.amount + '. Write the reason to accept it.' };
+    x.state = 'paid'; x.received = Math.round(rec); x.confirmedAt = new Date().toISOString(); x.by = b.by || 'Admin'; if (clean_(b.note, 300)) x.note = clean_(b.note, 300);
+    delete p.balanceMail;
+  } else { x.state = 'rejected'; x.note = clean_(b.note, 300) || 'The transaction could not be found.'; x.rejectedAt = new Date().toISOString(); }
+  setCell_(SH.REG, REG_HEADERS, r._row, 'Payment (JSON)', JSON.stringify(p)); bust_();
+  return { ok: true };
 }
 /** Marks the fee paid (no email). A paying waitlisted team becomes Shortlisted. The admin sends the confirmation email next. */
 function confirmPay_(r, pay, how, by) {
@@ -1428,14 +1567,15 @@ function sendPayConfirm_(b) {
 /** Admin: every team that may pay, with the payment details. */
 function listPayments_() {
   const s = settings_();
-  const rows = regs_().filter((r) => r['Status'] === 'Shortlisted' || r['Status'] === 'Waitlisted' || r['Transaction ID'] || r['Payment status'] || isPaid_(r)).map((r) => {
+  const rows = regs_().filter((r) => r['Status'] === 'Shortlisted' || r['Status'] === 'Waitlisted' || r['Status'] === 'Dropped' || r['Transaction ID'] || r['Payment status'] || isPaid_(r)).map((r) => {
     const p = payOf_(r); const f = feeOf_(r, s);
     return { teamId: r['Team ID'], team: r['Team name'], status: r['Status'], leader: (members_(r)[0] || {}).name || '', email: leaderEmail_(r)[0] || '', phone: String((members_(r)[0] || {}).phone || '').replace(/^'/, ''),
       members: f.n, fee: f.fee, amount: f.amount, submittedAmount: Number(p.amount) || null, received: p.received == null ? null : Number(p.received), receivedNote: p.receivedNote || '', paid: isPaid_(r), state: payStateOf_(r), payStatus: String(r['Payment status'] || ''), utr: String(r['Transaction ID'] || p.utr || ''), method: p.method || '',
       payer: p.payer || '', at: p.at || '', confirmedAt: p.confirmedAt || '', by: p.by || '', rejectedBy: p.rejectedBy || '', shot: p.shot || '', receipt: String(r['Emailed']).indexOf('Receipt ✓') >= 0, history: p.history || [],
       adminChecked: !!p.adminChecked, checkedAt: p.checkedAt || '', payBy: p.payBy || '', rejectMail: p.rejectMail || '', lateRequest: p.lateRequest || null,
       rank: Number(r['Round 1 rank']) || null, origRank: origRank_(r), score: r['Round 1 score'] === '' || r['Round 1 score'] == null ? null : Number(r['Round 1 score']), late: payLate_(r, s), extended: (p.extended || []).length, released: r['Status'] === 'Seat released', windowOpen: !isPaid_(r) && !payWindow_(r, s),
-      depts: members_(r).map((m) => String(m.branch || '').trim().toUpperCase() || '—'), offerPending: !!p.offerPending, movedBack: p.movedBack || '', moveMail: p.moveMail || '', memberNote: memberNote_(r), feeNote: feeNote_(r) };
+      depts: members_(r).map((m) => String(m.branch || '').trim().toUpperCase() || '—'), offerPending: !!p.offerPending, movedBack: p.movedBack || '', moveMail: p.moveMail || '', memberNote: memberNote_(r), feeNote: feeNote_(r),
+      balance: balanceDue_(r), balancePending: balancePending_(r), balanceMail: p.balanceMail || '', addedNames: addedNames_(r), extra: p.extra || [] };
   });
   let tie = null; try { tie = JSON.parse(P().getProperty('AUTO_SEATS_TIE') || 'null'); } catch (e) { tie = null; }
   return { ok: true, rows, auto: { move: s.autoMoveUnpaid !== false && String(s.autoMoveUnpaid) !== 'false', offersLeft: Number(s.autoOfferLeft) || 0, hours: Number(s.autoOfferHours) || 48, last: lastAuto_(), tie }, open: !payOpen_(s), closedWhy: payOpen_(s), closesAt: s.paymentClosesAt || '2026-12-25T23:59:59+05:30', enabled: truthy_(s.paymentEnabled),
@@ -2570,8 +2710,8 @@ function svReset_(b) {
  *  • Test emails to any address; test login for the team dashboard; overview numbers for the admin dashboard.
  */
 const LATE_TYPE = 'Late payment';
-const MAIL_TAGS = { promoted: 'Seat offered ✓', seatReleased: 'Moved to waitlist ✓', idResubmit: 'ID resubmit ✓', paymentRejected: 'Payment rejected ✓', latePayApproved: 'Late pay ✓', latePayRejected: 'Late pay no ✓' };
-const SENDABLE = ['promoted', 'seatReleased', 'idResubmit', 'paymentRejected', 'consentForm', 'consentReminder'];
+const MAIL_TAGS = { balanceDue: 'Balance due ✓', promoted: 'Seat offered ✓', seatReleased: 'Moved to waitlist ✓', idResubmit: 'ID resubmit ✓', paymentRejected: 'Payment rejected ✓', latePayApproved: 'Late pay ✓', latePayRejected: 'Late pay no ✓' };
+const SENDABLE = ['balanceDue', 'promoted', 'seatReleased', 'idResubmit', 'paymentRejected', 'consentForm', 'consentReminder'];
 
 /* ---------- payment QR with the exact amount (UPI) */
 function upiOf_(r, s) {
@@ -2795,6 +2935,7 @@ function sendTemplate_(b) {
     if (mail_(to, em.subject, em.title, em.inner, em.inline)) {
       sent++; if (MAIL_TAGS[key]) addEmailed_(r, MAIL_TAGS[key]);
       if (key === 'paymentRejected') { const p = payOf_(r); p.rejectMail = 'sent'; p.rejectMailBy = b.by || 'Admin'; setCell_(SH.REG, REG_HEADERS, r._row, 'Payment (JSON)', JSON.stringify(p)); }
+      if (key === 'balanceDue') { const p = payOf_(r); p.balanceMail = 'sent'; setCell_(SH.REG, REG_HEADERS, r._row, 'Payment (JSON)', JSON.stringify(p)); }
       if (key === 'seatReleased') { const p = payOf_(r); p.moveMail = 'sent'; setCell_(SH.REG, REG_HEADERS, r._row, 'Payment (JSON)', JSON.stringify(p)); }
       if (key === 'idResubmit') { const c = idChecks_(r); Object.keys(c).forEach((k) => { if (c[k].state === 'resubmit') c[k].mailed = new Date().toISOString(); }); setCell_(SH.REG, REG_HEADERS, r._row, 'ID check (JSON)', JSON.stringify(c)); }
     } else failed++;
@@ -2807,7 +2948,7 @@ function sendTemplate_(b) {
 function sendAny_(b) {
   const key = String(b.key || ''); if (!EMAIL_DEFAULTS[key]) return { ok: false, error: 'Unknown email.' };
   if (key === 'paymentReceipt') return sendPayConfirm_({ teamIds: b.teamIds });
-  if (key === 'consentForm' || key === 'consentReminder' || key === 'promoted' || key === 'seatReleased' || key === 'paymentRejected') return sendTemplate_(b);
+  if (key === 'consentForm' || key === 'consentReminder' || key === 'promoted' || key === 'seatReleased' || key === 'paymentRejected' || key === 'balanceDue') return sendTemplate_(b);
   const ids = (Array.isArray(b.teamIds) ? b.teamIds : []).map(String); if (!ids.length) return { ok: false, error: 'No teams chosen.' };
   let sent = 0, failed = 0; const t0 = now_();
   regs_().filter((r) => ids.indexOf(String(r['Team ID'])) >= 0).forEach((r) => {

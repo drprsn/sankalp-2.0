@@ -6,6 +6,7 @@ import { SHORTLISTED, WAITLISTED, WINNERS } from '../data/results';
 import { FACULTY } from '../data/faculty';
 import { CONTACTS, FUNCTIONS, JUDGES, MENTORS, PARTNERS, TEAM, type TeamGroup } from '../data/team';
 import { UPDATES } from '../data/updates';
+import { WORKSHOPS } from '../data/workshops';
 import { MENTOR_STATE } from './mentors';
 import { FIELDS, normFields } from '../data/fields';
 import { TEXTS, VARS } from './texts';
@@ -42,7 +43,7 @@ export const LINK_KEYS = ['email', 'instagram', 'rulebook', 'consentLetter', 'pp
 export const LISTS = {
   updates: UPDATES, keyDates: KEY_DATES, schedule: SCHEDULE, problems: SCREENING_PROBLEMS, dayProblems: DAY_PROBLEMS,
   team: TEAM, judges: JUDGES, mentors: MENTORS, partners: PARTNERS, gallery: GALLERY, faq: FAQ, winners: WINNERS,
-  faculty: FACULTY, contacts: CONTACTS,
+  faculty: FACULTY, contacts: CONTACTS, workshops: WORKSHOPS,
   posters: POSTERS, missionBadges: MISSION_BADGES, roundSteps: ROUND_STEPS, checklist: CHECKLIST, marquee: MARQUEE, editions: EDITIONS, partnerPerks: PARTNER_PERKS, rules: RULE_GROUPS, facilities: FACILITIES, bring: BRING_LIST, pptStructure: PPT_STRUCTURE, functionalities: FUNCTIONS, aboutStats: ABOUT_STATS, whyCards: WHY_CARDS, domains: DOMAINS, dayFlow: DAY_FLOW, guidelines: GUIDELINES, labs: ['Babbage Lab', 'Codd Lab', 'Panini Lab', 'Turing Lab', 'Lee Lab'],
 } as const;
 export const DEFAULTS = JSON.parse(JSON.stringify({ ...LISTS, criteria: CRITERIA, settings: { ...EVENT, ...LINKS } }));
@@ -155,6 +156,9 @@ export function applyRemote(c: RemoteConfig) {
   (Object.keys(LISTS) as (keyof typeof LISTS)[]).forEach((k) => replace(LISTS[k] as unknown[],
     k === 'team' && c.team ? mergeTeam(DEFAULTS.team, c.team) : k === 'faculty' && Array.isArray(c.faculty) ? mergeFaculty(DEFAULTS.faculty, c.faculty as { dept: string }[])
       : k === 'problems' && Array.isArray(c.problems) ? mergeProblems(DEFAULTS.problems, c.problems as { track: string }[]) : c[k]));
+  const wsOn = WORKSHOPS.some((w) => w && w.title && !w.hidden); const wi = NAV.findIndex((n) => n.href === '#workshops');
+  if (wsOn && wi < 0) NAV.splice(Math.max(0, NAV.findIndex((n) => n.href === '#gallery')), 0, { label: 'Workshops', href: '#workshops' });
+  if (!wsOn && wi >= 0) NAV.splice(wi, 1);
   applyDepartments(s.deptList);
   addTracks();
   const cr = (c as { criteria?: typeof CRITERIA }).criteria;

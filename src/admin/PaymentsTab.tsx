@@ -16,6 +16,8 @@ export type Pay = {
   shot: string; receipt: boolean; history: { utr: string; at: string; note: string }[];
   adminChecked?: boolean; checkedAt?: string; payBy?: string; rejectMail?: string; lateRequest?: { state: string; reason: string; at: string } | null; rank?: number | null; released?: boolean; windowOpen?: boolean;
   origRank?: number | null; score?: number | null; late?: boolean; extended?: number;
+  balance?: number; balancePending?: boolean; balanceMail?: string; addedNames?: string[];
+  extra?: { utr: string; amount: number; at: string; shot?: string; state: 'pending' | 'paid' | 'rejected'; note?: string; received?: number; method?: string; for?: string[] }[];
 };
 export type PayInfo = { open: boolean; closedWhy: string; closesAt: string; enabled: boolean; deadlinePassed?: boolean };
 export type PayData = PayInfo & { rows: Pay[]; auto?: { move: boolean; offersLeft: number; hours: number; last: { at: string; moved: string[]; offered: string[] } | null; tie?: { at: string; score: number; teams: string[] } | null } };
@@ -26,15 +28,17 @@ const tone: Record<Pay['state'], string> = { paid: 'text-brand-lime', pending: '
 const label: Record<Pay['state'], string> = { paid: 'Paid', pending: 'To verify', rejected: 'Rejected', unpaid: 'Not paid' };
 const onv = (v: unknown) => v === true || String(v) === 'true';
 const dt = (s: string) => { const d = new Date(s); return s && !isNaN(+d) ? d.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—'; };
-type Filter = 'shortlisted' | 'paid' | 'pending' | 'left' | 'rejected' | 'late' | 'all';
+type Filter = 'shortlisted' | 'paid' | 'pending' | 'left' | 'balance' | 'rejected' | 'late' | 'dropped' | 'all';
 /** Only shortlisted teams pay: “left to pay” counts shortlisted teams that have not paid and have nothing waiting for the check. */
 const FILTERS: [Filter, string, string, (r: Pay) => boolean][] = [
   ['shortlisted', 'Shortlisted', 'text-slate-300', (r) => r.status === 'Shortlisted' && !r.offerPending],
-  ['paid', 'Paid', 'text-brand-lime', (r) => r.paid],
+  ['paid', 'Paid', 'text-brand-lime', (r) => r.paid && r.status !== 'Dropped'],
   ['pending', 'To verify', 'text-amber-300', (r) => r.state === 'pending'],
   ['left', 'Left to pay (shortlisted)', 'text-orange-400', (r) => r.status === 'Shortlisted' && !r.offerPending && !r.paid && r.state !== 'pending'],
+  ['balance', 'Balance due (added members)', 'text-amber-300', (r) => (r.balance ?? 0) > 0],
   ['rejected', 'Rejected', 'text-red-300', (r) => r.state === 'rejected'],
   ['late', 'Not paid on time', 'text-red-400', (r) => !!r.late || (r.status === 'Waitlisted' && !!r.movedBack)],
+  ['dropped', 'Dropped (not attending)', 'text-red-400', (r) => r.status === 'Dropped'],
   ['all', 'All teams', 'text-slate-400', () => true],
 ];
 const rupee = (n: number) => '₹' + Number(n || 0).toLocaleString('en-IN');
@@ -43,7 +47,9 @@ const rupee = (n: number) => '₹' + Number(n || 0).toLocaleString('en-IN');
  * The payments table shared by Admin → Payments and the finance dashboard (/finance): counts, search, screenshot,
  * Verify (mark paid) / Reject, who verified, CSV for matching with the bank statement. onSend is optional.
  */
-export function PaymentBoard({ load, decide, onSend, top, refreshEvery, check, shot, finance, mailReject }: {
+export function PaymentBoard({ load, decide, onSend, top, refreshEvery, check, shot, finance, mailReject, balance }: {
+  /** admin only: verify / reject the balance payment of members added later */
+  balance?: (p: Pay, approve: boolean, note: string, received?: number) => Promise<boolean>;
   load: () => Promise<PayData | null>; decide: (p: Pay, approve: boolean, note: string, extra?: Extra) => Promise<boolean>;
   onSend?: (ids: string[] | null, rows: Pay[]) => void; top?: (d: PayData | null, reload: () => Promise<void>) => React.ReactNode; refreshEvery?: number;
   /** admin only: cross-check a payment verified by the finance team before the WhatsApp link is emailed */
@@ -83,7 +89,7 @@ export function PaymentBoard({ load, decide, onSend, top, refreshEvery, check, s
   const owe = rows.filter((r) => r.status === 'Shortlisted' && !r.paid); const oweAmt = owe.reduce((a, r) => a + r.amount, 0);
   const toSend = rows.filter((r) => r.paid && !r.receipt && (!check || r.adminChecked));
   const toCheck = rows.filter((r) => r.paid && !r.adminChecked);
-  const fOk = (FILTERS.find((x) => x[0] === f) ?? FILTERS[6])[3];
+  const fOk = (FILTERS.find((x) => x[0] === f) ?? FILTERS[FILTERS.length - 1])[3];
   const list = rows.filter((r) => fOk(r) && (!q || JSON.stringify(r).toLowerCase().includes(q.toLowerCase())));
   const csv = () => {
     const head = ['Team ID', 'Team', 'Status', 'Leader', 'Email', 'Phone', 'Members', 'Amount', 'Payment', 'Transaction ID', 'Payer', 'Submitted', 'Verified', 'Verified by', 'Confirmation email sent'];
@@ -103,7 +109,7 @@ export function PaymentBoard({ load, decide, onSend, top, refreshEvery, check, s
         {onSend && <button disabled={!toSend.length} onClick={() => onSend(toSend.map((r) => r.teamId), rows)} className="btn-primary !px-3 !py-1.5 text-xs disabled:opacity-40"><Send size={12} /> Send confirmation + WhatsApp link to {toSend.length} team{toSend.length === 1 ? '' : 's'}</button>}
       </div>
       {top?.(d, reload)}
-      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5 lg:grid-cols-9">
         {FILTERS.map(([k, l, t, ok]) => { const n = rows.filter(ok).length; return (
           <button key={k} onClick={() => setF(k)} className={`rounded-2xl border p-4 text-left ${f === k ? 'border-brand-cyan bg-brand-cyan/10' : k === 'late' && n ? 'border-red-400/50 bg-red-500/5' : 'border-white/10 bg-white/[0.03]'}`}>
             <p className="font-display text-2xl font-bold">{n}</p><p className={`text-xs ${t}`}>{l}</p>
@@ -130,7 +136,12 @@ export function PaymentBoard({ load, decide, onSend, top, refreshEvery, check, s
               <tr key={p.teamId} className={p.late || (p.status === 'Waitlisted' && p.movedBack) ? 'bg-red-500/[0.06]' : p.state === 'pending' ? 'bg-amber-300/[0.05]' : ''}>
                 <td className="px-3 py-2"><span className="font-mono text-xs">{p.teamId}</span><div className="font-semibold">{p.team}</div><div className="text-[11px] text-slate-500">{p.offerPending ? 'Waitlisted → seat offered (email not sent)' : p.status}{p.origRank ? ` · rank ${p.origRank}` : ''}</div>{p.late && <div className="text-[11px] font-semibold text-red-400">Not paid by the last date</div>}{p.status === 'Waitlisted' && p.movedBack && <div className="text-[11px] font-semibold text-red-400">Moved to waitlist {dt(p.movedBack)} · fee not paid on time</div>}<MemberNote note={p.memberNote} fee={p.feeNote} /></td>
                 <td className="px-3 py-2 text-xs">{p.leader}<div className="text-slate-400">{p.phone} · {p.email}</div></td>
-                <td className="px-3 py-2 font-mono">{rupee(p.amount)}<div className="text-[11px] text-slate-500">{p.members} × {rupee(p.fee ?? p.amount / Math.max(1, p.members))}</div>
+                <td className="px-3 py-2 font-mono">{rupee(p.amount)}
+                  {(p.balance ?? 0) > 0 && <div className="mt-1 rounded-lg border border-amber-400/50 bg-amber-300/10 px-2 py-1 font-sans text-[11px] text-amber-200">Balance due {rupee(p.balance!)}{p.addedNames?.length ? ` · added: ${p.addedNames.join(', ')}` : ''}{p.balanceMail === 'pending' ? ' · email not sent' : p.balanceMail === 'sent' ? ' · emailed' : ''}</div>}
+                  {(p.extra ?? []).filter((x) => x.state === 'pending').map((x) => <div key={x.utr} className="mt-1 rounded-lg border border-sky-400/50 bg-sky-400/10 px-2 py-1 font-sans text-[11px]">Balance paid {rupee(x.amount)} · <span className="font-mono">{x.utr}</span>{x.shot && <> · <a href={x.shot} target="_blank" rel="noreferrer" className="text-brand-cyan underline">screenshot</a></>}
+                    {balance && <div className="mt-1 flex gap-1"><button onClick={async () => { const v = prompt(`Amount received for the balance of ${p.teamId} (₹${x.amount} expected):`, String(x.amount)); if (v === null) return; const note = Number(v) !== x.amount ? prompt('The amount is different. Reason to accept it:') ?? '' : ''; if (await balance(p, true, note, Number(v))) reload(); }} className="btn-primary !px-2 !py-0.5 text-[10px]">Verify balance</button>
+                      <button onClick={async () => { const n = prompt(`Reject the balance payment of ${p.teamId}? Reason for the team:`, 'The transaction could not be found.'); if (n === null) return; if (await balance(p, false, n)) reload(); }} className="btn-ghost !px-2 !py-0.5 text-[10px]">Reject</button></div>}</div>)}
+                  {(p.extra ?? []).filter((x) => x.state === 'paid').map((x) => <div key={x.utr} className="mt-1 font-sans text-[11px] text-brand-lime">+ balance {rupee(x.received ?? x.amount)} verified ({x.utr})</div>)}<div className="text-[11px] text-slate-500">{p.members} × {rupee(p.fee ?? p.amount / Math.max(1, p.members))}</div>
                   {p.received != null && <div className={`font-sans text-[11px] ${p.received === p.amount ? 'text-brand-lime' : 'text-amber-300'}`}>received {rupee(p.received)}{p.received === p.amount ? ' ✓' : ` · ${p.receivedNote}`}</div>}</td>
                 <td className="px-3 py-2 font-mono text-xs">{p.utr || '—'}{p.method === 'bank' && <span className="ml-1 rounded bg-sky-400/15 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-sky-500">Net banking</span>}{p.payer && <div className="font-sans text-slate-400">by {p.payer}</div>}
                   {p.shot && <div><button onClick={() => setSee(p)} className="mt-0.5 inline-flex items-center gap-1 font-sans text-brand-cyan hover:underline"><Eye size={11} /> Screenshot</button></div>}
@@ -240,6 +251,7 @@ export function PaymentsTab({ call, cfg, saveSettings, saveKey }: { call: Call; 
     setTick((x) => x + 1);
   };
   const check = async (ids: string[], checked: boolean) => !!(await call({ action: 'adminCheckPay', teamIds: ids, checked }));
+  const decideBal = async (p: Pay, approve: boolean, note: string, received?: number) => { const ok = !!(await call({ action: 'decideBalance', teamId: p.teamId, approve, note, received })); if (ok) setMsg(`${p.teamId}: balance payment ${approve ? 'verified' : 'rejected'}.`); return ok; };
   const shot = async (p: Pay) => (await call<FileData>({ action: 'adminFile', teamId: p.teamId, what: 'pay' })) as FileData | null;
   return (
     <div>
@@ -254,7 +266,8 @@ export function PaymentsTab({ call, cfg, saveSettings, saveKey }: { call: Call; 
       {msg && <p className="mt-3 text-sm text-brand-cyan">{msg}</p>}
       <WaitingEmails call={call} saveKey={saveKey} tick={tick} onDone={() => setTick((x) => x + 1)} />
       <SeatsPanel call={call} saveKey={saveKey} cfg={cfg} tick={tick} onDone={() => setTick((x) => x + 1)} />
-      <div className="mt-4"><PaymentBoard key={tick} load={load} decide={decide} onSend={(ids) => setPv(ids)} refreshEvery={120} check={check} shot={shot} /></div>
+      <DroppedPanel call={call} tick={tick} onDone={() => setTick((x) => x + 1)} />
+      <div className="mt-4"><PaymentBoard load={load} decide={decide} balance={decideBal} onSend={(ids) => setPv(ids)} refreshEvery={120} check={check} shot={shot} /></div>
       <FinanceLogins call={call} cfg={cfg} saveSettings={saveSettings} />
       {pv && <SendPreviewModal fresh={pv.length === 1} call={call} saveKey={saveKey} note={pv.length === 1 ? `Confirmation email for ${pv[0]} (sent to the team leader).` : 'Confirmation email (receipt + WhatsApp group link) to the team leader of every verified team that has not received it yet.'}
         items={[{ key: 'paymentReceipt', count: pv.length, teamIds: pv }]} onClose={(go) => { const ids = pv; setPv(null); if (go) send(ids.length === 1 ? ids : null); }} />}
@@ -330,7 +343,7 @@ function WaitingEmails({ call, saveKey, tick, onDone }: { call: Call; saveKey: S
  */
 function SeatsPanel({ call, saveKey, cfg, tick, onDone }: { call: Call; saveKey: SaveKey; cfg: Cfg; tick: number; onDone: () => void }) {
   const [d, setD] = useState<PayData | null>(null); const [n, setN] = useState(0); const [hours, setHours] = useState(48); const [msg, setMsg] = useState('');
-  const [pv, setPv] = useState<{ key: 'seatReleased' | 'promoted'; ids: string[]; mailOnly?: boolean } | null>(null); const [wl, setWl] = useState<Pay[]>([]);
+  const [pv, setPv] = useState<{ key: 'seatReleased' | 'promoted' | 'balanceDue'; ids: string[]; mailOnly?: boolean } | null>(null); const [wl, setWl] = useState<Pay[]>([]);
   const [autoN, setAutoN] = useState<string>(''); const [autoH, setAutoH] = useState<string>('');
   const [cap, setCap] = useState<number | null>(null); const [sel, setSel] = useState<Record<string, boolean>>({}); const [touched, setTouched] = useState(false);
   const [mode, setMode] = useState<'hours' | 'date'>('date'); const [until, setUntil] = useState(''); const [tieOk, setTieOk] = useState('');
@@ -374,8 +387,9 @@ function SeatsPanel({ call, saveKey, cfg, tick, onDone }: { call: Call; saveKey:
   const saveAuto = async (o: Record<string, unknown>) => { if (await call({ action: 'saveAutoSeats', ...o })) { setMsg('Saved.'); onDone(); } };
   const runNow = async () => { const r = await call<{ moved: string[]; offered: string[] }>({ action: 'autoSeatsRun' }); if (r) { setMsg(`Checked now: ${r.moved.length} team(s) moved to the waitlist${r.moved.length ? ` (${r.moved.join(', ')})` : ''}; ${r.offered.length} team(s) moved up from the waitlist${r.offered.length ? ` (${r.offered.join(', ')})` : ''}. Send their emails below.`); onDone(); } };
   const movedMail = d.rows.filter((r) => r.status === 'Waitlisted' && r.moveMail === 'pending');
+  const balMail = d.rows.filter((r) => (r.balance ?? 0) > 0 && r.balanceMail === 'pending');
   const offerMail = d.rows.filter((r) => r.status === 'Shortlisted' && r.offerPending);
-  const sendOnly = async (key: 'seatReleased' | 'promoted', ids: string[]) => { const r = await call<{ sent: number; failed: number }>({ action: 'sendTemplate', key, teamIds: ids, ...(key === 'promoted' && mode === 'date' && until ? { payBy: iso(until) } : {}) }); if (r) { setMsg(`Emails sent: ${r.sent}${r.failed ? ` · not sent: ${r.failed}` : ''}.`); onDone(); } };
+  const sendOnly = async (key: 'seatReleased' | 'promoted' | 'balanceDue', ids: string[]) => { const r = await call<{ sent: number; failed: number }>({ action: 'sendTemplate', key, teamIds: ids, ...(key === 'promoted' && mode === 'date' && until ? { payBy: iso(until) } : {}) }); if (r) { setMsg(`Emails sent: ${r.sent}${r.failed ? ` · not sent: ${r.failed}` : ''}.`); onDone(); } };
   const release = async (email: boolean) => {
     const r = await call<{ released: number; skipped: string[] }>({ action: 'releaseSeats', teamIds: chosen.map((x) => x.teamId), email });
     if (r) { setMsg(`${r.released} seat(s) released${email ? ' and the leaders emailed' : ''}.${r.skipped.length ? ` Skipped: ${r.skipped.join(', ')}` : ''} Now offer the free seats to the waitlist.`); setTouched(false); onDone(); }
@@ -413,6 +427,8 @@ function SeatsPanel({ call, saveKey, cfg, tick, onDone }: { call: Call; saveKey:
         <p className="mt-1 text-slate-500">With “automatic offers left” above 0, the next waitlisted teams (Round 1 order, whole teams, only while seats are free) move to the shortlist automatically, up to that number. Teams moved back for not paying are not offered again automatically. <b>No email goes by itself</b>: their emails wait for you below, and an offered team's time to pay starts when you send its email.{auto.last ? ` Last change: ${dt(auto.last.at)} — moved ${auto.last.moved.length}, offered ${auto.last.offered.length}.` : ''}</p>
         {auto.tie && <p className="mt-1 rounded-lg bg-amber-100 px-2 py-1 font-semibold text-amber-800">Automatic offers stopped at equal marks ({auto.tie.score}): {auto.tie.teams.join(', ')} have the same marks and not all of them fit. Decide in step 2 below.</p>}
       </div>
+      {balMail.length > 0 && <div className="mt-3 rounded-xl border-2 border-amber-400 bg-amber-50 p-3 text-xs"><p className="font-semibold">Members added to paid teams — balance fee email not sent yet ({balMail.length})</p><p className="mt-1 text-slate-600">{balMail.map((r) => `${r.teamId} · ₹${r.balance} (${(r.addedNames ?? []).join(', ')})`).join(' · ')}</p>
+        <button onClick={() => setPv({ key: 'balanceDue', ids: balMail.map((r) => r.teamId), mailOnly: true })} className="btn-primary mt-2 !px-3 !py-1 text-xs"><Send size={11} /> Check and send…</button></div>}
       {(movedMail.length > 0 || offerMail.length > 0) && <div className="mt-3 grid gap-3 md:grid-cols-2">
         {movedMail.length > 0 && <div className="rounded-xl border-2 border-amber-400 bg-amber-50 p-3 text-xs"><p className="font-semibold">Moved to the waitlist — email not sent yet ({movedMail.length})</p><p className="mt-1 text-slate-600">{movedMail.map((r) => r.teamId).join(', ')}</p>
           <button onClick={() => setPv({ key: 'seatReleased', ids: movedMail.map((r) => r.teamId), mailOnly: true })} className="btn-ghost mt-2 !px-3 !py-1 text-xs"><Send size={11} /> Check and send…</button></div>}
@@ -470,10 +486,37 @@ function SeatsPanel({ call, saveKey, cfg, tick, onDone }: { call: Call; saveKey:
         </div>
       </div>
       {msg && <p className="mt-3 text-sm text-green-700">{msg}</p>}
-      {pv && <SendPreviewModal fresh call={call} saveKey={saveKey} note={pv.key === 'promoted' ? `These teams are moved from the waitlist to the shortlist and can pay ${pv.mailOnly && mode !== 'date' ? `${auto.hours} hours from now` : byText}. They show in the shortlist on the website after this email. (In the preview the last date shown is the general one; the email uses each team’s own time.)` : 'These teams are moved to the end of the waitlist.'}
+      {pv && <SendPreviewModal fresh call={call} saveKey={saveKey} note={pv.key === 'promoted' ? `These teams are moved from the waitlist to the shortlist and can pay ${pv.mailOnly && mode !== 'date' ? `${auto.hours} hours from now` : byText}. They show in the shortlist on the website after this email. (In the preview the last date shown is the general one; the email uses each team’s own time.)` : pv.key === 'balanceDue' ? 'Balance fee email to the team leader of each team: the added members and the balance amount to pay on the website.' : 'These teams are moved to the end of the waitlist.'}
         items={[{ key: pv.key, count: pv.ids.length, teamIds: pv.ids }]}
         onClose={(go) => { const x = pv; setPv(null); if (!go) return; if (x.mailOnly) sendOnly(x.key, x.ids); else if (x.key === 'promoted') promote(); else release(true); }} />}
       {pv === null && cfg && null}
+    </div>
+  );
+}
+
+type DropRow = { teamId: string; team: string; leader: string; members: number; from: string; reason: string; at: string; by: string; paid: boolean; amount: number };
+/** Teams that are not attending: dropped on the team's request (approved in Change requests) or by the admin. Kept as a separate list; undo gives back the earlier status. */
+function DroppedPanel({ call, tick, onDone }: { call: Call; tick: number; onDone: () => void }) {
+  const [rows, setRows] = useState<DropRow[] | null>(null); const [ids, setIds] = useState(''); const [reason, setReason] = useState(''); const [msg, setMsg] = useState('');
+  useEffect(() => { call<{ rows: DropRow[] }>({ action: 'listDropped' }).then((r) => r && setRows(r.rows)); }, [tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const list = ids.toUpperCase().split(/[\s,;]+/).filter(Boolean);
+  const drop = async () => {
+    if (!confirm(`Drop ${list.length} team(s) from SANKALP 2.0 (not attending)?\n\n${list.join(', ')}\n\nReason: ${reason}\n\nThey move to the dropped list and their seats become free. Their fee details stay; any refund is your decision. You can undo it.`)) return;
+    const r = await call<{ dropped: number }>({ action: 'dropTeams', teamIds: list, reason }); if (r) { setMsg(`${r.dropped} team(s) dropped.`); setIds(''); setReason(''); onDone(); }
+  };
+  const undo = async (x: DropRow) => { if (!confirm(`Undo the drop of ${x.teamId} · ${x.team}? The team goes back to "${x.from || 'Waitlisted'}".`)) return; const r = await call<{ status: string }>({ action: 'undoDrop', teamId: x.teamId }); if (r) { setMsg(`${x.teamId} is back as ${r.status}.`); onDone(); } };
+  return (
+    <div className="mt-4 rounded-2xl border-2 border-red-400/60 bg-red-500/[0.04] p-4">
+      <p className="font-display text-lg font-semibold">Dropped teams — not attending ({rows?.length ?? 0})</p>
+      <p className="mt-1 text-xs text-slate-400">A team leader can ask to drop out with a reason (Request a change → Drop out); you approve it in <b>Change requests</b>. You can also drop teams here. Dropped teams leave the shortlist and the seat count, and stay in this separate list. Undo gives back the earlier status.</p>
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+        <input value={ids} onChange={(e) => setIds(e.target.value)} placeholder="Team ID(s), e.g. SANKALP214, SANKALP233" className="min-w-[260px] flex-1 rounded-lg border border-white/15 bg-white/5 px-3 py-2" />
+        <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason (kept with the team)" className="min-w-[260px] flex-[2] rounded-lg border border-white/15 bg-white/5 px-3 py-2" />
+        <button disabled={!list.length || !reason.trim()} onClick={drop} className="btn-ghost !px-3 !py-2 text-xs disabled:opacity-40">Drop team(s)…</button>
+      </div>
+      {msg && <p className="mt-2 text-sm text-brand-cyan">{msg}</p>}
+      {!!rows?.length && <div className="mt-3 overflow-x-auto"><table className="w-full text-left text-xs"><thead className="text-slate-400"><tr><th className="py-1 pr-3">Team</th><th className="pr-3">Was</th><th className="pr-3">Reason</th><th className="pr-3">Dropped</th><th className="pr-3">Fee</th><th /></tr></thead>
+        <tbody className="divide-y divide-white/5">{rows.map((x) => <tr key={x.teamId}><td className="py-1.5 pr-3"><span className="font-mono">{x.teamId}</span> · <b>{x.team}</b><div className="text-slate-400">{x.leader} · {x.members} members</div></td><td className="pr-3">{x.from}</td><td className="pr-3">{x.reason}</td><td className="pr-3 text-slate-400">{dt(x.at)}<div>{x.by}</div></td><td className="pr-3">{x.paid ? <span className="text-amber-300">paid {rupee(x.amount)} · refund?</span> : '—'}</td><td><button onClick={() => undo(x)} className="btn-ghost !px-2 !py-1 text-[11px]">Undo</button></td></tr>)}</tbody></table></div>}
     </div>
   );
 }

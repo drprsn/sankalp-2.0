@@ -371,7 +371,7 @@ function RegistrationForm({ now }: { now: number }) {
 
 const fmtDt = (v: string) => { const d = new Date(v); return v && !isNaN(+d) ? d.toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—'; };
 type Status = { team: string; teamId: string; problem: string; status: string; paid: boolean; published: boolean; whatsapp?: string; paymentLink?: string; members: { index: number; name: string; roll: string; branch: string; change?: string }[]; modification: string; changePending?: boolean; memberNote?: string;
-  movedBack?: { at: string; closedAt: string }; payBy?: string; payLate?: boolean;
+  dropped?: { reason: string; at: string }; movedBack?: { at: string; closedAt: string }; balance?: { due: number; names: string[]; pending: boolean }; payBy?: string; payLate?: boolean;
   leader?: boolean; pptChange?: string; pptRequestOpen?: boolean; pptUploadOpen?: boolean; pptUploadUntil?: string; payState?: string; payOnSite?: boolean;
   idResubmit?: { index: number; name: string; roll: string; note: string }[]; memberChangeOpen?: boolean; consent?: Consent | null; venue?: { lab?: string; note?: string; locked?: boolean; done?: number; total?: number; waiting?: string[]; notYet?: boolean } | null;
   waitlistPosition?: number; rank?: number; rankOf?: number; marks?: { total: number; max: number; criteria: { label: string; max: number; score: number | null }[] | null } };
@@ -397,7 +397,8 @@ function TeamDesk() {
   const [ppt, setPpt] = useState<File | null>(null);
   const [id, setId] = useState(''); const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false); const [res, setRes] = useState<Status | null>(null); const [err, setErr] = useState(''); const [msg, setMsg] = useState('');
-  const [type, setType] = useState<'name' | 'member' | 'remove' | 'multi'>('name');
+  const [type, setType] = useState<'name' | 'member' | 'remove' | 'multi' | 'add' | 'drop'>('name');
+  const [adds, setAdds] = useState<Member[]>([blank()]);
   const [clash, setClash] = useState<Record<number, string>>({});
   const [acts, setActs] = useState<Record<number, 'keep' | 'remove' | 'replace'>>({}); const [news, setNews] = useState<Record<number, Member>>({});
   // The highlighted banner above (“Team member change? Click here”) opens a tab of this box.
@@ -414,6 +415,9 @@ function TeamDesk() {
     if (type === 'name' && !newName.trim()) { setErr('Enter the new team name'); return; }
     if (type === 'member') { if (!idx) { setErr('Choose the member to replace'); return; } const e = memberError(nm, 'New member'); if (e) { setErr(e); return; } }
     if (type === 'remove' && !idx) { setErr('Choose the member to remove'); return; }
+    if (type === 'drop' && reason.trim().length < 10) { setErr('Write the reason for not attending in a few words'); return; }
+    if (type === 'drop' && !confirm('Drop your team from SANKALP 2.0? Your team will not attend the hackathon. The organisers decide on your request.')) return;
+    if (type === 'add') { for (let i = 0; i < adds.length; i++) { const e = memberError(adds[i], 'New member ' + (i + 1)); if (e) { setErr(e); return; } if (clash[100 + i]) { setErr(clash[100 + i]); return; } } }
     const bad = type === 'member' ? clash[0] : type === 'multi' ? Object.entries(clash).find(([k, v]) => v && Number(k) > 0 && acts[Number(k)] === 'replace')?.[1] : '';
     if (bad) { setErr(bad); return; }
     const picked = Object.entries(acts).filter(([, a]) => a !== 'keep').map(([i, a]) => ({ i: Number(i), a }));
@@ -427,7 +431,8 @@ function TeamDesk() {
     try {
       const changes = type === 'multi' ? await Promise.all(picked.map(async (x) => (x.a === 'remove' ? { memberIndex: x.i, action: 'remove' }
         : { memberIndex: x.i, action: 'replace', member: { ...news[x.i], idCard: undefined }, idCard: await prepareIdCard(news[x.i].idCard!) }))) : undefined;
-      const r = await api<{ requestId: string }>({ action: 'requestChange', teamId: id.trim(), email: email.trim(), type, reason, newName, changes,
+      const addList = type === 'add' ? await Promise.all(adds.map(async (m) => ({ member: { ...m, idCard: undefined }, idCard: await prepareIdCard(m.idCard!) }))) : undefined;
+      const r = await api<{ requestId: string }>({ action: 'requestChange', teamId: id.trim(), email: email.trim(), type, reason, newName, changes, adds: addList,
         memberIndex: idx, member: { ...nm, idCard: undefined }, idCard: type === 'member' && nm.idCard ? await prepareIdCard(nm.idCard) : undefined });
       if (!r.ok) throw new Error(r.error);
       setMsg(`Request ${r.requestId} sent. All members get an email; the change applies only after approval.`); setRes(null);
@@ -450,7 +455,7 @@ function TeamDesk() {
       setMsg(`New PPT uploaded (${r.at}). It replaced the earlier PPT, which has been deleted. All members get an email.`); setRes(null); setPpt(null); }
     catch (e) { setErr(e instanceof Error && e.message ? e.message : 'Could not upload. Try again.'); } finally { setBusy(false); }
   };
-  const tone: Record<string, string> = { Shortlisted: 'text-brand-lime', Waitlisted: 'text-amber-300', 'Not shortlisted': 'text-slate-300' };
+  const tone: Record<string, string> = { Shortlisted: 'text-brand-lime', Waitlisted: 'text-amber-300', 'Not shortlisted': 'text-slate-300', Dropped: 'text-red-400' };
 
   return (
     <div>
@@ -474,13 +479,15 @@ function TeamDesk() {
           <p className="text-xs uppercase tracking-wider text-slate-400">{res.teamId} · {res.problem}</p>
           <p className="mt-1 font-display text-lg font-semibold">{res.team}</p>
           <p className="mt-1 text-xs text-slate-400">{res.members.map((m, i) => <span key={m.index}>{i ? ' · ' : ''}{m.name}{m.change ? <span className="ml-1 text-amber-400">({m.change})</span> : null}</span>)}</p>
-          <p className={`mt-3 font-display text-2xl font-bold ${tone[res.status] ?? 'text-brand-cyan'}`}>{res.published ? res.status : 'Registration received'}</p>
+          <p className={`mt-3 font-display text-2xl font-bold ${tone[res.status] ?? 'text-brand-cyan'}`}>{res.published || res.status === 'Dropped' ? res.status : 'Registration received'}</p>
           {!res.published && <p className="mt-1 text-sm text-slate-400">{PUBLIC.resultsOut ? <>Round 1 results are out. See the <a href="#results" className="font-semibold text-brand-cyan underline">Results</a> section; the team leader also gets the result by email.</> : <>Results appear here on {fmtDay(EVENT.resultsPublishAt)}.</>}</p>}
           {res.status === 'Shortlisted' && <p className="mt-2 text-sm text-slate-300">{res.paid ? '✓ Fee received — your registration and seat for SANKALP 2.0 are confirmed.' : res.payState === 'pending' ? 'Payment details received — waiting for verification. The WhatsApp group link comes with the receipt.' : 'Your registration and seat are confirmed only after the fee is paid. The WhatsApp group link is shared after the payment is checked.'}</p>}
           {res.published && !!res.rank && <p className="mt-2 text-sm text-slate-300">Round 1 rank: <b className="text-white">{res.rank}</b>{res.rankOf ? <> of {res.rankOf} teams</> : null}</p>}
           {res.status === 'Shortlisted' && !res.paid && res.payState !== 'pending' && res.payBy && (res.payLate
             ? <p className="mt-2 rounded-xl border-2 border-red-500 bg-red-500/10 p-3 text-sm font-semibold text-red-300">The last date to pay ({fmtDt(res.payBy)}) is over and the fee is not received. Your team will be moved to the waitlist. If you already paid, contact the help desk with the transaction ID now.</p>
             : <p className="mt-2 text-sm text-slate-300">Last date to pay: <b className="text-white">{fmtDt(res.payBy)}</b></p>)}
+          {res.dropped && <p className="mt-2 rounded-xl border-2 border-red-500 bg-red-500/10 p-3 text-sm text-red-200"><b>Your team has dropped out of SANKALP 2.0</b> (not attending){res.dropped.reason ? ` — reason: ${res.dropped.reason}` : ''}. If this is a mistake, contact the help desk.</p>}
+          {res.balance && res.balance.due > 0 && <p className="mt-2 rounded-xl border-2 border-amber-400 bg-amber-300/10 p-3 text-sm text-amber-100"><b>Balance fee ₹{res.balance.due} pending</b> for the added member{res.balance.names.length === 1 ? '' : 's'}{res.balance.names.length ? `: ${res.balance.names.join(', ')}` : ''}. {res.balance.pending ? 'Your balance payment is waiting for verification.' : 'Pay it on the Pay fee page with your Team ID. The added members’ seats are confirmed after this payment is checked.'}</p>}
           {res.movedBack && <p className="mt-2 rounded-xl border-2 border-red-500 bg-red-500/10 p-3 text-sm text-red-300"><b>Moved to the waitlist — fee not paid on time.</b> The last date to pay was {fmtDt(res.movedBack.closedAt)}. Your team was moved to the end of the waitlist on {fmtDt(res.movedBack.at)} and the seat went to the next team in the order of Round 1 marks. Payment is closed for your team. If a seat is offered to your team again, the team leader will get an email.</p>}
           {res.published && res.status === 'Waitlisted' && !!res.waitlistPosition && <p className="mt-2 text-sm text-slate-300">Waitlist position: <b className="text-white">{res.waitlistPosition}</b>. Seats that become free go to waitlisted teams in this order.</p>}
           {res.marks && <Marks m={res.marks} />}
@@ -508,9 +515,28 @@ function TeamDesk() {
           {res.memberChangeOpen === false ? <p className="text-sm text-amber-300">Change requests are closed now.</p> : res.changePending ? <p className="text-sm text-amber-300">Your team has a change request waiting for approval ({res.modification}). You can raise another one after it is decided.</p> : !res.leader ? <p className="text-sm text-amber-300">Only the team leader can raise a change request. Use the team leader’s email.</p> : (
             <>
               <div className="flex gap-2 text-xs">
-                {([['name', 'Change team name'], ['member', 'Replace a member'], ['remove', 'Remove a member'], ['multi', 'Several members']] as const).map(([k, l]) => <button key={k} onClick={() => setType(k)} className={`flex-1 rounded-xl border px-3 py-2 font-semibold ${type === k ? 'border-brand-cyan bg-brand-cyan/10 text-white' : 'border-white/15 text-slate-300'}`}>{l}</button>)}
+                {([['name', 'Change team name'], ['member', 'Replace a member'], ['remove', 'Remove a member'], ['multi', 'Several members'], ...(res.status === 'Shortlisted' && res.members.length < 4 ? [['add', 'Add members']] as const : []), ...(res.status !== 'Dropped' ? [['drop', 'Drop out (not attending)']] as const : [])] as const).map(([k, l]) => <button key={k} onClick={() => setType(k)} className={`flex-1 rounded-xl border px-3 py-2 font-semibold ${type === k ? 'border-brand-cyan bg-brand-cyan/10 text-white' : 'border-white/15 text-slate-300'}`}>{l}</button>)}
               </div>
-              {type === 'multi' ? (
+              {type === 'drop' ? (
+                <div className="rounded-xl border-2 border-red-400/60 bg-red-500/10 p-3 text-sm text-red-100">
+                  <p className="font-semibold">Drop out — your team will not attend SANKALP 2.0</p>
+                  <p className="mt-1 text-red-100/90">Write the reason below and send. The organisers decide on it. After approval your team is moved to the list of dropped teams and its seat goes to the next team.{res.paid ? ' Your team has paid: any refund is the organisers’ decision.' : ''} If you change your mind, contact the help desk.</p>
+                </div>
+              ) : type === 'add' ? (
+                <div className="space-y-3">
+                  <p className="text-xs text-slate-400">Your team has <b className="text-white">{res.members.length}</b> members, so <b className="text-white">{4 - res.members.length}</b> place(s) are free. A new member must not be in any other team (for example, a student removed from another team can join). Nothing changes until the organisers approve.</p>
+                  {res.paid && <p className="rounded-xl border border-amber-300/40 bg-amber-300/10 p-3 text-sm text-amber-200">Your team has already paid. After approval, the <b>balance fee of ₹{(Number(EVENT.feePerParticipant) || 600) * adds.length}</b> ({adds.length} × ₹{Number(EVENT.feePerParticipant) || 600}) is to be paid on the <b>Pay fee</b> page with your Team ID. The team leader gets an email.</p>}
+                  <div className="flex items-center gap-2 text-xs text-slate-300">Members to add:
+                    {Array.from({ length: 4 - res.members.length }, (_, i) => i + 1).map((n) => <button key={n} type="button" onClick={() => setAdds((a) => Array.from({ length: n }, (_, i) => a[i] ?? blank()))} className={`rounded-lg border px-3 py-1 font-semibold ${adds.length === n ? 'border-brand-yellow bg-brand-yellow/20 text-white' : 'border-white/15'}`}>{n}</button>)}
+                  </div>
+                  {adds.map((m, i) => (
+                    <div key={i} className="rounded-xl border border-white/10 p-3">
+                      <MemberFields m={m} who={'New member ' + (i + 1)} set={(k, v) => setAdds((a) => a.map((x, j) => (j === i ? { ...x, [k]: v } : x)))} />
+                      <ClashCheck teamId={id} email={email} m={m} onReason={(w) => setClash((c) => ({ ...c, [100 + i]: w }))} />
+                    </div>
+                  ))}
+                </div>
+              ) : type === 'multi' ? (
                 <div className="space-y-3">
                   <p className="text-xs text-slate-400">Choose what to do for each member, all in one request. The leader stays. At least 2 members must remain in the team.</p>
                   {res.members.filter((m) => m.index > 1).map((m) => {

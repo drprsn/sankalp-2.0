@@ -9,8 +9,8 @@ import { Reveal, SectionHead } from '../components/ui';
 import { inputCls } from './Register';
 import { Qr, qrSharp } from '../components/Qr';
 
-type Team = { teamId: string; team: string; leader: string; members: number; fee: number; amount: number; state: 'paid' | 'pending' | 'rejected' | 'unpaid'; note: string; closed?: string; payBy?: string; lateRequest?: string; upi?: string };
-type Done = { state: 'paid' | 'pending'; receiptNo?: string };
+type Team = { teamId: string; team: string; leader: string; members: number; fee: number; amount: number; state: 'paid' | 'pending' | 'rejected' | 'unpaid' | 'balance' | 'balancePending'; note: string; addedNames?: string[]; paidMembers?: number; totalMembers?: number; closed?: string; payBy?: string; lateRequest?: string; upi?: string };
+type Done = { state: 'paid' | 'pending' | 'balancePending'; receiptNo?: string };
 
 const rupee = (n: number) => '₹' + Number(n).toLocaleString('en-IN');
 const when = (iso: string) => { const d = new Date(iso); return isNaN(+d) ? iso : d.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }); };
@@ -127,9 +127,10 @@ function PayDesk() {
             <p className="mt-1 font-display text-xl font-semibold">{team.team}</p>
             <dl className="mt-3 grid grid-cols-2 gap-y-2 text-sm">
               <dt className="text-slate-400">Team leader</dt><dd className="font-semibold">{team.leader}</dd>
-              <dt className="text-slate-400">Members</dt><dd className="font-semibold">{team.members} × {rupee(team.fee)}</dd>
-              <dt className="text-slate-400">Amount to pay</dt><dd className="font-display text-2xl font-bold text-brand-lime">{rupee(team.amount)}</dd>
+              <dt className="text-slate-400">{team.state === 'balance' || team.state === 'balancePending' ? 'Added members' : 'Members'}</dt><dd className="font-semibold">{team.members} × {rupee(team.fee)}</dd>
+              <dt className="text-slate-400">{team.state === 'balance' || team.state === 'balancePending' ? 'Balance to pay' : 'Amount to pay'}</dt><dd className="font-display text-2xl font-bold text-brand-lime">{rupee(team.amount)}</dd>
             </dl>
+            {(team.state === 'balance' || team.state === 'balancePending') && <p className="mt-4 rounded-xl border-2 border-amber-400 bg-amber-300/10 p-3 text-sm text-amber-100">Your team already paid for {team.paidMembers} member{team.paidMembers === 1 ? '' : 's'}. New member{(team.addedNames?.length ?? 0) === 1 ? '' : 's'} added with the organisers’ approval: <b>{team.addedNames?.join(', ')}</b>. {team.state === 'balance' ? <>Pay only the <b>balance {rupee(team.amount)}</b> now.</> : <>Your balance payment is <b>waiting for verification</b>.</>}{team.note && team.state === 'balance' ? <span className="mt-1 block text-red-200">The last balance payment could not be verified: {team.note}</span> : null}</p>}
             {team.state === 'paid' && <p className="mt-4 flex items-center gap-2 rounded-xl bg-brand-lime/10 p-3 text-sm text-brand-lime"><CheckCircle2 size={16} /> Payment verified — your team is marked paid. The confirmation email (receipt + WhatsApp group link) is sent to the team leader.</p>}
             {team.state === 'pending' && <p className="mt-4 flex items-center gap-2 rounded-xl bg-amber-300/10 p-3 text-sm text-amber-200"><Clock size={16} /> Payment details received — waiting for verification by the organisers. The confirmation email comes after verification.</p>}
             {team.state === 'rejected' && <p className="mt-4 flex items-start gap-2 rounded-xl bg-red-400/10 p-3 text-sm text-red-200"><AlertCircle size={16} className="mt-0.5 shrink-0" /> The last payment could not be verified{team.note ? `: ${team.note}` : ''}. Check your payment app and submit the correct transaction ID below.</p>}
@@ -144,7 +145,11 @@ function PayDesk() {
       <div className="card">
         {done ? (
           <motion.div initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} className="text-center">
-            {done.state === 'paid' ? <>
+            {done.state === 'balancePending' ? <>
+              <Clock size={44} className="mx-auto text-amber-300" />
+              <p className="mt-3 font-display text-2xl font-bold">Balance submitted for verification</p>
+              <p className="mt-1 text-sm text-slate-300">Thank you. The organisers will check the balance payment with the account statement. After that, the seats of the added members are confirmed.</p>
+            </> : done.state === 'paid' ? <>
               <CheckCircle2 size={44} className="mx-auto text-brand-lime" />
               <p className="mt-3 font-display text-2xl font-bold">Already marked paid</p>
               <p className="mt-1 text-sm text-slate-300">Your team’s payment is verified (receipt <b className="font-mono">{done.receiptNo}</b>). The confirmation email with the WhatsApp group link is sent to the team leader.</p>
@@ -203,6 +208,7 @@ function PayDesk() {
             <div className="mt-6 flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-yellow text-ink"><Receipt size={18} /></span><p className="font-display text-lg font-semibold">3 · Enter the transaction ID</p></div>
             {!team ? <p className="mt-3 text-sm text-slate-400">Find your team in step 1 first.</p>
               : team.state === 'paid' ? <><p className="mt-3 text-sm text-slate-400">Nothing more to pay for {team.teamId}.</p><NextStep /></>
+              : team.state === 'balancePending' ? <p className="mt-3 text-sm text-slate-400">Nothing more to do here for {team.teamId}. The balance payment is waiting for verification.</p>
               : team.state === 'pending' ? <p className="mt-3 text-sm text-slate-400">Nothing more to do here for {team.teamId}. Once the payment is verified, the next step is the consent form.</p>
               : team.closed ? <p className="mt-3 text-sm text-slate-400">Payment is closed for this team.</p> : (
               <div className="mt-4 space-y-3">
