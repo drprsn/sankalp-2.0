@@ -85,6 +85,8 @@ export const EVENT = {
   paymentAllowWaitlisted: false as boolean | string,
   // One-time PPT re-upload after admin approval
   pptChangeEnabled: true as boolean | string,
+  // Team leaders may ask to drop out (email OTP + admin approval)
+  dropEnabled: false as boolean | string,
   pptChangeCloseAt: '2026-12-19T23:59:59+05:30',
   pptUploadCloseAt: '2026-12-20T09:00:00+05:30',
 };

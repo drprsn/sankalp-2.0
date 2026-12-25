@@ -495,6 +495,7 @@ const GROUPS: { title: string; fields: FieldDef[] }[] = [
   ] },
   { title: 'Consent forms (students of paid teams)', fields: [
     { k: 'consentEnabled', l: 'Students can fill in and upload the consent form on the website', type: 'bool' },
+    { k: 'dropEnabled', l: 'Team leaders can ask to drop out (not attending) — confirmed by a code sent to the leader’s email; you approve in Change requests', type: 'bool' },
     { k: 'venueTeams', l: 'Teams see their lab on Team status (only after every member’s consent form is verified)', type: 'bool', hint: 'Until all members of a team are verified (hostellers: hostel undertaking received), Team status shows a lock with “2 of 4 done” and who is pending.' },
     { k: 'consentParentEdit', l: 'Students can correct their parent / guardian details after submitting', type: 'bool', hint: 'Team status shows “Correct parent details”. The consent team sees “(parent details changed by the student)”. If a number is wrong and you want a new signed form, reject the form with the reason instead.' },
     { k: 'consentDueAt', l: 'Last date to upload the consent form', type: 'datetime' },

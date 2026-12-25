@@ -618,6 +618,33 @@ function dropTeam_(r, reason, by) {
   setCell_(SH.REG, REG_HEADERS, r._row, 'Status', 'Dropped'); r['Status'] = 'Dropped';
   bust_(); return d;
 }
+/** Drop-out OTP: a 6-digit code mailed to the team leader, valid for 10 minutes, 5 tries, one new code a minute. Only its hash is stored. */
+function dropOtp_(b) {
+  const s = settings_(); if (!truthy_(s.dropEnabled)) return { ok: false, error: 'Dropping out is not open right now. Please contact the help desk.' };
+  const r = findTeam_(b.teamId, b.email);
+  if (!r || String(r['M1 Email']).toLowerCase() !== clean_(b.email, 120).toLowerCase()) return { ok: false, error: 'Only the team leader can do this. Enter the Team ID and the team leader’s email.' };
+  if (r['Status'] === 'Dropped') return { ok: false, error: 'Your team is already marked as dropped.' };
+  const c = CacheService.getScriptCache(); const key = 'dotp:' + r['Team ID'];
+  let o = {}; try { o = JSON.parse(c.get(key) || '{}'); } catch (e) { o = {}; }
+  if (o.sent && now_() - o.sent < 60000) return { ok: false, error: 'A code was sent less than a minute ago. Please check the leader’s mailbox (and spam), or try again in a minute.' };
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  c.put(key, JSON.stringify({ h: hash_(r['Team ID'], code), exp: now_() + 600000, tries: 0, sent: now_() }), 900);
+  const to = String(r['M1 Email']);
+  mail_(to, 'SANKALP 2.0 — Code to confirm drop out · ' + r['Team ID'], 'Confirm drop out',
+    '<p>Dear team leader,</p><p>Someone asked to <b>drop team ' + esc_(r['Team ID']) + ' · ' + esc_(r['Team name']) + '</b> from SANKALP 2.0 (not attending). If this was you, enter this code on the website:</p>' +
+    '<p style="font-size:30px;font-weight:700;letter-spacing:8px;margin:18px 0">' + code + '</p><p>The code works for <b>10 minutes</b>. After you send the request, the organisers decide on it.</p>' +
+    '<p>If you did <b>not</b> ask for this, ignore this email — nothing changes without this code.</p>');
+  const at = to.indexOf('@'); return { ok: true, sentTo: to.slice(0, Math.min(2, at)) + '•••' + to.slice(at) };
+}
+/** Checks the drop-out OTP. Returns an error text, or '' when the code is right (the code is then used up). */
+function dropOtpCheck_(r, otp) {
+  const c = CacheService.getScriptCache(); const key = 'dotp:' + r['Team ID'];
+  let o = null; try { o = JSON.parse(c.get(key) || 'null'); } catch (e) { o = null; }
+  if (!o || !o.h || now_() > o.exp) return 'Get the code first: click “Send code to leader’s email”. A code works for 10 minutes.';
+  if (o.tries >= 5) return 'Too many wrong codes. Please ask for a new code.';
+  if (hash_(r['Team ID'], String(otp || '').trim()) !== o.h) { o.tries++; c.put(key, JSON.stringify(o), 900); return 'The code is not correct. ' + (5 - o.tries) + ' tries left.'; }
+  c.remove(key); return '';
+}
 /** Admin: drop chosen teams with a reason. */
 function adminDrop_(b) {
   const ids = (Array.isArray(b.teamIds) ? b.teamIds : []).map(String); const reason = clean_(b.reason, 300);
@@ -853,6 +880,7 @@ function doPost(e) {
     if (a === 'register') { lock.waitLock(25000); return out_(register_(b)); }
     if (a === 'requestChange') { lock.waitLock(25000); return out_(requestChange_(b)); }
     if (a === 'checkNewMember') return out_(checkNewMember_(b));
+    if (a === 'dropOtp') { lock.waitLock(20000); return out_(dropOtp_(b)); }
     if (a === 'requestPpt') { lock.waitLock(25000); return out_(requestPpt_(b)); }
     if (a === 'uploadPpt') { lock.waitLock(25000); return out_(uploadPpt_(b)); }
     if (a === 'paySubmit') { lock.waitLock(25000); return out_(paySubmit_(b)); }
@@ -1220,8 +1248,10 @@ function requestChange_(b) {
     changes.forEach((c) => { if (c._id) { c.newMember.idCard = saveFile_(folder, c._id, r['Team ID'] + '_ID_change_' + c.newMember.roll, ['jpg', 'jpeg', 'png', 'webp', 'pdf'], MAX_ID_MB).getUrl(); delete c._id; } });
     details = { changes };
   } else if (b.type === 'drop') {
+    if (!truthy_(s.dropEnabled)) return { ok: false, error: 'Dropping out is not open right now. Please contact the help desk.' };
     if (r['Status'] === 'Dropped') return { ok: false, error: 'Your team is already marked as dropped.' };
     if (reason.length < 10) return { ok: false, error: 'Please write the reason for not attending in a few words.' };
+    const ov = dropOtpCheck_(r, b.otp); if (ov) return { ok: false, error: ov };
     details = { from: r['Status'] || 'Submitted', paid: isPaid_(r), members: members_(r).length };
   } else if (b.type === 'add') {
     if (r['Status'] !== 'Shortlisted' || payOf_(r).offerPending) return { ok: false, error: 'Only a shortlisted team can add members.' };
