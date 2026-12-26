@@ -347,11 +347,11 @@ function SeatsPanel({ call, saveKey, cfg, tick, onDone }: { call: Call; saveKey:
   const [d, setD] = useState<PayData | null>(null); const [n, setN] = useState(0); const [hours, setHours] = useState(48); const [msg, setMsg] = useState('');
   const [pv, setPv] = useState<{ key: 'seatReleased' | 'promoted' | 'balanceDue'; ids: string[]; mailOnly?: boolean } | null>(null); const [wl, setWl] = useState<Pay[]>([]);
   const [autoN, setAutoN] = useState<string>(''); const [autoH, setAutoH] = useState<string>('');
-  const [capIn, setCapIn] = useState(''); const [sel, setSel] = useState<Record<string, boolean>>({}); const [touched, setTouched] = useState(false);
+  const [capIn, setCapIn] = useState(''); const [shareL, setShareL] = useState<{ desk?: boolean; crew?: boolean }>({}); const [sel, setSel] = useState<Record<string, boolean>>({}); const [touched, setTouched] = useState(false);
   const [mode, setMode] = useState<'hours' | 'date'>('date'); const [until, setUntil] = useState(''); const [tieOk, setTieOk] = useState('');
   const [ext, setExt] = useState<Record<string, boolean>>({}); const [extUntil, setExtUntil] = useState('');
   useEffect(() => {
-    call<PayData>({ action: 'listPayments' }).then((r) => { if (r) { setD(r); setWl(r.rows.filter((x) => x.status === 'Waitlisted').sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9))); } });
+    call<PayData>({ action: 'listPayments' }).then((r) => { if (r) { setD(r); setShareL({}); setWl(r.rows.filter((x) => x.status === 'Waitlisted').sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9))); } });
   }, [tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const sl = (d?.rows ?? []).filter((r) => r.status === 'Shortlisted');
   const unpaid = sl.filter((r) => !r.paid && r.state !== 'pending' && !r.windowOpen && !r.offerPending);
@@ -506,8 +506,8 @@ function SeatsPanel({ call, saveKey, cfg, tick, onDone }: { call: Call; saveKey:
       {d.moves && <div className="mt-5 border-t-2 border-ink/10 pt-4">
         <div className="flex flex-wrap items-center gap-3">
           <p className="mr-auto font-display text-lg font-semibold">Dropped and moved teams</p>
-          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={!!d.share?.desk} onChange={(e) => saveAuto({ movesDesk: e.target.checked })} /> Show to the help desk (/desk)</label>
-          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={!!d.share?.crew} onChange={(e) => saveAuto({ movesCrew: e.target.checked })} /> Show to the student crew (/crew)</label>
+          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={shareL.desk ?? !!d.share?.desk} onChange={(e) => { const v = e.target.checked; setShareL({ ...shareL, desk: v }); saveAuto({ movesDesk: v }).then(() => setMsg(v ? 'Saved: the help desk now sees these lists (they press Refresh).' : 'Saved: hidden from the help desk.')); }} /> Show to the help desk (/desk)</label>
+          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={shareL.crew ?? !!d.share?.crew} onChange={(e) => { const v = e.target.checked; setShareL({ ...shareL, crew: v }); saveAuto({ movesCrew: v }).then(() => setMsg(v ? 'Saved: the student crew now sees these lists (they press Refresh).' : 'Saved: hidden from the student crew.')); }} /> Show to the student crew (/crew)</label>
         </div>
         <p className="mt-1 text-xs text-slate-600">The help desk and the crew see these lists only when ticked, without the reasons for dropping, and without offers whose email you have not sent yet.</p>
         <div className="mt-3"><MovesView m={d.moves} admin /></div>
