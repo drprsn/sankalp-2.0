@@ -46,6 +46,7 @@ export function OverviewTab({ call, onGo }: { call: Call; onGo: (tab: string) =>
     ['Shortlisted', sl.teams, `${sl.students} students`, 'regs'],
     ['Waitlisted', d.statuses['Waitlisted']?.teams ?? 0, `${d.statuses['Waitlisted']?.students ?? 0} students`, 'regs'],
     ['Dropped · not attending', d.statuses['Dropped']?.teams ?? 0, `${d.statuses['Dropped']?.students ?? 0} students`, 'payments'],
+    ['Moved to waitlist · fee not paid in time', d.statuses['Moved back']?.teams ?? 0, `${d.statuses['Moved back']?.students ?? 0} students`, 'payments'],
     ['Fee paid · seat confirmed', d.pays.paid, `${d.pays.paidStudents} students · ${rupee(d.pays.amount)}`, 'payments'],
     ['Payments to verify', d.pays.pending, `${d.pays.unpaidShortlisted} shortlisted not paid`, 'payments'],
     ['Change requests pending', Object.values(d.requests).reduce((a, b) => a + b, 0), Object.entries(d.requests).map(([k, v]) => `${k}: ${v}`).join(' · ') || 'none', 'requests'],

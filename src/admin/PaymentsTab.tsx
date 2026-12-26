@@ -398,7 +398,7 @@ function SeatsPanel({ call, saveKey, cfg, tick, onDone }: { call: Call; saveKey:
     if (r) { setMsg(`${r.released} seat(s) released${email ? ' and the leaders emailed' : ''}.${r.skipped.length ? ` Skipped: ${r.skipped.join(', ')}` : ''} Now offer the free seats to the waitlist.`); setTouched(false); onDone(); }
   };
   const promote = async () => {
-    const r = await call<{ promoted: number; payBy: string; mail: { sent: number } | null }>({ action: 'promoteWaitlist', teamIds: next.map((x) => x.teamId), ...byArg(), email: true });
+    const r = await call<{ promoted: number; payBy: string; mail: { sent: number } | null }>({ action: 'promoteWaitlist', teamIds: next.map((x) => x.teamId), ...byArg(), email: true, fcfs: sum(next) > free });
     if (r) { setMsg(`${r.promoted} team(s) moved from the waitlist to Shortlisted; they can pay until ${dt(r.payBy)}. Emails sent: ${r.mail?.sent ?? 0}.`); setTouched(false); onDone(); }
   };
   const Box = ({ l, t, st, tone2 }: { l: string; t: number; st: number; tone2: string }) => (
@@ -500,9 +500,9 @@ function SeatsPanel({ call, saveKey, cfg, tick, onDone }: { call: Call; saveKey:
         </div>
       </div>
       {msg && <p className="mt-3 text-sm text-green-700">{msg}</p>}
-      {pv && <SendPreviewModal fresh call={call} saveKey={saveKey} note={pv.key === 'promoted' ? `These teams are moved from the waitlist to the shortlist and can pay ${pv.mailOnly && mode !== 'date' ? `${auto.hours} hours from now` : byText}. They show in the shortlist on the website after this email. The preview shows this last date.` : pv.key === 'balanceDue' ? 'Balance fee email to the team leader and the added member(s) of each team: the balance amount to pay on the website; the added member\'s seat and the team\'s lab are confirmed only after it is paid.' : 'These teams are moved to the end of the waitlist.'}
+      {pv && <SendPreviewModal fresh call={call} saveKey={saveKey} note={pv.key === 'promoted' ? `These teams are moved from the waitlist to the shortlist and can pay ${pv.mailOnly && mode !== 'date' ? `${auto.hours} hours from now` : byText}. They show in the shortlist on the website after this email. The preview shows this last date.${!pv.mailOnly && sum(next) > free ? ' These teams have more students than the free seats, so the email clearly says seats go first come, first served.' : ''}` : pv.key === 'balanceDue' ? 'Balance fee email to the team leader and the added member(s) of each team: the balance amount to pay on the website; the added member\'s seat and the team\'s lab are confirmed only after it is paid.' : 'These teams are moved to the end of the waitlist.'}
         items={[{ key: pv.key, count: pv.ids.length, teamIds: pv.ids }]}
-        extra={pv.key === 'promoted' ? { payBy: mode === 'date' && until ? iso(until) : new Date(Date.now() + (pv.mailOnly ? auto.hours : hours) * 3600000).toISOString() } : undefined}
+        extra={pv.key === 'promoted' ? { payBy: mode === 'date' && until ? iso(until) : new Date(Date.now() + (pv.mailOnly ? auto.hours : hours) * 3600000).toISOString(), ...(!pv.mailOnly && sum(next) > free ? { fcfs: true } : {}) } : undefined}
         onClose={(go) => { const x = pv; setPv(null); if (!go) return; if (x.mailOnly) sendOnly(x.key, x.ids); else if (x.key === 'promoted') promote(); else release(true); }} />}
       {pv === null && cfg && null}
       {d.moves && <div className="mt-5 border-t-2 border-ink/10 pt-4">
