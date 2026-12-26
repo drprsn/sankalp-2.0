@@ -3,7 +3,11 @@ export type Workshop = {
   title: string; tagline?: string; by?: string; status?: string; date?: string; time?: string; duration?: string; venue?: string; mode?: string;
   speaker?: string; speakerRole?: string; audience?: string; note?: string; fee?: string; seats?: string; prize?: string;
   about?: string; topics?: string[]; brochure?: string; pages?: string[]; poster?: string; register?: string; contact?: string; link?: string; hidden?: boolean; highlight?: boolean;
+  whyTitle?: string; why?: string[];
 };
+/** Workshop speakers / resource persons, shown only in the Workshop section. Admin → Content → Workshop speakers. */
+export type WorkshopSpeaker = { name: string; photo?: string; role?: string; org?: string; topic?: string; bio?: string; link?: string; hidden?: boolean };
+export const WORKSHOP_SPEAKERS: WorkshopSpeaker[] = [];
 export const WORKSHOPS: Workshop[] = [{
   title: 'GLITCH — Design Beyond Limits',
   tagline: 'Think beyond pixels. Break it. Rebuild it. Win it.',
@@ -18,4 +22,11 @@ export const WORKSHOPS: Workshop[] = [{
   brochure: '/workshop/glitch-brochure.pdf',
   pages: ['/workshop/glitch-1.webp', '/workshop/glitch-2.webp', '/workshop/glitch-3.webp', '/workshop/glitch-4.webp'],
   link: 'https://danddev.com', contact: '#GlitchMVGR · @danddev', highlight: true,
+  whyTitle: 'Why this workshop?',
+  why: [
+    'Your idea wins only if people can use it — great UX is what judges notice first.',
+    'Learn the tricks designers use to turn a messy screen into one users love, in just 2 hours.',
+    'Use AI the smart way: make it design with you, not for you — and beat “AI slop”.',
+    'Battle live, design live, and take home gifts — then use it all in your own hackathon project the same night.',
+  ],
 }];

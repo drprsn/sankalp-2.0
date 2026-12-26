@@ -31,13 +31,16 @@ export const SCHEMAS: Record<string, Schema> = {
     { k: 'detail', l: 'Detail (optional)', t: 'long', wide: true }, { k: 'highlight', l: 'Highlight this date', t: 'bool' }] },
   partners: { kind: 'objects', itemLabel: 'partner', title: (x) => s(x, 'name'), fields: [
     { k: 'name', l: 'Name' }, { k: 'note', l: 'Note (e.g. Collaboration partner)' }, { k: 'logo', l: 'Logo', t: 'image', wide: true }, { k: 'href', l: 'Website link', t: 'link', wide: true }] },
+  workshopSpeakers: { kind: 'objects', itemLabel: 'speaker', title: (x) => `${s(x, 'name')}${s(x, 'org') ? ' · ' + s(x, 'org') : ''}${x.hidden ? ' (hidden)' : ''}`, fields: [
+    { k: 'name', l: 'Name' }, { k: 'photo', l: 'Photo', t: 'image' }, { k: 'role', l: 'Designation', ph: 'e.g. Product Designer' }, { k: 'org', l: 'Organisation', ph: 'e.g. D&Dev' },
+    { k: 'topic', l: 'Session / topic (optional)', wide: true }, { k: 'bio', l: 'Short note', t: 'long', wide: true }, { k: 'link', l: 'Profile link (optional)', t: 'link', wide: true }, { k: 'hidden', l: 'Hide', t: 'bool' }] },
   workshops: { kind: 'objects', itemLabel: 'workshop', title: (x) => `${s(x, 'title')}${x.hidden ? ' (hidden)' : ''}`, fields: [
     { k: 'title', l: 'Workshop title', wide: true }, { k: 'tagline', l: 'Tagline', wide: true }, { k: 'by', l: 'Presented by', ph: 'e.g. D&Dev and MVGR present' },
     { k: 'status', l: 'Status', t: 'select', opts: ['Part of the hackathon', 'Upcoming', 'Completed'], free: true }, { k: 'duration', l: 'Duration', ph: 'e.g. 2 hours, inside the 24 hours' },
     { k: 'mode', l: 'Mode', t: 'select', opts: ['Offline', 'Online', 'Hybrid'], free: true }, { k: 'date', l: 'Date(s)', ph: 'e.g. 6 – 7 January 2027' }, { k: 'time', l: 'Time', ph: 'e.g. 10:00 AM – 4:00 PM' },
     { k: 'venue', l: 'Venue', ph: 'e.g. Seminar Hall, CSE Block' }, { k: 'fee', l: 'Fee', ph: 'e.g. Free for SANKALP teams' }, { k: 'speaker', l: 'Resource person' }, { k: 'speakerRole', l: 'Designation / organisation' },
     { k: 'audience', l: 'Who attends', ph: 'e.g. All paid and confirmed participants' }, { k: 'prize', l: 'Prizes / gifts (optional)' }, { k: 'contact', l: 'Link text (e.g. @handle)' }, { k: 'link', l: 'Link (optional)', t: 'link' },
-    { k: 'note', l: 'Highlighted note', t: 'long', wide: true },
+    { k: 'note', l: 'Highlighted note', t: 'long', wide: true }, { k: 'whyTitle', l: '“Why” heading', ph: 'Why this workshop?' }, { k: 'why', l: 'Why attend — short exciting lines', t: 'list', wide: true, ph: 'One line' },
     { k: 'about', l: 'About the workshop', t: 'long', wide: true }, { k: 'topics', l: 'What students will learn', t: 'list', wide: true, ph: 'One topic' },
     { k: 'brochure', l: 'Brochure (PDF or image) — for download', t: 'doc', wide: true }, { k: 'pages', l: 'Brochure pages as images (shown on the website, in order)', t: 'list', wide: true, ph: 'Image link, e.g. /workshop/glitch-1.webp' },
     { k: 'register', l: 'Registration link (leave empty when there is no registration)', t: 'link', wide: true }, { k: 'highlight', l: 'Highlight (green card + link in the top section)', t: 'bool' }, { k: 'hidden', l: 'Hide this workshop', t: 'bool' }] },

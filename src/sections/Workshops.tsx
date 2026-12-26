@@ -1,7 +1,8 @@
 import { head } from '../lib/texts';
-import { CalendarDays, ChevronLeft, ChevronRight, Clock, Download, ExternalLink, Gift, Hourglass, MapPin, Mic, Sparkles, Users, X } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Clock, Download, ExternalLink, Gift, Hourglass, Linkedin, MapPin, Mic, Sparkles, Users, X, Zap, Brain, Palette, Trophy } from 'lucide-react';
+import { motion } from 'framer-motion';
 import { useEffect, useState } from 'react';
-import { WORKSHOPS, type Workshop } from '../data/workshops';
+import { WORKSHOPS, WORKSHOP_SPEAKERS, type Workshop } from '../data/workshops';
 import { Reveal, SectionHead } from '../components/ui';
 
 const driveId = (u: string) => (u.match(/[?&]id=([\w-]{10,})/) || u.match(/\/d\/([\w-]{10,})/) || [])[1] || '';
@@ -64,21 +65,16 @@ export function Workshops() {
                       </div>
                     </div>
                     {pages.length > 0 ? (
-                      <div className="-mx-2 flex snap-x items-start gap-3 overflow-x-auto px-2 pb-2 [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-thumb]:rounded [&::-webkit-scrollbar-thumb]:bg-snow/30">
-                        {pages.map((p, i) => (
-                          <button key={p} type="button" onClick={() => setView({ w, i })} className="group relative shrink-0 snap-start overflow-hidden rounded-2xl border-2 border-snow/20 transition hover:border-brand-yellow" style={{ width: i === 0 ? 230 : 190 }}>
-                            <img src={p} alt={`${w.title} brochure page ${i + 1}`} loading="lazy" className="h-auto w-full" />
-                            <span className="absolute bottom-2 right-2 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-semibold">{i + 1}/{pages.length}</span>
-                          </button>
-                        ))}
-                      </div>
+                      <BrochureDeck pages={pages} title={w.title} onOpen={(i) => setView({ w, i })} />
                     ) : w.brochure && isPdf(w.brochure) ? <iframe src={pdfView(w.brochure)} title={`${w.title} brochure`} className="h-[520px] w-full rounded-2xl bg-snow" /> : null}
                   </div>
                 </article>
+                {!!w.why?.length && <WhyBand title={w.whyTitle || 'Why this workshop?'} lines={w.why} />}
               </Reveal>
             );
           })}
         </div>
+        <Speakers />
       </div>
       {view && (() => {
         const pages = pagesOf(view.w); const n = pages.length;
@@ -114,5 +110,91 @@ export function WorkshopCallout() {
       </span>
       <ChevronRight size={16} className="shrink-0 transition group-hover:translate-x-0.5" />
     </a>
+  );
+}
+
+/** Brochure pages as a fanned 3D deck: the front page in the middle, the rest tilted behind; turns by itself, swipe or tap to move, tap the front page to open it. */
+function BrochureDeck({ pages, title, onOpen }: { pages: string[]; title: string; onOpen: (i: number) => void }) {
+  const n = pages.length; const [i, setI] = useState(0); const [hold, setHold] = useState(false);
+  const [narrow, setNarrow] = useState(typeof window !== 'undefined' && window.innerWidth < 640);
+  useEffect(() => { const f = () => setNarrow(window.innerWidth < 640); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f); }, []);
+  useEffect(() => { if (hold || n < 2) return; const t = setInterval(() => setI((x) => (x + 1) % n), 3200); return () => clearInterval(t); }, [hold, n]);
+  const go = (d: number) => { setHold(true); setI((x) => (x + d + n) % n); };
+  return (
+    <div className="relative select-none" onMouseEnter={() => setHold(true)} onMouseLeave={() => setHold(false)}>
+      <div className="relative mx-auto h-[440px] w-full max-w-[520px] sm:h-[500px]" style={{ perspective: 1300 }}>
+        {pages.map((p, k) => {
+          let o = k - i; if (o > n / 2) o -= n; if (o < -n / 2) o += n; const a = Math.abs(o);
+          return (
+            <motion.button key={p} type="button" aria-label={o === 0 ? `Open brochure page ${k + 1}` : `Show brochure page ${k + 1}`}
+              onClick={() => (o === 0 ? onOpen(k) : go(o))}
+              drag={o === 0 ? 'x' : false} dragConstraints={{ left: 0, right: 0 }} dragElastic={0.4}
+              onDragEnd={(_, info) => { if (info.offset.x < -50) go(1); else if (info.offset.x > 50) go(-1); }}
+              className="absolute left-1/2 top-1/2 overflow-hidden rounded-2xl border-[3px] border-ink bg-snow shadow-[0_24px_50px_rgba(0,0,0,.45)]"
+              style={{ width: 236, marginLeft: -118, marginTop: -210, transformStyle: 'preserve-3d' }}
+              animate={{ x: o * (narrow ? 64 : 128), rotateY: -o * 32, rotateZ: o * 3, scale: 1 - a * 0.15, zIndex: 20 - a, opacity: a > 2 ? 0 : 1 - a * 0.18, filter: a ? 'brightness(.75)' : 'brightness(1)' }}
+              transition={{ type: 'spring', stiffness: 170, damping: 22 }}>
+              <img src={p} alt={`${title} brochure page ${k + 1}`} draggable={false} className="block h-auto w-full" />
+              {o === 0 && <span className="absolute bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-black/65 px-3 py-1 text-[10px] font-semibold text-snow">Tap to open · {k + 1}/{n}</span>}
+            </motion.button>
+          );
+        })}
+      </div>
+      {n > 1 && <div className="mt-1 flex items-center justify-center gap-3">
+        <button type="button" onClick={() => go(-1)} className="rounded-full border-2 border-snow/40 p-1.5 text-snow" aria-label="Previous page"><ChevronLeft size={16} /></button>
+        {pages.map((_, k) => <button key={k} type="button" onClick={() => { setHold(true); setI(k); }} aria-label={`Page ${k + 1}`} className={`h-2 rounded-full transition-all ${k === i ? 'w-7 bg-orange-400' : 'w-2 bg-snow/40'}`} />)}
+        <button type="button" onClick={() => go(1)} className="rounded-full border-2 border-snow/40 p-1.5 text-snow" aria-label="Next page"><ChevronRight size={16} /></button>
+      </div>}
+    </div>
+  );
+}
+
+const WHY_ICONS = [Zap, Palette, Brain, Trophy];
+/** “Why this workshop?” — short lines to build excitement. */
+function WhyBand({ title, lines }: { title: string; lines: string[] }) {
+  return (
+    <div className="mt-8">
+      <h3 className="text-center font-head text-3xl font-bold sm:text-4xl">{title.replace(/\?$/, '')}<span className="text-orange-500">?</span></h3>
+      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {lines.map((l, k) => { const I = WHY_ICONS[k % WHY_ICONS.length]; return (
+          <motion.div key={k} initial={{ opacity: 0, y: 24, rotate: k % 2 ? 2 : -2 }} whileInView={{ opacity: 1, y: 0, rotate: k % 2 ? 1 : -1 }} viewport={{ once: true, margin: '-40px' }} transition={{ delay: k * 0.1, type: 'spring', stiffness: 140, damping: 16 }}
+            whileHover={{ rotate: 0, y: -4 }}
+            className={`rounded-2xl border-[3px] border-ink p-5 shadow-[5px_5px_0_#0B1D30] ${['bg-brand-yellow', 'bg-[#BDF5D9]', 'bg-[#FFD9C2]', 'bg-[#CFE6FF]'][k % 4]}`}>
+            <div className="flex items-center justify-between"><span className="grid h-11 w-11 place-items-center rounded-xl border-2 border-ink bg-snow"><I size={20} className="text-ink" /></span><span className="font-head text-4xl font-bold text-ink/20">{String(k + 1).padStart(2, '0')}</span></div>
+            <p className="mt-3 font-semibold leading-snug text-ink">{l}</p>
+          </motion.div>); })}
+      </div>
+    </div>
+  );
+}
+
+/** Workshop speakers (Admin → Content → Workshop speakers). Shown only here. */
+function Speakers() {
+  const list = WORKSHOP_SPEAKERS.filter((x) => x && x.name && !x.hidden);
+  if (!list.length) return null;
+  return (
+    <div className="mt-14">
+      <p className="text-center text-xs font-bold uppercase tracking-[.25em] text-orange-600">Meet the speaker{list.length === 1 ? '' : 's'}</p>
+      <h3 className="mt-2 text-center font-head text-3xl font-bold sm:text-4xl">Learn from the people who design for a living</h3>
+      <div className={`mx-auto mt-8 grid gap-6 ${list.length === 1 ? 'max-w-md' : list.length === 2 ? 'max-w-3xl sm:grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-3'}`}>
+        {list.map((x, k) => (
+          <Reveal key={x.name + k} delay={k * 0.08}>
+            <article className="card h-full text-center">
+              <div className="relative mx-auto h-36 w-36">
+                <div className="absolute inset-0 rotate-6 rounded-[28px] bg-orange-400" />
+                <div className="absolute inset-0 -rotate-3 overflow-hidden rounded-[28px] border-[3px] border-ink bg-[#0E5A43]">
+                  {x.photo ? <img src={x.photo} alt={x.name} loading="lazy" className="h-full w-full object-cover" /> : <span className="grid h-full place-items-center font-head text-5xl font-bold text-snow">{x.name.split(/\s+/).map((y) => y[0]).slice(0, 2).join('')}</span>}
+                </div>
+              </div>
+              <h4 className="mt-5 font-head text-xl font-bold">{x.name}</h4>
+              {(x.role || x.org) && <p className="text-sm text-slate-500">{[x.role, x.org].filter(Boolean).join(' · ')}</p>}
+              {x.topic && <p className="mx-auto mt-3 inline-block rounded-full bg-orange-100 px-3 py-1 text-xs font-semibold text-orange-800">{x.topic}</p>}
+              {x.bio && <p className="mt-3 text-sm leading-relaxed text-slate-600">{x.bio}</p>}
+              {x.link && <a href={x.link} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-brand-cyan underline">{/linkedin/i.test(x.link) ? <Linkedin size={14} /> : <ExternalLink size={14} />} Profile</a>}
+            </article>
+          </Reveal>
+        ))}
+      </div>
+    </div>
   );
 }
