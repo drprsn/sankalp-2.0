@@ -48,11 +48,11 @@ const rupee = (n: number) => '₹' + Number(n || 0).toLocaleString('en-IN');
  * The payments table shared by Admin → Payments and the finance dashboard (/finance): counts, search, screenshot,
  * Verify (mark paid) / Reject, who verified, CSV for matching with the bank statement. onSend is optional.
  */
-export function PaymentBoard({ load, decide, onSend, top, refreshEvery, check, shot, finance, mailReject, balance }: {
+export function PaymentBoard({ load, decide, onSend, top, refreshEvery, check, shot, finance, mailReject, balance, balanceMail }: {
   /** admin only: verify / reject the balance payment of members added later */
   balance?: (p: Pay, approve: boolean, note: string, received?: number) => Promise<boolean>;
   load: () => Promise<PayData | null>; decide: (p: Pay, approve: boolean, note: string, extra?: Extra) => Promise<boolean>;
-  onSend?: (ids: string[] | null, rows: Pay[]) => void; top?: (d: PayData | null, reload: () => Promise<void>) => React.ReactNode; refreshEvery?: number;
+  onSend?: (ids: string[] | null, rows: Pay[]) => void; balanceMail?: (p: Pay) => void; top?: (d: PayData | null, reload: () => Promise<void>) => React.ReactNode; refreshEvery?: number;
   /** admin only: cross-check a payment verified by the finance team before the WhatsApp link is emailed */
   check?: (ids: string[], checked: boolean) => Promise<boolean>;
   /** opens the payment screenshot through the backend (no Drive permission needed) */
@@ -138,7 +138,7 @@ export function PaymentBoard({ load, decide, onSend, top, refreshEvery, check, s
                 <td className="px-3 py-2"><span className="font-mono text-xs">{p.teamId}</span><div className="font-semibold">{p.team}</div><div className="text-[11px] text-slate-500">{p.offerPending ? 'Waitlisted → seat offered (email not sent)' : p.status}{p.origRank ? ` · rank ${p.origRank}` : ''}</div>{p.late && <div className="text-[11px] font-semibold text-red-400">Not paid by the last date</div>}{p.status === 'Waitlisted' && p.movedBack && <div className="text-[11px] font-semibold text-red-400">Moved to waitlist {dt(p.movedBack)} · fee not paid on time</div>}<MemberNote note={p.memberNote} fee={p.feeNote} /></td>
                 <td className="px-3 py-2 text-xs">{p.leader}<div className="text-slate-400">{p.phone} · {p.email}</div></td>
                 <td className="px-3 py-2 font-mono">{rupee(p.amount)}
-                  {(p.balance ?? 0) > 0 && <div className="mt-1 rounded-lg border border-amber-400/50 bg-amber-300/10 px-2 py-1 font-sans text-[11px] text-amber-200">Balance due {rupee(p.balance!)}{p.addedNames?.length ? ` · added: ${p.addedNames.join(', ')}` : ''}{p.balanceMail === 'pending' ? ' · email not sent' : p.balanceMail === 'sent' ? ' · emailed' : ''}</div>}
+                  {(p.balance ?? 0) > 0 && <div className="mt-1 rounded-lg border border-amber-400/50 bg-amber-300/10 px-2 py-1 font-sans text-[11px] text-amber-200">Balance due {rupee(p.balance!)}{p.addedNames?.length ? ` · added: ${p.addedNames.join(', ')}` : ''}{p.balanceMail === 'sent' ? ' · emailed' : ' · email not sent'}{balanceMail && !p.balancePending && <div><button onClick={() => balanceMail(p)} className="mt-1 inline-flex items-center gap-1 rounded-md border border-amber-500 bg-snow px-2 py-0.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"><Send size={10} /> {p.balanceMail === 'sent' ? 'Email again…' : 'Email balance due…'}</button></div>}</div>}
                   {(p.extra ?? []).filter((x) => x.state === 'pending').map((x) => <div key={x.utr} className="mt-1 rounded-lg border border-sky-400/50 bg-sky-400/10 px-2 py-1 font-sans text-[11px]">Balance paid {rupee(x.amount)} · <span className="font-mono">{x.utr}</span>{x.shot && <> · <a href={x.shot} target="_blank" rel="noreferrer" className="text-brand-cyan underline">screenshot</a></>}
                     {balance && <div className="mt-1 flex gap-1"><button onClick={async () => { const v = prompt(`Amount received for the balance of ${p.teamId} (₹${x.amount} expected):`, String(x.amount)); if (v === null) return; const note = Number(v) !== x.amount ? prompt('The amount is different. Reason to accept it:') ?? '' : ''; if (await balance(p, true, note, Number(v))) reload(); }} className="btn-primary !px-2 !py-0.5 text-[10px]">Verify balance</button>
                       <button onClick={async () => { const n = prompt(`Reject the balance payment of ${p.teamId}? Reason for the team:`, 'The transaction could not be found.'); if (n === null) return; if (await balance(p, false, n)) reload(); }} className="btn-ghost !px-2 !py-0.5 text-[10px]">Reject</button></div>}</div>)}
@@ -243,7 +243,7 @@ function AmountCheck({ p, finance, onClose, onVerify, onReject, onShot }: { p: P
 
 /** Admin → Payments: settings strip, the shared board, confirmation emails (with preview), finance team logins. */
 export function PaymentsTab({ call, cfg, saveSettings, saveKey }: { call: Call; cfg: Cfg; saveSettings: (s: Record<string, unknown>) => Promise<void>; saveKey: SaveKey }) {
-  const [pv, setPv] = useState<string[] | null>(null); const [msg, setMsg] = useState(''); const [tick, setTick] = useState(0);
+  const [pv, setPv] = useState<string[] | null>(null); const [balPv, setBalPv] = useState<string | null>(null); const [msg, setMsg] = useState(''); const [tick, setTick] = useState(0);
   const st = cfg.settings ?? {};
   const load = useCallback(async () => (await call<PayData>({ action: 'listPayments' })) as PayData | null, [call, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const decide = async (p: Pay, approve: boolean, note: string, extra?: Extra) => !!(await call({ action: 'decidePayment', teamId: p.teamId, approve, note, ...(extra ?? {}) }));
@@ -269,8 +269,10 @@ export function PaymentsTab({ call, cfg, saveSettings, saveKey }: { call: Call; 
       <WaitingEmails call={call} saveKey={saveKey} tick={tick} onDone={() => setTick((x) => x + 1)} />
       <SeatsPanel call={call} saveKey={saveKey} cfg={cfg} tick={tick} onDone={() => setTick((x) => x + 1)} />
       <DroppedPanel call={call} tick={tick} onDone={() => setTick((x) => x + 1)} />
-      <div className="mt-4"><PaymentBoard load={load} decide={decide} balance={decideBal} onSend={(ids) => setPv(ids)} refreshEvery={120} check={check} shot={shot} /></div>
+      <div className="mt-4"><PaymentBoard load={load} decide={decide} balance={decideBal} balanceMail={(p) => setBalPv(p.teamId)} onSend={(ids) => setPv(ids)} refreshEvery={120} check={check} shot={shot} /></div>
       <FinanceLogins call={call} cfg={cfg} saveSettings={saveSettings} />
+      {balPv && <SendPreviewModal fresh call={call} saveKey={saveKey} note={`Balance fee email for ${balPv}: goes to the team leader and the added member(s). It says the added member's seat and the team's lab are confirmed only after the balance is paid.`}
+        items={[{ key: 'balanceDue', count: 1, teamIds: [balPv] }]} onClose={async (go) => { const id = balPv; setBalPv(null); if (!go) return; const r = await call<{ sent: number; failed: number }>({ action: 'sendTemplate', key: 'balanceDue', teamIds: [id] }); if (r) setMsg(r.sent ? `${id}: balance fee email sent to the team leader and the added member(s).` : `${id}: email not sent (no email address found).`); setTick((x) => x + 1); }} />}
       {pv && <SendPreviewModal fresh={pv.length === 1} call={call} saveKey={saveKey} note={pv.length === 1 ? `Confirmation email for ${pv[0]} (sent to the team leader).` : 'Confirmation email (receipt + WhatsApp group link) to the team leader of every verified team that has not received it yet.'}
         items={[{ key: 'paymentReceipt', count: pv.length, teamIds: pv }]} onClose={(go) => { const ids = pv; setPv(null); if (go) send(ids.length === 1 ? ids : null); }} />}
     </div>
@@ -498,7 +500,7 @@ function SeatsPanel({ call, saveKey, cfg, tick, onDone }: { call: Call; saveKey:
         </div>
       </div>
       {msg && <p className="mt-3 text-sm text-green-700">{msg}</p>}
-      {pv && <SendPreviewModal fresh call={call} saveKey={saveKey} note={pv.key === 'promoted' ? `These teams are moved from the waitlist to the shortlist and can pay ${pv.mailOnly && mode !== 'date' ? `${auto.hours} hours from now` : byText}. They show in the shortlist on the website after this email. The preview shows this last date.` : pv.key === 'balanceDue' ? 'Balance fee email to the team leader of each team: the added members and the balance amount to pay on the website.' : 'These teams are moved to the end of the waitlist.'}
+      {pv && <SendPreviewModal fresh call={call} saveKey={saveKey} note={pv.key === 'promoted' ? `These teams are moved from the waitlist to the shortlist and can pay ${pv.mailOnly && mode !== 'date' ? `${auto.hours} hours from now` : byText}. They show in the shortlist on the website after this email. The preview shows this last date.` : pv.key === 'balanceDue' ? 'Balance fee email to the team leader and the added member(s) of each team: the balance amount to pay on the website; the added member\'s seat and the team\'s lab are confirmed only after it is paid.' : 'These teams are moved to the end of the waitlist.'}
         items={[{ key: pv.key, count: pv.ids.length, teamIds: pv.ids }]}
         extra={pv.key === 'promoted' ? { payBy: mode === 'date' && until ? iso(until) : new Date(Date.now() + (pv.mailOnly ? auto.hours : hours) * 3600000).toISOString() } : undefined}
         onClose={(go) => { const x = pv; setPv(null); if (!go) return; if (x.mailOnly) sendOnly(x.key, x.ids); else if (x.key === 'promoted') promote(); else release(true); }} />}

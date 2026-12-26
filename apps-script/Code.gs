@@ -241,7 +241,13 @@ function table_(name, headers) {
 const regs_ = () => table_(SH.REG, REG_HEADERS);
 function setCell_(name, headers, row, header, value) { sheet_(name).getRange(row, cols_(name, headers)[header]).setValue(value); }
 
+/* Config is read once per request (it also reads the Team and Faculty tabs); any write clears this copy. */
+let CFG_MEMO_ = null;
 function getConfig_() {
+  if (CFG_MEMO_) return CFG_MEMO_;
+  CFG_MEMO_ = getConfigRead_(); return CFG_MEMO_;
+}
+function getConfigRead_() {
   const sh = sheet_(SH.CFG);
   const cfg = {};
   if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().forEach(([k, v]) => { if (k) { try { cfg[k] = JSON.parse(v); } catch (e) { /* skip */ } } });
@@ -250,6 +256,7 @@ function getConfig_() {
   return cfg;
 }
 function setConfigKey_(key, value) {
+  CFG_MEMO_ = null;
   if (key === 'team' && Array.isArray(value)) { // people go to the Team tab of the sheet; only the levels stay in Config
     writeTeamSheet_(value, (readConfigKey_('memberFields') || {}));
     setConfigKey_('teamSheet', true);
@@ -268,7 +275,7 @@ function setConfigKey_(key, value) {
   if (json.length > 49000) throw new Error('"' + key + '" is too large to save.');
   const i = keys.indexOf(key);
   if (i >= 0) sh.getRange(i + 2, 2).setValue(json); else addRow_(SH.CFG, [key, json]);
-  bust_();
+  CFG_MEMO_ = null; bust_();
 }
 function readConfigKey_(key) {
   const sh = sheet_(SH.CFG); if (sh.getLastRow() < 2) return undefined;
@@ -470,9 +477,9 @@ const EMAIL_DEFAULTS = {
   seatReleased: { label: 'Moved to the waitlist — fee not paid in time (to team leader, sent by the admin)', title: 'Moved to the waitlist',
     subject: 'SANKALP 2.0 — Fee not paid in time: team moved to the waitlist · {teamId} · {teamName}',
     body: 'Dear team leader,\n\n{teamDetails}\n\nThe last date to pay the fee for SANKALP 2.0 was **{payBy}**. We did not receive the payment from your team, so your team is **moved to the end of the waitlist** and the seat is offered to the next team.\n\nIf a seat becomes free again, the team leader gets an email.\n\nIf you paid before the last date and this is a mistake, reply to this email with the transaction ID and the screenshot.' },
-  balanceDue: { label: 'Members added · balance fee to pay (to team leader, sent by the admin)', title: 'Balance fee for added members',
+  balanceDue: { label: 'Members added · balance fee to pay (to the team leader and the added members, sent by the admin)', title: 'Balance fee for added members',
     subject: 'SANKALP 2.0 — Balance fee for added members · {teamId} · {teamName}',
-    body: 'Dear team leader,\n\n{teamDetails}\n\nYour request to add members is **approved**. Added: **{addedMembers}**.\n\nYour team had already paid for the earlier members. **Balance fee to pay now: {balanceFee}** ({fee} per added member).\n\nOpen the **Fee payment** section of the website ({paymentLink}), enter your Team ID **{teamId}** — it shows only the balance amount — pay once, and enter the transaction ID and the screenshot on the same page.\n\nThe seat of the added member(s) is confirmed only after the balance payment is checked by the organisers. For any payment issue, contact the help desk on the website.' },
+    body: 'Dear team leader and newly added member(s),\n\n{teamDetails}\n\nYour request to add members is **approved**. Added: **{addedMembers}**.\n\nYour team had already paid for the earlier members. **Balance fee to pay now: {balanceFee}** ({fee} per added member).\n\nOpen the **Fee payment** section of the website ({paymentLink}), enter your Team ID **{teamId}** — it shows only the balance amount — pay once, and enter the transaction ID and the screenshot on the same page.\n\nUntil the balance is paid and checked by the organisers, the **seat of the added member(s) is not confirmed**, and your team\'s **lab (venue) is not confirmed** either — it will not be shown in Team status. Once the balance is verified, the lab appears there as usual (after all consent forms are verified).\n\nFor any payment issue, contact the help desk on the website.' },
   latePayApproved: { label: 'Late payment request · approved (to team leader)', title: 'Late payment allowed',
     subject: 'SANKALP 2.0 — Late payment allowed · {teamId} · {teamName}',
     body: 'Dear team leader,\n\n{teamDetails}\n\nYour request to pay the fee after the last date is **approved**. Open the **Fee payment** section of the website ({paymentLink}) and enter your Team ID **{teamId}**: it shows your amount — **{teamFee}** ({memberCount} members × {fee}) — and the payment QR code. Pay by **{payBy}**, then enter the transaction ID and the screenshot on the same page.\n\nYour registration and seat are confirmed only after the payment is checked by the organisers.' },
@@ -548,7 +555,8 @@ function emailPreview_(b) {
   return { ok: true, teamId: r['Team ID'], team: r['Team name'], to: b.toAll ? emailsOf_(r).join(', ') : toOf_(key, r), subject: e.subject, html: mailHtml_(e.title, e.inner), recipients: recipientsOf_(key), list: b.withList ? recipientList_(key, b.teamIds, b.toAll) : undefined };
 }
 /** Who gets this email for one team: the registration email goes to every member, the others to the team leader. */
-const toOf_ = (key, r) => (key === 'registration' || key === 'consentForm' ? emailsOf_(r) : key === 'consentReminder' ? consentPendingEmails_(r) : key === 'idResubmit' ? idResubmitTo_(r) : leaderEmail_(r)).join(', ');
+const addedEmails_ = (r) => { const c = mchg_(r); return members_(r).filter((m) => c['M' + m.index] && c['M' + m.index].added && /@/.test(m.email)).map((m) => m.email); };
+const toOf_ = (key, r) => (key === 'balanceDue' ? leaderEmail_(r).concat(addedEmails_(r)).filter((e, i, a) => a.map((x) => String(x).toLowerCase()).indexOf(String(e).toLowerCase()) === i) : key === 'registration' || key === 'consentForm' ? emailsOf_(r) : key === 'consentReminder' ? consentPendingEmails_(r) : key === 'idResubmit' ? idResubmitTo_(r) : leaderEmail_(r)).join(', ');
 function recipientsOf_(key) {
   if (key === 'paymentReceipt') { const l = regs_().filter(isPaid_); return { teams: l.length, notYetEmailed: l.filter((r) => String(r['Emailed']).indexOf('Receipt ✓') < 0).length }; }
   const status = { shortlisted: 'Shortlisted', waitlisted: 'Waitlisted', notShortlisted: 'Not shortlisted' }[key];
@@ -671,8 +679,8 @@ function listDropped_() {
 }
 /** Dropped teams, teams moved up from the waitlist, and teams moved to the waitlist. full = admin (reasons, emails not sent yet);
  *  the help desk and the crew see it only when the admin allows (movesDesk / movesCrew), without reasons and without offers whose email is not sent. */
-function movesList_(full) {
-  const all = regs_(); const lead = (r) => (members_(r)[0] || {}).name || '';
+function movesList_(full, all) {
+  all = all || regs_(); const lead = (r) => (members_(r)[0] || {}).name || '';
   const base = (r) => ({ teamId: r['Team ID'], team: r['Team name'], leader: lead(r), members: members_(r).length });
   const dropped = all.filter((r) => r['Status'] === 'Dropped').map((r) => { const d = dropOf_(r); return Object.assign(base(r), { at: d.at || '', from: d.from || '', paid: isPaid_(r) }, full ? { reason: d.reason || '', by: d.by || '' } : {}); });
   const up = all.filter((r) => r['Status'] === 'Shortlisted' && payOf_(r).offeredAt && (full || !payOf_(r).offerPending)).map((r) => { const p = payOf_(r); return Object.assign(base(r), { at: p.offeredAt, payBy: p.offerPending ? '' : (p.payBy || ''), state: payStateOf_(r) }, full ? { mailPending: !!p.offerPending } : {}); });
@@ -740,6 +748,7 @@ function memberError_(m, label) {
 /* ===================================================================== GET */
 
 function doGet(e) {
+  CFG_MEMO_ = null; SHOT_FROM_MEMO_ = 0;
   try {
     const a = e.parameter.action || 'config';
     if (a === 'config') return out_(cachedPublicConfig_());
@@ -888,6 +897,7 @@ function noSecrets_(cfg) {
 /* ==================================================================== POST */
 
 function doPost(e) {
+  CFG_MEMO_ = null; SHOT_FROM_MEMO_ = 0;
   const lock = LockService.getScriptLock();
   try {
     const b = JSON.parse(e.postData.contents || '{}');
@@ -1585,7 +1595,8 @@ function paySubmit_(b) {
   return { ok: true, state: 'pending' };
 }
 /** The screenshot rule starts the first time this version runs: payments submitted before that (already done or already verified) are left as they are. */
-function shotRuleFrom_() { let v = Number(P().getProperty('SHOT_RULE_FROM') || 0); if (!v) { v = now_(); P().setProperty('SHOT_RULE_FROM', String(v)); } return v; }
+let SHOT_FROM_MEMO_ = 0;
+function shotRuleFrom_() { if (SHOT_FROM_MEMO_) return SHOT_FROM_MEMO_; let v = Number(P().getProperty('SHOT_RULE_FROM') || 0); if (!v) { v = now_(); P().setProperty('SHOT_RULE_FROM', String(v)); } SHOT_FROM_MEMO_ = v; return v; }
 const shotRequired_ = (p) => !!p.at && ms_(p.at, 0) >= shotRuleFrom_();
 /** Team leader adds the missing screenshot to a payment that is waiting for verification. */
 function payShot_(b) {
@@ -1659,7 +1670,8 @@ function sendPayConfirm_(b) {
 /** Admin: every team that may pay, with the payment details. */
 function listPayments_() {
   const s = settings_();
-  const rows = regs_().filter((r) => r['Status'] === 'Shortlisted' || r['Status'] === 'Waitlisted' || r['Status'] === 'Dropped' || r['Transaction ID'] || r['Payment status'] || isPaid_(r)).map((r) => {
+  const all = regs_();
+  const rows = all.filter((r) => r['Status'] === 'Shortlisted' || r['Status'] === 'Waitlisted' || r['Status'] === 'Dropped' || r['Transaction ID'] || r['Payment status'] || isPaid_(r)).map((r) => {
     const p = payOf_(r); const f = feeOf_(r, s);
     return { teamId: r['Team ID'], team: r['Team name'], status: r['Status'], leader: (members_(r)[0] || {}).name || '', email: leaderEmail_(r)[0] || '', phone: String((members_(r)[0] || {}).phone || '').replace(/^'/, ''),
       members: f.n, fee: f.fee, amount: f.amount, submittedAmount: Number(p.amount) || null, received: p.received == null ? null : Number(p.received), receivedNote: p.receivedNote || '', paid: isPaid_(r), state: payStateOf_(r), payStatus: String(r['Payment status'] || ''), utr: String(r['Transaction ID'] || p.utr || ''), method: p.method || '',
@@ -1670,7 +1682,7 @@ function listPayments_() {
       balance: balanceDue_(r), balancePending: balancePending_(r), balanceMail: p.balanceMail || '', addedNames: addedNames_(r), extra: p.extra || [] };
   });
   let tie = null; try { tie = JSON.parse(P().getProperty('AUTO_SEATS_TIE') || 'null'); } catch (e) { tie = null; }
-  return { ok: true, rows, seats: Object.assign(seatState_(s), { venue: venueCfg_().labs.reduce((a, l) => a + l.cap, 0) }), share: { desk: truthy_(s.movesDesk), crew: truthy_(s.movesCrew) }, moves: movesList_(true), auto: { move: s.autoMoveUnpaid !== false && String(s.autoMoveUnpaid) !== 'false', offersLeft: Number(s.autoOfferLeft) || 0, hours: Number(s.autoOfferHours) || 48, last: lastAuto_(), tie }, open: !payOpen_(s), closedWhy: payOpen_(s), closesAt: s.paymentClosesAt || '2026-12-25T23:59:59+05:30', enabled: truthy_(s.paymentEnabled),
+  return { ok: true, rows, seats: Object.assign(seatState_(s, all), { venue: venueCfg_().labs.reduce((a, l) => a + l.cap, 0) }), share: { desk: truthy_(s.movesDesk), crew: truthy_(s.movesCrew) }, moves: movesList_(true, all), auto: { move: s.autoMoveUnpaid !== false && String(s.autoMoveUnpaid) !== 'false', offersLeft: Number(s.autoOfferLeft) || 0, hours: Number(s.autoOfferHours) || 48, last: lastAuto_(), tie }, open: !payOpen_(s), closedWhy: payOpen_(s), closesAt: s.paymentClosesAt || '2026-12-25T23:59:59+05:30', enabled: truthy_(s.paymentEnabled),
     deadlinePassed: now_() > ms_(s.paymentClosesAt, ms_('2026-12-25T23:59:59+05:30', 0)) };
 }
 /** Admin: verify (mark paid, no email) or reject (team is emailed and can submit again). Rejecting a paid team un-marks the fee. */
@@ -3627,6 +3639,7 @@ function venueCfg_() {
 /** Team status: the team's lab, shown only when the admin allows it AND every member's consent form is verified (hostellers: hostel undertaking received). */
 function teamVenue_(r, s) {
   if (!truthy_(s.venueTeams)) return null;
+  const bal = balanceDue_(r); if (bal > 0) return { locked: true, balance: bal, names: addedNames_(r) }; // lab confirmed only after the balance fee of added members is paid
   const c = consentOf_(r); const ms = members_(r); const done = ms.filter((m) => consentDone_(c['M' + m.index] || {})).length;
   if (done < ms.length) return { locked: true, done, total: ms.length, waiting: ms.filter((m) => !consentDone_(c['M' + m.index] || {})).map((m) => m.name) };
   const v = venueCfg_(); const lab = v.assign[r['Team ID']] || '';
