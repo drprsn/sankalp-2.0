@@ -487,8 +487,9 @@ function SeatsPanel({ call, saveKey, cfg, tick, onDone }: { call: Call; saveKey:
         </div>
       </div>
       {msg && <p className="mt-3 text-sm text-green-700">{msg}</p>}
-      {pv && <SendPreviewModal fresh call={call} saveKey={saveKey} note={pv.key === 'promoted' ? `These teams are moved from the waitlist to the shortlist and can pay ${pv.mailOnly && mode !== 'date' ? `${auto.hours} hours from now` : byText}. They show in the shortlist on the website after this email. (In the preview the last date shown is the general one; the email uses each team’s own time.)` : pv.key === 'balanceDue' ? 'Balance fee email to the team leader of each team: the added members and the balance amount to pay on the website.' : 'These teams are moved to the end of the waitlist.'}
+      {pv && <SendPreviewModal fresh call={call} saveKey={saveKey} note={pv.key === 'promoted' ? `These teams are moved from the waitlist to the shortlist and can pay ${pv.mailOnly && mode !== 'date' ? `${auto.hours} hours from now` : byText}. They show in the shortlist on the website after this email. The preview shows this last date.` : pv.key === 'balanceDue' ? 'Balance fee email to the team leader of each team: the added members and the balance amount to pay on the website.' : 'These teams are moved to the end of the waitlist.'}
         items={[{ key: pv.key, count: pv.ids.length, teamIds: pv.ids }]}
+        extra={pv.key === 'promoted' ? { payBy: mode === 'date' && until ? iso(until) : new Date(Date.now() + (pv.mailOnly ? auto.hours : hours) * 3600000).toISOString() } : undefined}
         onClose={(go) => { const x = pv; setPv(null); if (!go) return; if (x.mailOnly) sendOnly(x.key, x.ids); else if (x.key === 'promoted') promote(); else release(true); }} />}
       {pv === null && cfg && null}
     </div>

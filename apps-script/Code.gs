@@ -532,17 +532,19 @@ function buildEmail_(key, r, extra) {
   return { subject, title: t.title, inner, inline: inline && inline.payqr ? inline : null };
 }
 /** Admin: preview a template for one team (or a sample team) without sending anything. */
+/** Preview with the last date the admin has just chosen (the teams get it only when the offer is made). */
+const payByOv_ = (b) => (b.payBy && ms_(b.payBy, 0) ? { payBy: fmtDateTime_(b.payBy, '') } : {});
 function emailPreview_(b) {
   const key = EMAIL_DEFAULTS[b.key] ? b.key : 'shortlisted';
   const status = { shortlisted: 'Shortlisted', waitlisted: 'Waitlisted', notShortlisted: 'Not shortlisted' }[key];
   const all = regs_(); let r = all.find((x) => x['Team ID'] === b.teamId) || (status ? all.find((x) => x['Status'] === status) : null) || (b.key === 'paymentReceipt' ? all.find(isPaid_) : null) || all[0];
   if (!r) r = { 'Team ID': 'SANKALP201', 'Team name': 'Sample Team', 'Problem ID': 'SK-CSE-01', 'Problem title': 'Sample problem', 'Mentor': '', 'M1 Name': 'Sample Leader', 'M1 Roll no': '23331A0501', 'M1 Branch': 'CSE', 'M1 Email': 'leader@example.com' };
   if (b.subject !== undefined || b.body !== undefined) { // preview of unsaved text
-    const v = emailVars_(r, { _preview: true, scoreLine: scoreLine_(r, key, metricOf_(b)), dashboardAccess: key === 'dashboardCode' ? dashCodeHtml_(r, '123456') : '' });
+    const v = emailVars_(r, { _preview: true, ...payByOv_(b), scoreLine: scoreLine_(r, key, metricOf_(b)), dashboardAccess: key === 'dashboardCode' ? dashCodeHtml_(r, '123456') : '' });
     const subject = String(b.subject || '').replace(/\{(\w+)\}/g, (m, k) => (k in v ? plain_(v[k]) : m));
     return { ok: true, teamId: r['Team ID'], team: r['Team name'], to: toOf_(key, r), subject, html: mailHtml_(EMAIL_DEFAULTS[key].title, renderTpl_(b.body, v)), recipients: recipientsOf_(key), list: b.withList ? recipientList_(key, b.teamIds, b.toAll) : undefined };
   }
-  const e = buildEmail_(key, r, { _preview: true, scoreLine: scoreLine_(r, key, metricOf_(b)), dashboardAccess: key === 'dashboardCode' ? dashCodeHtml_(r, '123456') : '' });
+  const e = buildEmail_(key, r, { _preview: true, ...payByOv_(b), scoreLine: scoreLine_(r, key, metricOf_(b)), dashboardAccess: key === 'dashboardCode' ? dashCodeHtml_(r, '123456') : '' });
   return { ok: true, teamId: r['Team ID'], team: r['Team name'], to: b.toAll ? emailsOf_(r).join(', ') : toOf_(key, r), subject: e.subject, html: mailHtml_(e.title, e.inner), recipients: recipientsOf_(key), list: b.withList ? recipientList_(key, b.teamIds, b.toAll) : undefined };
 }
 /** Who gets this email for one team: the registration email goes to every member, the others to the team leader. */
