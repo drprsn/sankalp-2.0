@@ -4,12 +4,13 @@ import { EVENT } from '../config/event';
 import { api } from '../lib/api';
 import { ChangeTag, MemberNote } from '../components/MemberChange';
 import { FileModal, type FileData } from '../components/FileView';
+import { MovesView, type Moves } from '../components/MovesView';
 
 /* Help desk dashboard. Logins are created by the admin (Admin → Help desk). Changes to contact details or the leader are only requests: the admin approves them. */
 type Mem = { index: number; name: string; roll: string; branch: string; batch: string; year: string; section: string; phone: string; email: string; idCard: string; change?: string };
 type Chk = { state: 'ok' | 'resubmit' | 'resubmitted'; note?: string; by?: string; at?: string; mailed?: string };
 type T = { lab?: string; teamId: string; team: string; submittedAt: string; problemId: string; problemTitle: string; size: string; status: string; feePaid: boolean; paid?: boolean; mentor: string; mentorDept: string; ppt: string; folder: string; members: Mem[]; memberNote?: string; idCheck?: Record<string, Chk> };
-type Data = { name: string; teams: T[]; at: string; canEditContacts?: boolean; directEdit?: boolean; canEditLeader?: boolean; editScope?: { paid?: boolean; shortlisted?: boolean; waitlisted?: boolean }; pending?: { teamId: string; type: string; details: Record<string, string> }[]; idCheckEnabled?: boolean; resultsPublished?: boolean; resultsShown?: boolean; labs?: { name: string; cap: number; note: string; teams: number; students: number }[] | null };
+type Data = { name: string; teams: T[]; at: string; moves?: Moves | null; canEditContacts?: boolean; directEdit?: boolean; canEditLeader?: boolean; editScope?: { paid?: boolean; shortlisted?: boolean; waitlisted?: boolean }; pending?: { teamId: string; type: string; details: Record<string, string> }[]; idCheckEnabled?: boolean; resultsPublished?: boolean; resultsShown?: boolean; labs?: { name: string; cap: number; note: string; teams: number; students: number }[] | null };
 const chkLabel = (c?: Chk) => (!c ? 'not checked' : c.state === 'ok' ? 'OK' : c.state === 'resubmit' ? (c.mailed ? 'asked to upload again (emailed)' : 'upload again — email waits for admin') : 'uploaded again — check again');
 const chkTone = (c?: Chk) => (!c ? 'text-slate-500' : c.state === 'ok' ? 'text-green-700' : c.state === 'resubmit' ? 'text-red-600' : 'text-amber-600');
 const KEY = 'sankalp2-desk';
@@ -116,6 +117,7 @@ export default function Desk() {
           <button key={l.name} onClick={() => setLabF(labF === l.name ? '' : l.name)} className={`rounded-2xl border-2 border-ink p-3 text-left ${labF === l.name ? 'bg-brand-yellow' : 'bg-snow hover:bg-paper'}`}>
             <p className="flex items-center gap-1 text-xs font-semibold text-slate-500"><MapPin size={12} /> {l.name}</p><p className="font-head text-xl font-bold">{l.teams} team{l.teams === 1 ? '' : 's'}</p><p className="text-xs text-slate-500">{l.students} / {l.cap} students{l.note ? ` · ${l.note}` : ''}</p>
           </button>))}</div>}
+        {d?.moves && <details className="mt-4 rounded-2xl border-2 border-ink bg-snow p-3" open><summary className="cursor-pointer font-head text-lg font-bold">Dropped and moved teams <span className="text-sm font-normal text-slate-600">· {d.moves.dropped.length} dropped · {d.moves.movedUp.length} moved up · {d.moves.movedBack.length} moved to the waitlist</span></summary><div className="mt-3"><MovesView m={d.moves} /></div></details>}
         {d && !d.resultsShown && <p className="mt-3 rounded-xl border-2 border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">Round 1 results are not shared with the help desk yet, so every team shows as “Submitted”. The admin turns this on after the results are confirmed.</p>}
         {d?.idCheckEnabled ? (
           <p className="mt-3 rounded-xl border-2 border-ink/20 bg-snow p-3 text-xs">ID card check is ON for shortlisted teams: open a team → <b>View</b> each ID card → <b>OK</b> or <b>Upload again</b>. Students asked to upload again get an email (sent by the admin) and re-upload on the website.{toFix.length > 0 && <> Roll numbers to upload again: <b className="font-mono">{toFix.join(', ')}</b></>}</p>

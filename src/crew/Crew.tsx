@@ -2,6 +2,7 @@ import { CheckCircle2, ClipboardList, Download, FileSignature, Loader2, LogOut, 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EVENT } from '../config/event';
 import { ChangeTag } from '../components/MemberChange';
+import { MovesView, type Moves } from '../components/MovesView';
 import { api } from '../lib/api';
 
 /** /crew — student organisers, coordinators and volunteers: own duty for the hackathon day + the crew list (view only). */
@@ -13,7 +14,7 @@ type CallLog = { at: string; by: string; reached: boolean; note: string };
 type Parent = { teamId: string; team: string; index: number; name: string; roll: string; branch: string; year: string; type: string; hostel: string; room: string; parentName: string; relation: string; parentPhone: string; form: string; calls: CallLog[] };
 type Consent = { type: string; parentName: string; relation: string; parentPhone: string; hostel: string; room: string; hostelFor: string; state: string; note: string; uploadedAt: string; due: string };
 type LabSum = { name: string; cap: number; note: string; teams: number; students: number };
-type Data = { me: Me; notice: string; people: P[]; teams: Team[] | null; parents?: Parent[] | null; consent?: Consent | null; labs?: LabSum[] | null };
+type Data = { me: Me; notice: string; people: P[]; teams: Team[] | null; parents?: Parent[] | null; consent?: Consent | null; labs?: LabSum[] | null; moves?: Moves | null };
 const toB64 = (f: File) => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] ?? ''); r.onerror = rej; r.readAsDataURL(f); });
 
 /** The crew member's own consent form: download, parent details, upload the signed copy. Faculty coordinators verify it. */
@@ -221,6 +222,7 @@ export default function Crew() {
           </div>
           {d.consent && <CrewConsent c={d.consent} token={token} onSaved={load} />}
           {d.labs && <div className="mt-8"><p className="font-head text-xl font-bold">Labs</p><div className="mt-3 grid gap-2 sm:grid-cols-3 lg:grid-cols-5">{d.labs.map((l) => <div key={l.name} className="rounded-2xl border-2 border-ink bg-snow p-3"><p className="flex items-center gap-1 text-xs font-semibold text-slate-500"><MapPin size={12} /> {l.name}</p><p className="font-head text-xl font-bold">{l.teams} team{l.teams === 1 ? '' : 's'}</p><p className="text-xs text-slate-500">{l.students} / {l.cap} students{l.note ? ` · ${l.note}` : ''}</p></div>)}</div></div>}
+          {d.moves && <div className="mt-8"><p className="font-head text-xl font-bold">Dropped and moved teams</p><p className="text-xs text-slate-600">Shared by the admin. For answering questions from students.</p><div className="mt-3"><MovesView m={d.moves} /></div></div>}
           {d.parents && <ParentCalls rows={d.parents} token={token} onSaved={load} />}
           {d.teams && <Teams teams={d.teams} />}
           <p className="mt-6 text-center text-xs text-slate-500">View only. Please keep these phone numbers inside the organising team.</p>

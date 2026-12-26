@@ -58,7 +58,7 @@ const DEFAULT_CHECKPOINTS = [
   { id: 'final', title: 'Final code push (GitHub link)', opensAt: '2027-01-09T10:00:00+05:30', dueAt: '2027-01-09T14:15:00+05:30', final: true },
 ];
 const PRIVATE_SETTINGS = ['whatsappShortlisted', 'whatsappWaitlisted', 'paymentLink', 'financeCanEmail', 'crewNotice',
-  'autoMoveUnpaid', 'autoOfferLeft', 'autoOfferHours', 'venueDesk', 'venueCrew', 'facultyEnabled', 'facultyTeams', 'facultyCrew', 'facultyNotice', 'crewConsentEnabled', 'crewConsentDueAt', 'deskEditContacts', 'deskEditLeader', 'consentParentEdit', 'venueTeams', 'deskEditScope'];
+  'autoMoveUnpaid', 'autoOfferLeft', 'autoOfferHours', 'venueDesk', 'venueCrew', 'facultyEnabled', 'facultyTeams', 'facultyCrew', 'facultyNotice', 'crewConsentEnabled', 'crewConsentDueAt', 'deskEditContacts', 'deskEditLeader', 'consentParentEdit', 'venueTeams', 'deskEditScope', 'movesDesk', 'movesCrew'];
 
 /* =================================================================== SETUP */
 
@@ -466,7 +466,7 @@ const EMAIL_DEFAULTS = {
     body: 'Dear team leader,\n\n{teamDetails}\n\nWe could not verify the payment with transaction ID **{transactionId}**.\n\nReason: {adminNote}\n\nPlease check your payment app and submit the correct transaction ID again in the **Fee payment** section of the website: {website}. If you need help, contact the help desk on the website.' },
   promoted: { label: 'Waitlist → moved to the shortlist, seat offered (to team leader, sent by the admin)', title: 'Moved from the waitlist to the shortlist',
     subject: 'SANKALP 2.0 — Your team is moved from the waitlist to the shortlist · {teamId} · {teamName}',
-    body: 'Dear team leader,\n\n{teamDetails}\n\nGood news! A seat has become free and your team is **moved from the waitlist to the shortlist** for the 24-hour SANKALP 2.0 hackathon (8–9 January 2027).\n\n**Your registration and seat are confirmed only after the fee is paid.** Open the **Fee payment** section of the website ({paymentLink}) and enter your Team ID **{teamId}**: it shows your amount — **{teamFee}** ({memberCount} members × {fee}) — and the payment QR code. The team leader pays once for the whole team by **{payBy}**, then enters the transaction ID and the screenshot on the same page.\n\nIf the fee is not paid by **{payBy}**, the seat goes to the next team on the waitlist.\n\nPlease share this email with your team members.\n\n{members}' },
+    body: 'Dear team leader,\n\n{teamDetails}\n\nGood news! A seat has become free and your team is **moved from the waitlist to the shortlist** for the 24-hour SANKALP 2.0 hackathon (8–9 January 2027).\n\n**Your registration and seat are confirmed only after the fee is paid.** Open the **Fee payment** section of the website ({paymentLink}) and enter your Team ID **{teamId}**: it shows your amount — **{teamFee}** ({memberCount} members × {fee}) — and the payment QR code. The team leader pays once for the whole team by **{payBy}**, then enters the transaction ID and the screenshot on the same page.\n\nIf the fee is not paid by **{payBy}**, the seat goes to the next team on the waitlist.\n\nSeats are limited and are booked in the order of payment, so please pay early. When all seats are booked, payment closes even before {payBy}.\n\nPlease share this email with your team members.\n\n{members}' },
   seatReleased: { label: 'Moved to the waitlist — fee not paid in time (to team leader, sent by the admin)', title: 'Moved to the waitlist',
     subject: 'SANKALP 2.0 — Fee not paid in time: team moved to the waitlist · {teamId} · {teamName}',
     body: 'Dear team leader,\n\n{teamDetails}\n\nThe last date to pay the fee for SANKALP 2.0 was **{payBy}**. We did not receive the payment from your team, so your team is **moved to the end of the waitlist** and the seat is offered to the next team.\n\nIf a seat becomes free again, the team leader gets an email.\n\nIf you paid before the last date and this is a mistake, reply to this email with the transaction ID and the screenshot.' },
@@ -659,6 +659,7 @@ function undoDrop_(b) {
   const r = regs_().find((x) => x['Team ID'] === clean_(b.teamId, 20)); if (!r) return { ok: false, error: 'Team not found.' };
   if (r['Status'] !== 'Dropped') return { ok: false, error: 'This team is not dropped.' };
   const d = dropOf_(r); const to = STATUSES.indexOf(d.from) >= 0 && d.from !== 'Dropped' ? d.from : 'Waitlisted';
+  if (isPaid_(r) || payStateOf_(r) === 'pending') { const st = seatState_(); if (members_(r).length > st.free) return { ok: false, error: 'No seat to bring this paid team back: ' + st.booked + ' of ' + st.cap + ' seats are booked (' + st.free + ' free).' }; }
   setCell_(SH.REG, REG_HEADERS, r._row, 'Status', to);
   d.undoneAt = new Date().toISOString(); d.undoneTo = to; setCell_(SH.REG, REG_HEADERS, r._row, 'Drop (JSON)', JSON.stringify({ history: (d.history || []).concat([d]) }));
   bust_(); return { ok: true, status: to };
@@ -667,6 +668,19 @@ function undoDrop_(b) {
 function listDropped_() {
   return { ok: true, rows: regs_().filter((r) => r['Status'] === 'Dropped').map((r) => { const d = dropOf_(r); return { teamId: r['Team ID'], team: r['Team name'], leader: (members_(r)[0] || {}).name || '', members: members_(r).length,
     from: d.from || '', reason: d.reason || '', at: d.at || '', by: d.by || '', paid: isPaid_(r), amount: isPaid_(r) ? paidTotal_(r) : 0 }; }) };
+}
+/** Dropped teams, teams moved up from the waitlist, and teams moved to the waitlist. full = admin (reasons, emails not sent yet);
+ *  the help desk and the crew see it only when the admin allows (movesDesk / movesCrew), without reasons and without offers whose email is not sent. */
+function movesList_(full) {
+  const all = regs_(); const lead = (r) => (members_(r)[0] || {}).name || '';
+  const base = (r) => ({ teamId: r['Team ID'], team: r['Team name'], leader: lead(r), members: members_(r).length });
+  const dropped = all.filter((r) => r['Status'] === 'Dropped').map((r) => { const d = dropOf_(r); return Object.assign(base(r), { at: d.at || '', from: d.from || '', paid: isPaid_(r) }, full ? { reason: d.reason || '', by: d.by || '' } : {}); });
+  const up = all.filter((r) => r['Status'] === 'Shortlisted' && payOf_(r).offeredAt && (full || !payOf_(r).offerPending)).map((r) => { const p = payOf_(r); return Object.assign(base(r), { at: p.offeredAt, payBy: p.offerPending ? '' : (p.payBy || ''), state: payStateOf_(r) }, full ? { mailPending: !!p.offerPending } : {}); });
+  const back = all.filter((r) => (r['Status'] === 'Waitlisted' && payOf_(r).movedBack) || r['Status'] === 'Seat released').map((r) => Object.assign(base(r), { at: payOf_(r).movedBack || '', released: r['Status'] === 'Seat released' }));
+  const byAt = (a, b) => String(b.at).localeCompare(String(a.at));
+  [dropped, up, back].forEach((l) => l.sort(byAt));
+  const st = seatState_(settings_(), all);
+  return { dropped, movedUp: up, movedBack: back, seats: { cap: st.cap, booked: st.booked, free: st.free, full: st.full } };
 }
 /** First empty member place (2..4) of a team, or 0. */
 function freeSlot_(r) { for (let i = 2; i <= MAX_MEMBERS; i++) if (!String(r['M' + i + ' Name'] || '').trim() && !String(r['M' + i + ' Roll no'] || '').trim()) return i; return 0; }
@@ -975,6 +989,8 @@ function doPost(e) {
     if (a === 'saveAutoSeats') { lock.waitLock(20000); const o = {}; if (b.autoMoveUnpaid !== undefined) o.autoMoveUnpaid = b.autoMoveUnpaid === true;
       if (b.autoOfferLeft !== undefined) o.autoOfferLeft = Math.max(0, Math.min(500, Math.floor(Number(b.autoOfferLeft) || 0)));
       if (b.autoOfferHours !== undefined) o.autoOfferHours = Math.max(1, Math.min(168, Math.floor(Number(b.autoOfferHours) || 48)));
+      if (b.seatCap !== undefined) o.seatCap = Math.max(0, Math.min(SEAT_MAX, Math.floor(Number(b.seatCap) || 0)));
+      ['payStop', 'movesDesk', 'movesCrew'].forEach((k) => { if (b[k] !== undefined) o[k] = b[k] === true; });
       setConfigKey_('settings', Object.assign({}, getConfig_().settings || {}, o)); bust_(); return out_({ ok: true }); }
     if (a === 'releaseSeats') { lock.waitLock(25000); return out_(releaseSeats_(b)); }
     if (a === 'promoteWaitlist') { lock.waitLock(25000); return out_(promoteWaitlist_(b)); }
@@ -1306,6 +1322,7 @@ function decideRequest_(b) {
       const adds = d.adds || [];
       if (MAX_MEMBERS - members_(r).length < adds.length) return { ok: false, error: 'The team does not have ' + adds.length + ' free place(s) now.' };
       for (const a of adds) { const why = memberClash_(a.member, r['Team ID']); if (why) return { ok: false, error: a.member.name + ': ' + why }; }
+      if (seatHeld_(r)) { const st = seatState_(); if (adds.length > st.free) return { ok: false, error: 'No seat left: ' + st.booked + ' of ' + st.cap + ' seats are booked (' + st.free + ' free). The limit is ' + st.cap + ' students.' }; }
       adds.forEach((a) => applyAdd_(regs_().find((x) => x['Team ID'] === r['Team ID']), a.member));
       const t = regs_().find((x) => x['Team ID'] === r['Team ID']);
       if (balanceDue_(t) > 0) { const p = payOf_(t); p.balanceMail = 'pending'; setCell_(SH.REG, REG_HEADERS, t._row, 'Payment (JSON)', JSON.stringify(p)); }
@@ -1461,6 +1478,28 @@ function receiptHtml_(r) {
     row('Members', f.n + ' × ' + inr_(f.fee)) + row('Amount paid', inr_(paidTotal_(r) || p.amount || f.amount)) + row('Transaction ID', esc_(p.utr || r['Transaction ID'] || '—')) +
     row('Paid on', esc_(fmtDateTime_(p.at, '—'))) + row('Confirmed on', esc_(fmtDateTime_(p.confirmedAt, '—'))) + '</table>';
 }
+/* ---------- seats: never more than 400 students. A seat is booked when the fee is paid or waiting for verification
+ * (first pay, first seat). When every seat is booked, payment closes by itself for teams that have not paid; the admin
+ * can also stop new payments by hand (setting payStop). Teams already booked (and balance fees of added members) are not affected. */
+const SEAT_MAX = 400;
+const seatCap_ = (s) => Math.max(0, Math.min(SEAT_MAX, Math.floor(Number((s || settings_()).seatCap) || SEAT_MAX)));
+const seatHeld_ = (r) => r['Status'] !== 'Dropped' && r['Status'] !== 'Seat released' && (isPaid_(r) || payStateOf_(r) === 'pending');
+function seatState_(s, all) {
+  s = s || settings_(); all = all || regs_(); const cap = seatCap_(s);
+  const booked = all.filter(seatHeld_).reduce((a, r) => a + members_(r).length, 0);
+  // students of shortlisted teams that may still pay (not paid, not waiting, offer email sent)
+  const waiting = all.filter((r) => r['Status'] === 'Shortlisted' && !seatHeld_(r) && !payOf_(r).offerPending).reduce((a, r) => a + members_(r).length, 0);
+  return { cap, max: SEAT_MAX, booked, free: Math.max(0, cap - booked), full: booked >= cap, stopped: truthy_(s.payStop), waiting, fcfs: waiting > Math.max(0, cap - booked) };
+}
+/** Why THIS team (not paid, not waiting for verification) cannot book a seat now, or ''. */
+function seatBlock_(r, s, st) {
+  if (seatHeld_(r)) return '';
+  st = st || seatState_(s); const n = members_(r).length;
+  if (st.stopped) return 'New fee payments are stopped by the organisers right now. Please check again later or contact the help desk.';
+  if (st.full) return 'All ' + st.cap + ' seats are booked, so payment is closed now. Seats go to the teams that pay first. If a seat becomes free before your last date to pay, payment opens here again.';
+  if (n > st.free) return 'Only ' + st.free + ' seat' + (st.free === 1 ? ' is' : 's are') + ' left and your team has ' + n + ' members, so payment is closed for your team now. If more seats become free before your last date to pay, payment opens here again.';
+  return '';
+}
 function payOpen_(s) {
   if (!truthy_(s.paymentEnabled)) return 'Fee payment is not open now.';
   if (now_() > ms_(s.paymentClosesAt, ms_('2026-12-25T23:59:59+05:30', 0))) return 'Fee payment is closed (last date passed).';
@@ -1507,8 +1546,10 @@ function payLookup_(teamId) {
       state: balancePending_(r) ? 'balancePending' : 'balance', addedNames: names, paidMembers: f.n - names.length, totalMembers: f.n,
       note: ((p.extra || []).filter((x) => x.state === 'rejected').pop() || {}).note || '', closed: '', payBy: '', lateRequest: '', upi: upiOf_(r, s) };
   }
+  const seat = st === 'paid' || st === 'pending' || w ? null : seatState_(s);
+  const w2 = w || (seat ? seatBlock_(r, s, seat) : '');
   return { ok: true, teamId: r['Team ID'], team: r['Team name'], leader: (members_(r)[0] || {}).name || '', members: f.n, fee: f.fee, amount: f.amount, state: st,
-    note: st === 'rejected' ? String(r['Payment status']).replace(/^Rejected:?\s*/, '') : '', closed: w, payBy: p.payBy || s.paymentClosesAt || '',
+    note: st === 'rejected' ? String(r['Payment status']).replace(/^Rejected:?\s*/, '') : '', closed: w2, seatClosed: !w && !!w2, seatsLeft: seat && seat.fcfs && !w2 ? seat.free : null, payBy: p.payBy || s.paymentClosesAt || '',
     lateRequest: p.lateRequest ? p.lateRequest.state : '', upi: upiOf_(r, s), needShot: st === 'pending' && !p.shot && shotRequired_(p) };
 }
 /** Public: the leader submits the transaction ID after paying. */
@@ -1523,6 +1564,7 @@ function paySubmit_(b) {
   if (isPaid_(r) && balanceDue_(r) > 0) return payBalance_(r, b);
   if (isPaid_(r)) return { ok: true, state: 'paid', receiptNo: receiptNo_(r) };
   if (payStateOf_(r) === 'pending') return { ok: false, error: 'Your payment details are already waiting for verification. After verification the team leader gets the confirmation email.' };
+  const sb = seatBlock_(r, s); if (sb) return { ok: false, error: sb, seatsFull: true }; // checked under the script lock: first pay, first seat
   const utr = clean_(b.utr, 30).toUpperCase().replace(/[\s-]+/g, '');
   if (!/^[A-Z0-9]{10,22}$/.test(utr)) return { ok: false, error: b.method === 'bank' ? 'Enter the UTR / reference number of the bank transfer exactly as your bank shows it.' : 'Enter the transaction ID / UTR exactly as shown in your payment app (usually 12 digits).' };
   if (regs_().some((x) => x['Team ID'] !== r['Team ID'] && String(x['Transaction ID']).toUpperCase() === utr)) return { ok: false, error: 'This transaction ID is already used by another team. Please check it.' };
@@ -1628,7 +1670,7 @@ function listPayments_() {
       balance: balanceDue_(r), balancePending: balancePending_(r), balanceMail: p.balanceMail || '', addedNames: addedNames_(r), extra: p.extra || [] };
   });
   let tie = null; try { tie = JSON.parse(P().getProperty('AUTO_SEATS_TIE') || 'null'); } catch (e) { tie = null; }
-  return { ok: true, rows, auto: { move: s.autoMoveUnpaid !== false && String(s.autoMoveUnpaid) !== 'false', offersLeft: Number(s.autoOfferLeft) || 0, hours: Number(s.autoOfferHours) || 48, last: lastAuto_(), tie }, open: !payOpen_(s), closedWhy: payOpen_(s), closesAt: s.paymentClosesAt || '2026-12-25T23:59:59+05:30', enabled: truthy_(s.paymentEnabled),
+  return { ok: true, rows, seats: Object.assign(seatState_(s), { venue: venueCfg_().labs.reduce((a, l) => a + l.cap, 0) }), share: { desk: truthy_(s.movesDesk), crew: truthy_(s.movesCrew) }, moves: movesList_(true), auto: { move: s.autoMoveUnpaid !== false && String(s.autoMoveUnpaid) !== 'false', offersLeft: Number(s.autoOfferLeft) || 0, hours: Number(s.autoOfferHours) || 48, last: lastAuto_(), tie }, open: !payOpen_(s), closedWhy: payOpen_(s), closesAt: s.paymentClosesAt || '2026-12-25T23:59:59+05:30', enabled: truthy_(s.paymentEnabled),
     deadlinePassed: now_() > ms_(s.paymentClosesAt, ms_('2026-12-25T23:59:59+05:30', 0)) };
 }
 /** Admin: verify (mark paid, no email) or reject (team is emailed and can submit again). Rejecting a paid team un-marks the fee. */
@@ -1639,6 +1681,7 @@ function decidePayment_(b) {
   if (!b.approve && isPaid_(r) && fin) return { ok: false, error: 'A confirmed payment cannot be undone by the finance team. Ask the admin.' };
   if (b.approve) {
     if (isPaid_(r)) return { ok: false, error: 'This team is already marked paid.' };
+    if (!seatHeld_(r) && r['Status'] !== 'Dropped') { const st = seatState_(); if (members_(r).length > st.free) return { ok: false, error: 'No seat for ' + r['Team ID'] + ': ' + st.booked + ' of ' + st.cap + ' seats are booked (' + st.free + ' free, the team has ' + members_(r).length + ' members). The limit is ' + st.cap + ' students.' }; }
     // A payment the team submitted (it has a transaction ID) is verified only with its screenshot. The admin alone may still mark a fee received another way (no transaction ID, e.g. at the desk).
     if (!p.shot && shotRequired_(p)) return { ok: false, error: 'No payment screenshot for ' + r['Team ID'] + '. A payment can be verified only with its screenshot — the team leader can add it on the Pay fee page (Team ID → Upload screenshot).' };
     // Amount check: the amount received (from the bank statement) is compared with the amount worked out for the team
@@ -2344,7 +2387,7 @@ function viewerData_(b) {
     members: members_(r).map((m) => ({ index: m.index, name: m.name, roll: m.roll, branch: m.branch, batch: m.batch, year: m.year, section: m.section, phone: m.phone.replace(/^'/, ''), email: m.email, idCard: m.idCard ? 'inline' : '', change: m.change || '' })), memberNote: memberNote_(r),
   }));
   const s = settings_(); const me = viewers_().find((v) => v.username === u) || {};
-  return { ok: true, name: me.name || u, teams, at: new Date().toISOString(),
+  return { ok: true, name: me.name || u, teams, at: new Date().toISOString(), moves: truthy_(s.movesDesk) ? movesList_(false) : null,
     idCheckEnabled: show && truthy_(s.idCheckEnabled), resultsPublished: !!s.resultsPublished, resultsShown: show, labs: labs ? venueLabs_() : null,
     canEditContacts: truthy_(s.deskEditContacts) || me.editContacts === true, directEdit: me.editContacts === true, canEditLeader: truthy_(s.deskEditLeader), editScope: deskScope_(s),
     pending: table_(SH.REQ, REQ_HEADERS).filter((q) => q['Status'] === 'Pending' && (q['Type'] === CONTACT_TYPE || q['Type'] === LEADER_TYPE)).map((q) => ({ teamId: q['Team ID'], type: q['Type'], details: (() => { try { return JSON.parse(q['Details (JSON)']); } catch (e) { return {}; } })() })) };
@@ -2867,7 +2910,7 @@ function autoSeats_() {
   }
   let left = Number(s.autoOfferLeft) || 0;
   if (left > 0) {
-    const cap = venueCfg_().labs.reduce((a, l) => a + l.cap, 0);
+    const venue = venueCfg_().labs.reduce((a, l) => a + l.cap, 0); const cap = venue > 0 ? Math.min(seatCap_(s), venue) : seatCap_(s); // never above the seat limit (400)
     let free = cap - regs_().filter((r) => r['Status'] === 'Shortlisted').reduce((a, r) => a + members_(r).length, 0);
     const wl = regs_().filter((r) => r['Status'] === 'Waitlisted' && !payOf_(r).movedBack).sort((a, b) => (Number(a['Round 1 rank']) || 1e9) - (Number(b['Round 1 rank']) || 1e9));
     const sc = (r) => (r['Round 1 score'] === '' || r['Round 1 score'] == null ? null : Number(r['Round 1 score']));
@@ -3551,7 +3594,7 @@ function crewData_(b) {
   const d = crewDuty_(); const s = settings_();
   const teams = truthy_(s.crewTeams) || truthy_(s.venueCrew) ? crewTeams_() : null;
   const parents = crewParents_((d[roll] || {}).calls);
-  return { ok: true, me: Object.assign({}, me, { duty: d[roll] || {} }), notice: s.crewNotice || '', teams, parents, consent: crewConsentStatus_(roll), labs: truthy_(s.venueCrew) ? venueLabs_() : null, people: all.map((x) => ({ roll: x.roll, name: x.name, dept: x.dept, phone: x.phone, level: x.level, duty: (d[x.roll] || {}).duty || '', place: (d[x.roll] || {}).place || '' })) };
+  return { ok: true, me: Object.assign({}, me, { duty: d[roll] || {} }), notice: s.crewNotice || '', teams, moves: truthy_(s.movesCrew) ? movesList_(false) : null, parents, consent: crewConsentStatus_(roll), labs: truthy_(s.venueCrew) ? venueLabs_() : null, people: all.map((x) => ({ roll: x.roll, name: x.name, dept: x.dept, phone: x.phone, level: x.level, duty: (d[x.roll] || {}).duty || '', place: (d[x.roll] || {}).place || '' })) };
 }
 function crewAdmin_() { const a = crewAuth_(); return { ok: true, people: crewList_().map((x) => Object.assign({}, x, { custom: !!(a[x.roll] && a[x.roll].hash), blocked: !!(a[x.roll] && a[x.roll].blocked) })), duty: crewDuty_() }; }
 function crewSetAuth_(b) {

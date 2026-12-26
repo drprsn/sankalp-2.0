@@ -1,4 +1,5 @@
 import { askPassword } from '../lib/askPassword';
+import { MovesView, type Moves } from '../components/MovesView';
 import { ArrowUpCircle, CheckCircle2, Download, Eye, KeyRound, Loader2, Mail, RefreshCw, Send, ShieldCheck, Trash2, UserMinus, XCircle } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { SendPreviewModal } from './EmailsTab';
@@ -20,7 +21,7 @@ export type Pay = {
   extra?: { utr: string; amount: number; at: string; shot?: string; state: 'pending' | 'paid' | 'rejected'; note?: string; received?: number; method?: string; for?: string[] }[];
 };
 export type PayInfo = { open: boolean; closedWhy: string; closesAt: string; enabled: boolean; deadlinePassed?: boolean };
-export type PayData = PayInfo & { rows: Pay[]; auto?: { move: boolean; offersLeft: number; hours: number; last: { at: string; moved: string[]; offered: string[] } | null; tie?: { at: string; score: number; teams: string[] } | null } };
+export type PayData = PayInfo & { rows: Pay[]; seats?: { cap: number; max: number; booked: number; free: number; full: boolean; stopped: boolean; waiting: number; fcfs: boolean; venue: number }; share?: { desk: boolean; crew: boolean }; moves?: Moves; auto?: { move: boolean; offersLeft: number; hours: number; last: { at: string; moved: string[]; offered: string[] } | null; tie?: { at: string; score: number; teams: string[] } | null } };
 export type Extra = { received?: number; utrChecked?: boolean };
 
 const inp = 'w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-brand-cyan/70 focus:outline-none';
@@ -346,12 +347,11 @@ function SeatsPanel({ call, saveKey, cfg, tick, onDone }: { call: Call; saveKey:
   const [d, setD] = useState<PayData | null>(null); const [n, setN] = useState(0); const [hours, setHours] = useState(48); const [msg, setMsg] = useState('');
   const [pv, setPv] = useState<{ key: 'seatReleased' | 'promoted' | 'balanceDue'; ids: string[]; mailOnly?: boolean } | null>(null); const [wl, setWl] = useState<Pay[]>([]);
   const [autoN, setAutoN] = useState<string>(''); const [autoH, setAutoH] = useState<string>('');
-  const [cap, setCap] = useState<number | null>(null); const [sel, setSel] = useState<Record<string, boolean>>({}); const [touched, setTouched] = useState(false);
+  const [capIn, setCapIn] = useState(''); const [sel, setSel] = useState<Record<string, boolean>>({}); const [touched, setTouched] = useState(false);
   const [mode, setMode] = useState<'hours' | 'date'>('date'); const [until, setUntil] = useState(''); const [tieOk, setTieOk] = useState('');
   const [ext, setExt] = useState<Record<string, boolean>>({}); const [extUntil, setExtUntil] = useState('');
   useEffect(() => {
     call<PayData>({ action: 'listPayments' }).then((r) => { if (r) { setD(r); setWl(r.rows.filter((x) => x.status === 'Waitlisted').sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9))); } });
-    call<{ labs: { cap: number }[] }>({ action: 'venueAdmin' }).then((r) => { if (r && cap === null) setCap(r.labs.reduce((a, l) => a + l.cap, 0)); });
   }, [tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const sl = (d?.rows ?? []).filter((r) => r.status === 'Shortlisted');
   const unpaid = sl.filter((r) => !r.paid && r.state !== 'pending' && !r.windowOpen && !r.offerPending);
@@ -362,7 +362,7 @@ function SeatsPanel({ call, saveKey, cfg, tick, onDone }: { call: Call; saveKey:
   const open = sl.filter((r) => !r.paid && r.state !== 'pending' && (r.windowOpen || r.offerPending)); // may still pay (before the last date, own time, or offer email still to send)
   const offered = open.filter((r) => r.payBy);
   const released = d.rows.filter((r) => r.status === 'Seat released');
-  const seats = cap ?? 400;
+  const seats = d.seats?.cap ?? 400; const sb = d.seats;
   const chosen = unpaid.filter((r) => sel[r.teamId]);
   const held = sum(paid) + sum(pending) + sum(open) + sum(unpaid.filter((r) => !sel[r.teamId])); // seats still taken if the chosen unpaid teams are released
   const free = seats - held;
@@ -405,7 +405,8 @@ function SeatsPanel({ call, saveKey, cfg, tick, onDone }: { call: Call; saveKey:
     <div className="mt-4 rounded-2xl border-2 border-ink bg-snow p-4 shadow-[0_4px_0_#0B1D30]">
       <div className="flex flex-wrap items-center gap-2">
         <p className="mr-auto font-display text-lg font-semibold">Seats and waitlist</p>
-        <label className="flex items-center gap-2 text-xs">Seats for students (venue capacity)<input type="number" min={0} value={seats} onChange={(e) => setCap(Math.max(0, Number(e.target.value) || 0))} className="w-20 rounded-lg border border-black/20 px-2 py-1" /></label>
+        <label className="flex items-center gap-2 text-xs">Seat limit (students, at most 400)<input type="number" min={0} max={400} value={capIn === '' ? seats : capIn} onChange={(e) => setCapIn(e.target.value)} className="w-20 rounded-lg border border-black/20 px-2 py-1" /></label>
+        {capIn !== '' && <button onClick={() => { const v = Math.max(0, Math.min(400, Number(capIn) || 0)); if (confirm(`Set the seat limit to ${v} students?`)) { saveAuto({ seatCap: v }); setCapIn(''); } }} className="btn-ghost !px-3 !py-1 text-xs">Save limit</button>}
       </div>
       <p className="mt-1 text-xs text-slate-500">Only shortlisted teams can pay. Waitlisted teams pay only after you offer them a seat here (they become Shortlisted with their own time to pay). Last date to pay: <b>{dt(d.closesAt)}</b> {d.deadlinePassed ? <b className="text-red-600">— passed: unpaid shortlisted teams cannot pay any more.</b> : '— still open.'} Nothing happens by itself: each step asks you first and shows the emails.</p>
       <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-6">
@@ -416,6 +417,16 @@ function SeatsPanel({ call, saveKey, cfg, tick, onDone }: { call: Call; saveKey:
         <Box l="Did not pay in time" t={unpaid.length} st={sum(unpaid)} tone2="text-red-600" />
         <Box l="Waitlist" t={wl.length} st={sum(wl)} tone2="text-slate-600" />
       </div>
+      {sb && <div className={`mt-3 rounded-xl border-2 p-3 text-xs ${sb.stopped ? 'border-slate-500 bg-slate-100 text-slate-800' : sb.full ? 'border-red-400 bg-red-50 text-red-900' : 'border-green-500 bg-green-50 text-green-900'}`}>
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="mr-auto text-sm"><b>Seats booked: {sb.booked} of {sb.cap}</b> (paid + being checked) · {sb.free} free · first pay, first seat.{' '}
+            {sb.stopped ? <b>New payments are STOPPED by you.</b> : sb.full ? <b>All seats are booked — payment is closed automatically for teams that have not paid.</b> : <>Payment closes automatically when {sb.cap} is reached.</>}</p>
+          <button onClick={() => { if (confirm(sb.stopped ? 'Open new payments again? Teams that have not paid can pay while seats are free.' : 'Stop new payments now? Teams that have not paid cannot pay until you open it again. Paid teams and teams being checked are not affected.')) saveAuto({ payStop: !sb.stopped }); }} className={sb.stopped ? 'btn-primary !px-3 !py-1 text-xs' : 'btn-ghost !px-3 !py-1 text-xs'}>{sb.stopped ? 'Open new payments again' : 'Stop new payments now'}</button>
+        </div>
+        <div className="mt-2 h-2 overflow-hidden rounded-full bg-black/10"><div className={`h-full ${sb.full ? 'bg-red-600' : 'bg-green-600'}`} style={{ width: `${Math.min(100, sb.cap ? (sb.booked / sb.cap) * 100 : 100)}%` }} /></div>
+        {sb.fcfs && !sb.full && <p className="mt-1 font-semibold text-amber-900">Teams allowed to pay have {sb.waiting} students but only {sb.free} seats are free: whoever pays first gets the seat; payment closes for the rest when {sb.cap} is reached.</p>}
+        {sb.venue > 0 && sb.venue < sb.cap && <p className="mt-1 text-slate-700">Note: the labs in Venues hold {sb.venue} students, less than the seat limit. Automatic offers stop at {sb.venue}.</p>}
+      </div>}
       <div className="mt-3 rounded-xl border border-black/10 bg-slate-50 p-3 text-xs">
         <p className="font-semibold">Automatic (checked every 15 minutes; you decide how many)</p>
         <div className="mt-2 flex flex-wrap items-center gap-3">
@@ -436,8 +447,8 @@ function SeatsPanel({ call, saveKey, cfg, tick, onDone }: { call: Call; saveKey:
         {offerMail.length > 0 && <div className="rounded-xl border-2 border-green-500 bg-green-50 p-3 text-xs"><p className="font-semibold">Moved up from the waitlist — email not sent yet ({offerMail.length})</p><p className="mt-1 text-slate-600">{offerMail.map((r) => `${r.teamId} (${r.members})`).join(', ')}</p>
           <button onClick={() => setPv({ key: 'promoted', ids: offerMail.map((r) => r.teamId), mailOnly: true })} className="btn-primary mt-2 !px-3 !py-1 text-xs"><Send size={11} /> Check and send…</button><p className="mt-1 text-slate-500">They can pay only after this email; their time to pay starts when you send it.</p></div>}
       </div>}
-      <p className={`mt-3 rounded-xl px-3 py-2 text-sm ${free > 0 ? 'bg-green-50 text-green-900' : free < 0 ? 'bg-red-50 text-red-800' : 'bg-slate-50 text-slate-700'}`}>
-        Seats: <b>{seats}</b> · taken by paid, to-verify and still-allowed teams{chosen.length ? ' (after releasing the ticked teams below)' : ''}: <b>{held}</b> → <b>{free > 0 ? `${free} seats free` : free < 0 ? `${-free} students over` : 'no seats free'}</b>.
+      <p className={`mt-3 rounded-xl px-3 py-2 text-sm ${free > 0 ? 'bg-green-50 text-green-900' : free < 0 ? 'bg-amber-50 text-amber-900' : 'bg-slate-50 text-slate-700'}`}>
+        Seat limit: <b>{seats}</b> · students of paid, to-verify and still-allowed teams{chosen.length ? ' (after releasing the ticked teams below)' : ''}: <b>{held}</b> → <b>{free > 0 ? `${free} seats not yet offered` : free < 0 ? `${-free} more students allowed to pay than seats — first pay, first seat; no one can pay beyond ${seats}` : 'every seat is offered'}</b>.
         {free > 0 && wl.length > 0 && <> Suggested: offer seats to the next <b>{suggest.length}</b> waitlisted team{suggest.length === 1 ? '' : 's'} ({sum(suggest)} students){suggest.length < wl.length && wl[suggest.length] ? `; the next team (${wl[suggest.length].teamId}, ${wl[suggest.length].members} members) does not fit` : ''}.</>}
         {released.length > 0 && <span className="text-slate-500"> · seats released so far: {released.length} team(s)</span>}</p>
       <div className="mt-3 grid gap-4 md:grid-cols-2">
@@ -463,13 +474,13 @@ function SeatsPanel({ call, saveKey, cfg, tick, onDone }: { call: Call; saveKey:
           {tiedOut.length > 0 && <div className={`mt-2 rounded-xl border-2 p-3 text-xs ${tieOpen ? 'border-amber-400 bg-amber-50' : 'border-green-400 bg-green-50'}`}>
             <p><b>Equal marks at the cut-off.</b> {tied.length} waitlisted teams have <b>{lastIn?.score}</b> marks, but only {tied.length - tiedOut.length} of them are inside the next {k}. Left out with the same marks: {tiedOut.map((r) => `${r.teamId} (${r.members})`).join(', ')}. So that tied teams get an equal chance, choose:</p>
             <div className="mt-2 flex flex-wrap gap-2">
-              <button onClick={() => { setTouched(true); setN(takeAll); }} className="btn-primary !px-3 !py-1 text-xs">Take in all tied teams → {takeAll} teams ({sum(wl.slice(0, takeAll))} students)</button>
+              <button onClick={() => { setTouched(true); setN(takeAll); }} className="btn-primary !px-3 !py-1 text-xs">Take in all tied teams → {takeAll} teams ({sum(wl.slice(0, takeAll))} students){sum(wl.slice(0, takeAll)) > free ? ' · first pay, first seat' : ''}</button>
               <button onClick={() => { setTouched(true); setN(leaveAll); }} className="btn-ghost !px-3 !py-1 text-xs">Leave out all tied teams → {leaveAll} teams</button>
               <button onClick={() => setTieOk(tieKey)} className="btn-ghost !px-3 !py-1 text-xs">Keep {k} as it is (my decision)</button>
             </div>
             {!tieOpen && <p className="mt-1 text-green-800">You chose to keep {k}. The tied teams left out stay on the waitlist.</p>}
           </div>}
-          {sum(next) > free && next.length > 0 && <p className="mt-1 text-[11px] font-semibold text-red-600">These teams need {sum(next)} seats but only {Math.max(0, free)} are free.</p>}
+          {sum(next) > free && next.length > 0 && <p className="mt-1 rounded-lg bg-amber-100 px-2 py-1 text-[11px] font-semibold text-amber-900">These teams have {sum(next)} students but only {Math.max(0, free)} seats are free. You can still offer to all of them: seats go to the teams that pay first, and payment closes by itself when {seats} students have paid. Shortlisted teams that have not paid yet also need these seats.</p>}
           <ol className="mt-1 max-h-40 list-decimal overflow-auto pl-5 text-xs text-slate-600">{next.map((r) => <li key={r.teamId} className={tied.includes(r) ? 'font-semibold text-amber-700' : ''}>{r.teamId} · {r.team} · {r.members} members{r.score != null ? ` · ${r.score} marks` : ''}{r.movedBack ? ' · moved back (did not pay)' : ''}</li>)}</ol>
           <button disabled={!next.length || tieOpen || !canPayBy} onClick={() => { if (confirm(`Offer a seat to these ${next.length} waitlisted team(s)?\n\n${next.map((r, i) => `${i + 1}. ${r.teamId} · ${r.team} · ${r.members} members${r.score != null ? ` · ${r.score} marks` : ''}${r.movedBack ? ' · was moved back for not paying' : ''}`).join('\n')}\n\nThey become Shortlisted and can pay ${byText}. They show in the shortlist on the website only after you send the email. Next you see the email (amount and link to pay on the website; no QR in the email).`)) setPv({ key: 'promoted', ids: next.map((r) => r.teamId) }); }} className="btn-primary mt-2 !px-3 !py-1.5 text-xs disabled:opacity-40"><ArrowUpCircle size={12} /> Offer seats…</button>
           {offered.length > 0 && <p className="mt-2 text-[11px] text-amber-600">Waiting for payment from teams offered a seat: {offered.map((r) => `${r.teamId} (until ${dt(r.payBy!)})`).join(', ')}</p>}
@@ -492,6 +503,15 @@ function SeatsPanel({ call, saveKey, cfg, tick, onDone }: { call: Call; saveKey:
         extra={pv.key === 'promoted' ? { payBy: mode === 'date' && until ? iso(until) : new Date(Date.now() + (pv.mailOnly ? auto.hours : hours) * 3600000).toISOString() } : undefined}
         onClose={(go) => { const x = pv; setPv(null); if (!go) return; if (x.mailOnly) sendOnly(x.key, x.ids); else if (x.key === 'promoted') promote(); else release(true); }} />}
       {pv === null && cfg && null}
+      {d.moves && <div className="mt-5 border-t-2 border-ink/10 pt-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="mr-auto font-display text-lg font-semibold">Dropped and moved teams</p>
+          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={!!d.share?.desk} onChange={(e) => saveAuto({ movesDesk: e.target.checked })} /> Show to the help desk (/desk)</label>
+          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={!!d.share?.crew} onChange={(e) => saveAuto({ movesCrew: e.target.checked })} /> Show to the student crew (/crew)</label>
+        </div>
+        <p className="mt-1 text-xs text-slate-600">The help desk and the crew see these lists only when ticked, without the reasons for dropping, and without offers whose email you have not sent yet.</p>
+        <div className="mt-3"><MovesView m={d.moves} admin /></div>
+      </div>}
     </div>
   );
 }

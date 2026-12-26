@@ -9,7 +9,7 @@ import { Reveal, SectionHead } from '../components/ui';
 import { inputCls } from './Register';
 import { Qr, qrSharp } from '../components/Qr';
 
-type Team = { teamId: string; team: string; leader: string; members: number; fee: number; amount: number; state: 'paid' | 'pending' | 'rejected' | 'unpaid' | 'balance' | 'balancePending'; note: string; addedNames?: string[]; paidMembers?: number; totalMembers?: number; needShot?: boolean; closed?: string; payBy?: string; lateRequest?: string; upi?: string };
+type Team = { teamId: string; team: string; leader: string; members: number; fee: number; amount: number; state: 'paid' | 'pending' | 'rejected' | 'unpaid' | 'balance' | 'balancePending'; note: string; addedNames?: string[]; paidMembers?: number; totalMembers?: number; needShot?: boolean; closed?: string; seatClosed?: boolean; seatsLeft?: number | null; payBy?: string; lateRequest?: string; upi?: string };
 type Done = { state: 'paid' | 'pending' | 'balancePending'; receiptNo?: string };
 
 const rupee = (n: number) => '₹' + Number(n).toLocaleString('en-IN');
@@ -135,7 +135,8 @@ function PayDesk() {
             {team.state === 'pending' && <p className="mt-4 flex items-center gap-2 rounded-xl bg-amber-300/10 p-3 text-sm text-amber-200"><Clock size={16} /> Payment details received — waiting for verification by the organisers. The confirmation email comes after verification.</p>}
             {team.state === 'rejected' && <p className="mt-4 flex items-start gap-2 rounded-xl bg-red-400/10 p-3 text-sm text-red-200"><AlertCircle size={16} className="mt-0.5 shrink-0" /> The last payment could not be verified{team.note ? `: ${team.note}` : ''}. Check your payment app and submit the correct transaction ID below.</p>}
             {(team.state === 'unpaid' || team.state === 'rejected') && !team.closed && team.payBy && <p className="mt-4 text-sm">Pay by <b>{when(team.payBy)}</b>. <b>Your registration and seat are confirmed only after payment.</b></p>}
-            {team.closed && team.state !== 'paid' && team.state !== 'pending' && <LateRequest team={team} />}
+            {(team.state === 'unpaid' || team.state === 'rejected') && !team.closed && team.seatsLeft != null && <p className="mt-3 rounded-xl border-2 border-amber-400 bg-amber-50 p-3 text-sm text-amber-900"><b>Only {team.seatsLeft} seat{team.seatsLeft === 1 ? ' is' : 's are'} left</b> and more teams can pay now. Seats go to the teams that pay first; payment closes when all seats are booked.</p>}
+            {team.closed && team.state !== 'paid' && team.state !== 'pending' && (team.seatClosed ? <p className="mt-4 rounded-xl border-2 border-red-300 bg-red-50 p-3 text-sm font-semibold text-red-800">{team.closed}</p> : <LateRequest team={team} />)}
           </motion.div>
         )}</AnimatePresence>
         {err && <p className="mt-4 flex items-center gap-2 rounded-xl border border-red-400/30 bg-red-400/10 px-4 py-3 text-sm text-red-200"><AlertCircle size={16} className="shrink-0" />{err}</p>}
