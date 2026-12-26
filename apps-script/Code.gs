@@ -880,6 +880,7 @@ function doPost(e) {
     if (a === 'register') { lock.waitLock(25000); return out_(register_(b)); }
     if (a === 'requestChange') { lock.waitLock(25000); return out_(requestChange_(b)); }
     if (a === 'checkNewMember') return out_(checkNewMember_(b));
+    if (a === 'payShot') { lock.waitLock(20000); return out_(payShot_(b)); }
     if (a === 'dropOtp') { lock.waitLock(20000); return out_(dropOtp_(b)); }
     if (a === 'requestPpt') { lock.waitLock(25000); return out_(requestPpt_(b)); }
     if (a === 'uploadPpt') { lock.waitLock(25000); return out_(uploadPpt_(b)); }
@@ -1506,7 +1507,7 @@ function payLookup_(teamId) {
   }
   return { ok: true, teamId: r['Team ID'], team: r['Team name'], leader: (members_(r)[0] || {}).name || '', members: f.n, fee: f.fee, amount: f.amount, state: st,
     note: st === 'rejected' ? String(r['Payment status']).replace(/^Rejected:?\s*/, '') : '', closed: w, payBy: p.payBy || s.paymentClosesAt || '',
-    lateRequest: p.lateRequest ? p.lateRequest.state : '', upi: upiOf_(r, s) };
+    lateRequest: p.lateRequest ? p.lateRequest.state : '', upi: upiOf_(r, s), needShot: st === 'pending' && !p.shot && shotRequired_(p) };
 }
 /** Public: the leader submits the transaction ID after paying. */
 function paySubmit_(b) {
@@ -1523,7 +1524,7 @@ function paySubmit_(b) {
   const utr = clean_(b.utr, 30).toUpperCase().replace(/[\s-]+/g, '');
   if (!/^[A-Z0-9]{10,22}$/.test(utr)) return { ok: false, error: b.method === 'bank' ? 'Enter the UTR / reference number of the bank transfer exactly as your bank shows it.' : 'Enter the transaction ID / UTR exactly as shown in your payment app (usually 12 digits).' };
   if (regs_().some((x) => x['Team ID'] !== r['Team ID'] && String(x['Transaction ID']).toUpperCase() === utr)) return { ok: false, error: 'This transaction ID is already used by another team. Please check it.' };
-  if (!b.shot || !b.shot.data) return { ok: false, error: 'Upload the payment screenshot (image or PDF).' };
+  if (!b.shot || !b.shot.data || String(b.shot.data).length < 2000) return { ok: false, error: 'Upload the payment screenshot (image or PDF) — it is required.' };
   const f = feeOf_(r, s);
   const prev = payOf_(r);
   const method = b.method === 'bank' ? 'bank' : 'upi';
@@ -1539,6 +1540,22 @@ function paySubmit_(b) {
   bust_();
   return { ok: true, state: 'pending' };
 }
+/** The screenshot rule starts the first time this version runs: payments submitted before that (already done or already verified) are left as they are. */
+function shotRuleFrom_() { let v = Number(P().getProperty('SHOT_RULE_FROM') || 0); if (!v) { v = now_(); P().setProperty('SHOT_RULE_FROM', String(v)); } return v; }
+const shotRequired_ = (p) => !!p.at && ms_(p.at, 0) >= shotRuleFrom_();
+/** Team leader adds the missing screenshot to a payment that is waiting for verification. */
+function payShot_(b) {
+  const r = findTeam_(b.teamId, b.email);
+  if (!r || (leaderEmail_(r)[0] || '') !== clean_(b.email, 120).toLowerCase()) return { ok: false, error: 'Only the team leader can do this. Enter the leader’s email.' };
+  const p = payOf_(r);
+  if (payStateOf_(r) !== 'pending') return { ok: false, error: 'There is no payment waiting for verification for this team.' };
+  if (p.shot) return { ok: false, error: 'A screenshot is already uploaded for this payment.' };
+  if (!b.shot || !b.shot.data || String(b.shot.data).length < 2000) return { ok: false, error: 'Upload the payment screenshot (image or PDF).' };
+  try { p.shot = saveFile_(DriveApp.getFolderById(fileId_(r['Team folder'])), b.shot, r['Team ID'] + '_PAYMENT_' + (p.utr || 'SHOT'), ['jpg', 'jpeg', 'png', 'webp', 'pdf'], 3).getUrl(); }
+  catch (err) { return { ok: false, error: 'Screenshot: ' + err.message }; }
+  setCell_(SH.REG, REG_HEADERS, r._row, 'Payment (JSON)', JSON.stringify(p)); bust_();
+  return { ok: true };
+}
 /** A paid team pays the balance fee for members added later. The admin checks it (Payments → Balance). */
 function payBalance_(r, b) {
   if (balancePending_(r)) return { ok: false, error: 'Your balance payment is already waiting for verification.' };
@@ -1546,7 +1563,7 @@ function payBalance_(r, b) {
   if (!/^[A-Z0-9]{10,22}$/.test(utr)) return { ok: false, error: 'Enter the transaction ID / UTR exactly as shown in your payment app.' };
   const used = regs_().some((x) => String(x['Transaction ID']).toUpperCase() === utr || (payOf_(x).extra || []).some((y) => y.utr === utr && y.state !== 'rejected'));
   if (used) return { ok: false, error: 'This transaction ID is already used. Please check it.' };
-  if (!b.shot || !b.shot.data) return { ok: false, error: 'Upload the payment screenshot (image or PDF).' };
+  if (!b.shot || !b.shot.data || String(b.shot.data).length < 2000) return { ok: false, error: 'Upload the payment screenshot (image or PDF) — it is required.' };
   const p = payOf_(r); const bal = balanceDue_(r); let shot = '';
   try { shot = saveFile_(DriveApp.getFolderById(fileId_(r['Team folder'])), b.shot, r['Team ID'] + '_BALANCE_' + utr, ['jpg', 'jpeg', 'png', 'webp', 'pdf'], 3).getUrl(); }
   catch (err) { return { ok: false, error: 'Screenshot: ' + err.message }; }
@@ -1559,6 +1576,7 @@ function decideBalance_(b) {
   const r = regs_().find((x) => x['Team ID'] === clean_(b.teamId, 20)); if (!r) return { ok: false, error: 'Team not found.' };
   const p = payOf_(r); const x = (p.extra || []).filter((y) => y.state === 'pending').pop(); if (!x) return { ok: false, error: 'No balance payment is waiting for this team.' };
   if (b.approve) {
+    if (!x.shot) return { ok: false, error: 'No screenshot for this balance payment. It cannot be verified without one.' };
     const rec = b.received === '' || b.received == null ? x.amount : Number(b.received);
     if (!isFinite(rec)) return { ok: false, error: 'Enter the amount received.' };
     if (Math.round(rec) !== Number(x.amount) && !clean_(b.note, 300)) return { ok: false, error: 'The amount received does not match the balance ₹' + x.amount + '. Write the reason to accept it.' };
@@ -1602,7 +1620,7 @@ function listPayments_() {
     return { teamId: r['Team ID'], team: r['Team name'], status: r['Status'], leader: (members_(r)[0] || {}).name || '', email: leaderEmail_(r)[0] || '', phone: String((members_(r)[0] || {}).phone || '').replace(/^'/, ''),
       members: f.n, fee: f.fee, amount: f.amount, submittedAmount: Number(p.amount) || null, received: p.received == null ? null : Number(p.received), receivedNote: p.receivedNote || '', paid: isPaid_(r), state: payStateOf_(r), payStatus: String(r['Payment status'] || ''), utr: String(r['Transaction ID'] || p.utr || ''), method: p.method || '',
       payer: p.payer || '', at: p.at || '', confirmedAt: p.confirmedAt || '', by: p.by || '', rejectedBy: p.rejectedBy || '', shot: p.shot || '', receipt: String(r['Emailed']).indexOf('Receipt ✓') >= 0, history: p.history || [],
-      adminChecked: !!p.adminChecked, checkedAt: p.checkedAt || '', payBy: p.payBy || '', rejectMail: p.rejectMail || '', lateRequest: p.lateRequest || null,
+      shotRequired: shotRequired_(p), adminChecked: !!p.adminChecked, checkedAt: p.checkedAt || '', payBy: p.payBy || '', rejectMail: p.rejectMail || '', lateRequest: p.lateRequest || null,
       rank: Number(r['Round 1 rank']) || null, origRank: origRank_(r), score: r['Round 1 score'] === '' || r['Round 1 score'] == null ? null : Number(r['Round 1 score']), late: payLate_(r, s), extended: (p.extended || []).length, released: r['Status'] === 'Seat released', windowOpen: !isPaid_(r) && !payWindow_(r, s),
       depts: members_(r).map((m) => String(m.branch || '').trim().toUpperCase() || '—'), offerPending: !!p.offerPending, movedBack: p.movedBack || '', moveMail: p.moveMail || '', memberNote: memberNote_(r), feeNote: feeNote_(r),
       balance: balanceDue_(r), balancePending: balancePending_(r), balanceMail: p.balanceMail || '', addedNames: addedNames_(r), extra: p.extra || [] };
@@ -1619,6 +1637,8 @@ function decidePayment_(b) {
   if (!b.approve && isPaid_(r) && fin) return { ok: false, error: 'A confirmed payment cannot be undone by the finance team. Ask the admin.' };
   if (b.approve) {
     if (isPaid_(r)) return { ok: false, error: 'This team is already marked paid.' };
+    // A payment the team submitted (it has a transaction ID) is verified only with its screenshot. The admin alone may still mark a fee received another way (no transaction ID, e.g. at the desk).
+    if (!p.shot && shotRequired_(p)) return { ok: false, error: 'No payment screenshot for ' + r['Team ID'] + '. A payment can be verified only with its screenshot — the team leader can add it on the Pay fee page (Team ID → Upload screenshot).' };
     // Amount check: the amount received (from the bank statement) is compared with the amount worked out for the team
     // (members × fee per person). The finance team can mark paid only when they match and the transaction ID was found;
     // the admin may accept a different amount only with a written reason.

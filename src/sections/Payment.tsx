@@ -9,7 +9,7 @@ import { Reveal, SectionHead } from '../components/ui';
 import { inputCls } from './Register';
 import { Qr, qrSharp } from '../components/Qr';
 
-type Team = { teamId: string; team: string; leader: string; members: number; fee: number; amount: number; state: 'paid' | 'pending' | 'rejected' | 'unpaid' | 'balance' | 'balancePending'; note: string; addedNames?: string[]; paidMembers?: number; totalMembers?: number; closed?: string; payBy?: string; lateRequest?: string; upi?: string };
+type Team = { teamId: string; team: string; leader: string; members: number; fee: number; amount: number; state: 'paid' | 'pending' | 'rejected' | 'unpaid' | 'balance' | 'balancePending'; note: string; addedNames?: string[]; paidMembers?: number; totalMembers?: number; needShot?: boolean; closed?: string; payBy?: string; lateRequest?: string; upi?: string };
 type Done = { state: 'paid' | 'pending' | 'balancePending'; receiptNo?: string };
 
 const rupee = (n: number) => '₹' + Number(n).toLocaleString('en-IN');
@@ -209,6 +209,7 @@ function PayDesk() {
             {!team ? <p className="mt-3 text-sm text-slate-400">Find your team in step 1 first.</p>
               : team.state === 'paid' ? <><p className="mt-3 text-sm text-slate-400">Nothing more to pay for {team.teamId}.</p><NextStep /></>
               : team.state === 'balancePending' ? <p className="mt-3 text-sm text-slate-400">Nothing more to do here for {team.teamId}. The balance payment is waiting for verification.</p>
+              : team.state === 'pending' && team.needShot ? <ShotFix teamId={team.teamId} onDone={() => setTeam({ ...team, needShot: false })} />
               : team.state === 'pending' ? <p className="mt-3 text-sm text-slate-400">Nothing more to do here for {team.teamId}. Once the payment is verified, the next step is the consent form.</p>
               : team.closed ? <p className="mt-3 text-sm text-slate-400">Payment is closed for this team.</p> : (
               <div className="mt-4 space-y-3">
@@ -324,6 +325,28 @@ function NextStep() {
         <li>When <b>all members’</b> forms are verified, your <b>venue (lab)</b> appears in Team status.</li>
       </ol>
       <button onClick={go} className="btn-primary mt-3 !py-1.5 text-xs">Go to Team status</button>
+    </div>
+  );
+}
+
+/** A payment waiting for verification has no screenshot: the team leader adds it here (verification needs it). */
+function ShotFix({ teamId, onDone }: { teamId: string; onDone: () => void }) {
+  const [email, setEmail] = useState(''); const [f, setF] = useState<File | null>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const send = async () => {
+    setErr(''); if (!email.trim()) { setErr('Enter the team leader’s email.'); return; } if (!f) { setErr('Choose the payment screenshot.'); return; }
+    setBusy(true); try { const r = await api({ action: 'payShot', teamId, email: email.trim(), shot: await prepareIdCard(f) }); if (r.ok) onDone(); else setErr(r.error || 'Could not upload.'); } catch { setErr('Could not upload. Try again.'); }
+    setBusy(false);
+  };
+  return (
+    <div className="mt-3 rounded-xl border-2 border-red-400 bg-red-50 p-3 text-sm text-red-800">
+      <p className="font-semibold">Payment screenshot is missing — it is required.</p>
+      <p className="mt-1">Your payment cannot be verified without the screenshot. Upload it here (team leader only).</p>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Team leader email" className="min-w-[220px] flex-1 rounded-lg border border-red-300 bg-snow px-3 py-2 text-ink" />
+        <label className="cursor-pointer rounded-lg border border-red-300 bg-snow px-3 py-2 text-xs font-semibold">{f ? f.name : 'Choose screenshot (image or PDF)'}<input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => setF(e.target.files?.[0] ?? null)} /></label>
+        <button disabled={busy} onClick={send} className="rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-snow disabled:opacity-50">{busy ? 'Uploading…' : 'Upload screenshot'}</button>
+      </div>
+      {err && <p className="mt-1 text-xs">{err}</p>}
     </div>
   );
 }
