@@ -1,9 +1,9 @@
 import { head } from '../lib/texts';
 import { motion } from 'framer-motion';
-import { BarChart3, BellRing, CheckCircle2, Clock3, FileCheck2, Search, Trophy, Users } from 'lucide-react';
+import { BarChart3, BellRing, CheckCircle2, Clock3, FileCheck2, Lock, MapPin, Search, Trophy, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { EVENT } from '../config/event';
-import { SHORTLISTED, WAITLISTED, type TeamRow } from '../data/results';
+import { CONFIRMED, SHORTLISTED, WAITLISTED, type TeamRow } from '../data/results';
 import { UPDATES } from '../data/updates';
 import { Reveal, SectionHead } from '../components/ui';
 import { resultsOut } from '../lib/phase';
@@ -11,11 +11,15 @@ import { PUBLIC } from '../lib/api';
 import { fmtDay, splitDuration, t } from '../lib/time';
 
 /** Shortlist / waitlist: serial number, team name and Team ID, in the order of the Round 1 marks (set by the server). */
-function Table({ rows, kind }: { rows: TeamRow[]; kind: 'Shortlisted' | 'Waitlisted' }) {
+type Kind = 'Confirmed' | 'Shortlisted' | 'Waitlisted';
+function Table({ rows, kind }: { rows: TeamRow[]; kind: Kind }) {
   const [q, setQ] = useState('');
   const hasId = rows.some((r) => r.teamId);
-  const hasRank = rows.some((r) => r.rank);
-  const grid = { gridTemplateColumns: ['4rem', hasRank && '4.5rem', '1fr', hasId && '9rem'].filter(Boolean).join(' ') };
+  const hasRank = kind !== 'Confirmed' && rows.some((r) => r.rank);
+  const hasLab = kind === 'Confirmed' && rows.some((r) => r.lab !== undefined);
+  const narrow = typeof window !== 'undefined' && window.innerWidth < 640;
+  const grid = { gridTemplateColumns: hasLab ? (narrow ? '2rem minmax(0,1fr) 7.2rem' : '4rem minmax(0,1fr) 9rem 11rem') : ['4rem', hasRank && '4.5rem', '1fr', hasId && '9rem'].filter(Boolean).join(' ') };
+  const gc = '';
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
     return rows.map((r, i) => ({ ...r, n: r.sno ?? i + 1 })).filter((r) => !s || `${r.team} ${r.teamId ?? ''}`.toLowerCase().includes(s));
@@ -28,26 +32,28 @@ function Table({ rows, kind }: { rows: TeamRow[]; kind: 'Shortlisted' | 'Waitlis
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={hasId ? 'Search your team name or Team ID…' : 'Search your team name…'} className="w-full rounded-full border border-white/15 bg-white/5 py-3 pl-12 pr-4 text-sm placeholder:text-slate-500 focus:border-brand-cyan/60 focus:outline-none" />
       </label>
       <div className="mt-4 overflow-hidden rounded-2xl border border-white/10">
-        <div style={grid} className="grid gap-3 border-b border-white/10 bg-white/5 px-5 py-3 font-mono text-[11px] uppercase tracking-wider text-slate-400">
-          <span>S.No</span>{hasRank && <span>Rank</span>}<span>Team name</span>{hasId && <span>Team ID</span>}
+        <div style={grid} className={'grid gap-3 border-b border-white/10 bg-white/5 px-5 py-3 font-mono text-[11px] uppercase tracking-wider text-slate-400' + gc}>
+          <span>S.No</span>{hasRank && <span>Rank</span>}<span>Team name</span>{hasId && <span>Team ID</span>}{hasLab && <span className="hidden sm:block">Venue (lab)</span>}
         </div>
         <ul className="max-h-[520px] divide-y divide-white/5 overflow-y-auto">
           {list.map((r) => (
-            <motion.li key={r.n} initial={{ opacity: 0 }} animate={{ opacity: 1 }} style={grid} className={`grid items-center gap-3 px-5 py-3.5 text-sm transition hover:bg-white/[0.04] ${r.late ? 'border-l-4 border-red-500 bg-red-500/10' : ''}`}>
+            <motion.li key={r.n} initial={{ opacity: 0 }} animate={{ opacity: 1 }} style={grid} className={`grid${gc} items-center gap-3 px-5 py-3.5 text-sm transition hover:bg-white/[0.04] ${r.late ? 'border-l-4 border-red-500 bg-red-500/10' : ''}`}>
               <span className="font-mono text-slate-500">{String(r.n).padStart(2, '0')}</span>
               {hasRank && <span className="font-mono text-sm font-semibold text-brand-yellow">{r.rank ? '#' + r.rank : '—'}</span>}
               <span className="flex min-w-0 items-center gap-2 font-semibold text-white">
-                <span className="truncate">{r.team}</span>
+                <span className="min-w-0 flex-1"><span className="block truncate">{r.team}</span>{hasLab && <span className="mt-0.5 block text-[11px] font-normal sm:hidden">{r.lab ? <span className="text-brand-lime">📍 {r.lab}</span> : <span className="text-slate-400">🔒 Lab after consent forms</span>}</span>}</span>
                 {kind === 'Shortlisted' && r.paid && <CheckCircle2 size={14} className="shrink-0 text-brand-lime" aria-label="Confirmed" />}
                 {r.late && <span className="shrink-0 rounded-full bg-red-500 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">{r.late === 'moved' ? 'Fee not paid on time · moved to waitlist' : 'Fee not paid by last date'}</span>}
               </span>
-              {hasId && <span className="font-mono text-xs text-slate-300 sm:text-sm">{r.teamId}</span>}
+              {hasId && <span className="flex items-center gap-1 font-mono text-xs text-slate-300 sm:text-sm">{kind === 'Confirmed' && <CheckCircle2 size={13} className="shrink-0 text-brand-lime" aria-label="Seat confirmed" />}{r.teamId}</span>}
+              {hasLab && (r.lab ? <span className="hidden sm:flex items-center gap-1 text-xs font-semibold text-brand-lime"><MapPin size={12} /> {r.lab}</span> : <span className="hidden sm:flex items-center gap-1 text-[11px] text-slate-400"><Lock size={11} /> after consent forms</span>)}
             </motion.li>
           ))}
           {list.length === 0 && <li className="px-5 py-10 text-center text-slate-400">No team matches “{q}”.</li>}
         </ul>
       </div>
-      <p className="mt-3 text-xs text-slate-500">{rows.length} teams {kind.toLowerCase()}, in the order of Round 1 marks{kind === 'Waitlisted' ? ' — seats that become free go to waitlisted teams in this order' : ''}{kind === 'Shortlisted' && rows.some((r) => r.paid) ? ' · ✓ = fee paid, seat confirmed' : ''}{rows.some((r) => r.late === 'moved') ? ' · teams in red did not pay the fee by the last date, so they moved to the end of the waitlist and cannot pay now' : ''}{rows.some((r) => r.late === 'unpaid') ? ' · teams in red did not pay by the last date and will move to the waitlist' : ''}</p>
+      {kind === 'Confirmed' ? <p className="mt-3 text-xs text-slate-500">{rows.length} teams with a confirmed seat (fee paid and verified).</p> :
+      <p className="mt-3 text-xs text-slate-500">{rows.length} teams {kind.toLowerCase()}, in the order of Round 1 marks{kind === 'Waitlisted' ? ' — seats that become free go to waitlisted teams in this order' : ''}{kind === 'Shortlisted' && rows.some((r) => r.paid) ? ' · ✓ = fee paid, seat confirmed' : ''}{rows.some((r) => r.late === 'moved') ? ' · teams in red did not pay the fee by the last date, so they moved to the end of the waitlist and cannot pay now' : ''}{rows.some((r) => r.late === 'unpaid') ? ' · teams in red did not pay by the last date and will move to the waitlist' : ''}</p>}
     </div>
   );
 }
@@ -107,7 +113,8 @@ function Leaderboard() {
 export function Results({ now }: { now: number }) {
   // Shown as soon as the admin publishes (step 2), even before the countdown time.
   const out = (PUBLIC.resultsOut || resultsOut(now)) && (SHORTLISTED.length > 0 || WAITLISTED.length > 0);
-  const [tab, setTab] = useState<'Shortlisted' | 'Waitlisted'>(SHORTLISTED.length ? 'Shortlisted' : 'Waitlisted');
+  const tabs = ([CONFIRMED.length > 0 && 'Confirmed', SHORTLISTED.length > 0 && 'Shortlisted', WAITLISTED.length > 0 && 'Waitlisted'].filter(Boolean)) as Kind[];
+  const [tab, setTab] = useState<Kind>(tabs[0] ?? 'Shortlisted');
   const updates = UPDATES.filter((u) => t(u.date) <= now);
   const d = splitDuration(t(EVENT.resultsPublishAt) - now);
 
@@ -122,19 +129,24 @@ export function Results({ now }: { now: number }) {
               <>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-3"><Trophy className="text-brand-lime" /><p className="font-display text-xl font-semibold">Congratulations to the shortlisted teams!</p></div>
-                  {WAITLISTED.length > 0 && SHORTLISTED.length > 0 && (
+                  {tabs.length > 1 && (
                     <div className="flex rounded-full border border-white/10 bg-white/5 p-1 text-xs">
-                      {(['Shortlisted', 'Waitlisted'] as const).map((k) => (
+                      {tabs.map((k) => (
                         <button key={k} onClick={() => setTab(k)} className={`relative rounded-full px-4 py-2 font-semibold ${tab === k ? 'text-ink' : 'text-slate-300'}`}>
                           {tab === k && <motion.span layoutId="res-pill" className="absolute inset-0 rounded-full bg-brand-yellow" />}
-                          <span className="relative">{k}</span>
+                          <span className="relative">{k === 'Confirmed' ? 'Seat confirmed' : k}</span>
                         </button>
                       ))}
                     </div>
                   )}
                 </div>
-                <p className="mt-2 text-sm text-slate-400">Shortlisted teams: pay the fee by <b className="text-white">25 Dec, 11:59 PM</b> and join the official WhatsApp group. Waitlisted teams may get places from 26–28 Dec.</p>
-                <div className="mt-6"><Table key={tab} rows={tab === 'Shortlisted' ? SHORTLISTED : WAITLISTED} kind={tab} /></div>
+                {tab === 'Confirmed' ? (
+                  <div className="mt-3 rounded-xl border border-brand-lime/40 bg-brand-lime/10 p-3 text-sm text-slate-200">
+                    <p><b className="text-white">These teams have a confirmed seat at SANKALP 2.0</b> — fee paid and verified.</p>
+                    <p className="mt-1 flex items-start gap-1.5 text-xs text-slate-300"><Lock size={13} className="mt-0.5 shrink-0 text-brand-yellow" /> The venue (lab) of each team is released only after the consent forms of all its members are submitted and verified. Check it in Register → Team status.</p>
+                  </div>
+                ) : <p className="mt-2 text-sm text-slate-400">A seat is confirmed only after the fee is paid and verified. Waitlisted teams get places in this order when seats become free.</p>}
+                <div className="mt-6"><Table key={tab} rows={tab === 'Confirmed' ? CONFIRMED : tab === 'Shortlisted' ? SHORTLISTED : WAITLISTED} kind={tab} /></div>
               </>
             ) : PUBLIC.resultsOut ? (
               <div className="flex h-full flex-col items-center justify-center py-10 text-center">

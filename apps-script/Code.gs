@@ -839,6 +839,15 @@ function publicConfig_() {
     // A team offered a seat shows in the shortlist only after the admin approves it and sends its email.
     if (sh.shortlist) res.config.shortlist = all.filter((r) => pubStatus_(r) === 'Shortlisted').map(row);
     if (sh.waitlist) res.config.waitlist = all.filter((r) => pubStatus_(r) === 'Waitlisted').map(row);
+    // Confirmed seats: shortlisted teams whose fee is verified. Team name and Team ID only; the lab only when the admin
+    // allows it, and for each team only after every member's consent form is verified (and any balance fee is paid).
+    if (sh.confirmed) {
+      const vc = sh.venueList ? venueCfg_() : null;
+      res.config.confirmed = all.filter((r) => r['Status'] === 'Shortlisted' && isPaid_(r)).map((r, i) => {
+        const o = { sno: i + 1, team: r['Team name'], teamId: r['Team ID'] };
+        if (vc) { const lab = venueReleased_(r, vc); o.lab = lab || ''; }
+        return o; });
+    }
   }
   return res;
 }
@@ -1966,7 +1975,7 @@ function scoreSummary_(round) {
 
 /* ---------- Round 1 results: (1) statuses (applyShortlist), (2) website, (3) emails — three separate steps, each
  * confirmed by the admin. Help desk and crew see results only when the admin allows it (off by default). */
-const RESULTS_SHOW_DEFAULT = { shortlist: true, waitlist: true, teamId: true, paid: false, rank: false, late: true, teamStatus: true, marks: false, criteria: false };
+const RESULTS_SHOW_DEFAULT = { shortlist: true, waitlist: true, teamId: true, paid: false, rank: false, late: true, teamStatus: true, marks: false, criteria: false, confirmed: false, venueList: false };
 function resultsShow_(s) { const o = Object.assign({}, RESULTS_SHOW_DEFAULT, (s || settings_()).resultsShow || {}); Object.keys(o).forEach((k) => { o[k] = o[k] === true || String(o[k]) === 'true'; }); return o; }
 function publishResults_(b) {
   const cfg = getConfig_(); const st = cfg.settings || {};
@@ -3685,6 +3694,12 @@ function teamVenue_(r, s) {
   const v = venueCfg_(); const lab = v.assign[r['Team ID']] || '';
   if (!lab) return { locked: true, done, total: ms.length, waiting: [], notYet: true };
   return { lab, note: (v.labs.find((l) => l.name === lab) || {}).note || '' };
+}
+/** The team's lab if it may be shown: placed in a lab, every member's consent verified, no balance fee due. Else ''. */
+function venueReleased_(r, vc) {
+  vc = vc || venueCfg_(); const lab = vc.assign[r['Team ID']] || ''; if (!lab) return '';
+  if (balanceDue_(r) > 0 && addedNames_(r).length) return '';
+  const c = consentOf_(r); return members_(r).every((m) => consentDone_(c['M' + m.index] || {})) ? lab : '';
 }
 function venueLabs_() {
   const v = venueCfg_(); const sl = regs_().filter((r) => r['Status'] === 'Shortlisted');

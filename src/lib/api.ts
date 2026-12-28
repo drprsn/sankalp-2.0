@@ -2,7 +2,7 @@ import { API_URL, NAV, BRING_LIST, CRITERIA, EVENT, FACILITIES, FAQ, KEY_DATES, 
 import { POSTERS } from '../data/posters';
 import { GALLERY } from '../data/gallery';
 import { DAY_PROBLEMS, SCREENING_PROBLEMS, TRACKS, type Track } from '../data/problems';
-import { SHORTLISTED, WAITLISTED, WINNERS } from '../data/results';
+import { CONFIRMED, SHORTLISTED, WAITLISTED, WINNERS } from '../data/results';
 import { FACULTY } from '../data/faculty';
 import { CONTACTS, FUNCTIONS, JUDGES, MENTORS, PARTNERS, TEAM, type TeamGroup } from '../data/team';
 import { UPDATES } from '../data/updates';
@@ -58,7 +58,7 @@ export type RemoteConfig = {
   texts?: Record<string, { eyebrow?: string; title?: string; lead?: string }>;
   memberFields?: unknown; studentShow?: Record<string, boolean>;
   settings?: Record<string, unknown>;
-  shortlist?: typeof SHORTLISTED; waitlist?: typeof WAITLISTED;
+  shortlist?: typeof SHORTLISTED; waitlist?: typeof WAITLISTED; confirmed?: typeof CONFIRMED;
   submissions?: { team: string; ps: string; depts: string; at: string }[];
   leaderboard?: { team: string; ps: string; parts: (number | null)[]; total: number | null }[];
   mentorLoad?: Record<string, number>; mentorCaps?: Record<string, number | string>;
@@ -165,6 +165,7 @@ export function applyRemote(c: RemoteConfig) {
   if (cr && cr.round1 && cr.final) Object.assign(CRITERIA, cr);
   replace(SHORTLISTED, c.shortlist);
   replace(WAITLISTED, c.waitlist);
+  replace(CONFIRMED, c.confirmed);
   for (const k of Object.keys(TEXTS)) delete TEXTS[k];
   if (c.texts && typeof c.texts === 'object') Object.assign(TEXTS, c.texts);
   setVars();

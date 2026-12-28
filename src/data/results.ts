@@ -6,13 +6,16 @@
  *  Do NOT add phone numbers, emails or roll numbers.
  * ============================================================
  */
-export type TeamRow = { team: string; teamId?: string; sno?: number; leader?: string; dept?: string; ps?: string; paid?: boolean; rank?: number; late?: 'unpaid' | 'moved' };
+export type TeamRow = { team: string; teamId?: string; sno?: number; leader?: string; dept?: string; ps?: string; paid?: boolean; rank?: number; late?: 'unpaid' | 'moved'; lab?: string };
 
 /* The time the shortlist becomes visible is EVENT.resultsPublishAt in src/config/event.ts (editable in the admin panel). */
 
 export const SHORTLISTED: TeamRow[] = [
   // { team: 'Code Crusaders', leader: 'A. Student', dept: 'CSE', ps: 'SK-06' },
 ];
+
+/** Teams with a confirmed seat (fee verified), filled from the admin panel. */
+export const CONFIRMED: TeamRow[] = [];
 
 export const WAITLISTED: TeamRow[] = [
   // { team: 'Byte Busters', leader: 'B. Student', dept: 'IT', ps: 'SK-02' },
