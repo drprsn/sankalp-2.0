@@ -1704,7 +1704,7 @@ function listPayments_() {
       shotRequired: shotRequired_(p), adminChecked: !!p.adminChecked, checkedAt: p.checkedAt || '', payBy: p.payBy || '', rejectMail: p.rejectMail || '', lateRequest: p.lateRequest || null,
       rank: Number(r['Round 1 rank']) || null, origRank: origRank_(r), score: r['Round 1 score'] === '' || r['Round 1 score'] == null ? null : Number(r['Round 1 score']), late: payLate_(r, s), extended: (p.extended || []).length, released: r['Status'] === 'Seat released', windowOpen: !isPaid_(r) && !payWindow_(r, s),
       depts: members_(r).map((m) => String(m.branch || '').trim().toUpperCase() || '—'), offerPending: !!p.offerPending, movedBack: p.movedBack || '', moveMail: p.moveMail || '', memberNote: memberNote_(r), feeNote: feeNote_(r),
-      balance: balanceDue_(r), balancePending: balancePending_(r), balanceMail: p.balanceMail || '', addedNames: addedNames_(r), extra: p.extra || [] };
+      got: isPaid_(r) ? paidTotal_(r) : 0, balance: balanceDue_(r), balancePending: balancePending_(r), balanceMail: p.balanceMail || '', addedNames: addedNames_(r), extra: p.extra || [] };
   });
   let tie = null; try { tie = JSON.parse(P().getProperty('AUTO_SEATS_TIE') || 'null'); } catch (e) { tie = null; }
   return { ok: true, rows, seats: Object.assign(seatState_(s, all), { venue: venueCfg_().labs.reduce((a, l) => a + l.cap, 0) }), share: { desk: truthy_(s.movesDesk), crew: truthy_(s.movesCrew) }, moves: movesList_(true, all), auto: { move: s.autoMoveUnpaid !== false && String(s.autoMoveUnpaid) !== 'false', offersLeft: Number(s.autoOfferLeft) || 0, hours: Number(s.autoOfferHours) || 48, last: lastAuto_(), tie }, open: !payOpen_(s), closedWhy: payOpen_(s), closesAt: s.paymentClosesAt || '2026-12-25T23:59:59+05:30', enabled: truthy_(s.paymentEnabled),
@@ -3422,7 +3422,7 @@ function overview_() {
   });
   const pays = { paid: paid.length, paidStudents: students(paid), pending: all.filter((r) => payStateOf_(r) === 'pending').length, rejected: all.filter((r) => payStateOf_(r) === 'rejected').length,
     unpaidShortlisted: sl.filter((r) => !isPaid_(r) && payStateOf_(r) !== 'pending').length, checked: paid.filter((r) => payOf_(r).adminChecked).length,
-    receipts: paid.filter((r) => String(r['Emailed']).indexOf('Receipt ✓') >= 0).length, amount: paid.reduce((a, r) => a + (payOf_(r).amount || feeOf_(r, s).amount), 0),
+    receipts: paid.filter((r) => String(r['Emailed']).indexOf('Receipt ✓') >= 0).length, amount: paid.reduce((a, r) => a + paidTotal_(r), 0), // money actually received: first payment + verified balance payments
     deadline: s.paymentClosesAt || '', deadlinePassed: now_() > ms_(s.paymentClosesAt, ms_('2026-12-25T23:59:59+05:30', 0)) };
   const reqs = {}; table_(SH.REQ, REQ_HEADERS).filter((q) => q['Status'] === 'Pending').forEach((q) => { reqs[q['Type']] = (reqs[q['Type']] || 0) + 1; });
   const ids = { ok: 0, resubmit: 0, resubmitted: 0, unchecked: 0 };

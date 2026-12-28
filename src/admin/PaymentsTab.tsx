@@ -12,7 +12,7 @@ type Cfg = Record<string, unknown> & { settings?: Record<string, unknown> };
 type SaveKey = (key: string, value: unknown) => Promise<boolean>;
 export type Pay = {
   teamId: string; team: string; status: string; leader: string; email: string; phone: string; members: number; amount: number; paid: boolean;
-  fee?: number; submittedAmount?: number | null; received?: number | null; receivedNote?: string; depts?: string[]; memberNote?: string; feeNote?: string; offerPending?: boolean; movedBack?: string; moveMail?: string;
+  fee?: number; got?: number; submittedAmount?: number | null; received?: number | null; receivedNote?: string; depts?: string[]; memberNote?: string; feeNote?: string; offerPending?: boolean; movedBack?: string; moveMail?: string;
   state: 'paid' | 'pending' | 'rejected' | 'unpaid'; payStatus: string; utr: string; method?: string; payer: string; at: string; confirmedAt: string; by?: string; rejectedBy?: string;
   shot: string; receipt: boolean; history: { utr: string; at: string; note: string }[];
   adminChecked?: boolean; checkedAt?: string; payBy?: string; rejectMail?: string; lateRequest?: { state: string; reason: string; at: string } | null; rank?: number | null; released?: boolean; windowOpen?: boolean;
@@ -85,7 +85,7 @@ export function PaymentBoard({ load, decide, onSend, top, refreshEvery, check, s
   };
 
   const count = (s: Pay['state']) => rows.filter((r) => r.state === s).length;
-  const total = rows.filter((r) => r.paid).reduce((a, r) => a + r.amount, 0);
+  const total = rows.filter((r) => r.paid).reduce((a, r) => a + (r.got ?? r.amount), 0); // money actually received (first payment + verified balance)
   const expected = rows.filter((r) => r.status === 'Shortlisted').reduce((a, r) => a + r.amount, 0);
   const owe = rows.filter((r) => r.status === 'Shortlisted' && !r.paid); const oweAmt = owe.reduce((a, r) => a + r.amount, 0);
   const toSend = rows.filter((r) => r.paid && !r.receipt && (!check || r.adminChecked));
