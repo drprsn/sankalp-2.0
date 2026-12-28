@@ -112,7 +112,7 @@ function Leaderboard() {
 
 export function Results({ now }: { now: number }) {
   // Shown as soon as the admin publishes (step 2), even before the countdown time.
-  const out = (PUBLIC.resultsOut || resultsOut(now)) && (SHORTLISTED.length > 0 || WAITLISTED.length > 0);
+  const out = (PUBLIC.resultsOut || resultsOut(now)) && (CONFIRMED.length > 0 || SHORTLISTED.length > 0 || WAITLISTED.length > 0);
   const tabs = ([CONFIRMED.length > 0 && 'Confirmed', SHORTLISTED.length > 0 && 'Shortlisted', WAITLISTED.length > 0 && 'Waitlisted'].filter(Boolean)) as Kind[];
   const [tab, setTab] = useState<Kind>(tabs[0] ?? 'Shortlisted');
   const updates = UPDATES.filter((u) => t(u.date) <= now);
