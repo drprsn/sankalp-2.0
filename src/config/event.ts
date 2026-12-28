@@ -82,6 +82,11 @@ export const EVENT = {
   paymentAccounts: [] as { payee: string; upiId: string; label?: string; qr?: string; asIs?: boolean }[], // more UPI accounts; each gets its own QR code on the website
   paymentNote: '',
   paymentClosesAt: '2026-12-28T23:59:59+05:30',
+  /** Home-page countdown: end of the "waitlisted teams can pay" stage, and an optional custom countdown set by the admin. */
+  waitlistClosesAt: '2026-12-28T23:59:59+05:30',
+  countdownTo: '',
+  countdownLabel: '',
+  countdownStatus: '',
   paymentAllowWaitlisted: false as boolean | string,
   // One-time PPT re-upload after admin approval
   pptChangeEnabled: true as boolean | string,

@@ -459,6 +459,10 @@ const GROUPS: { title: string; fields: FieldDef[] }[] = [
     { k: 'resultsPublishAt', l: 'Shortlist shown from', type: 'datetime' }, { k: 'dayRevealAt', l: 'Event-day problems open in team dashboards at', type: 'datetime' }, { k: 'daySelectMinutes', l: 'Minutes to choose the event-day problem (e.g. 30 or 60)', type: 'number' },
     { k: 'start', l: 'Hackathon starts (hour 0)', type: 'datetime' }, { k: 'end', l: 'Code freeze (hour 24)', type: 'datetime' },
     { k: 'changeRequestsCloseAt', l: 'Change requests close', type: 'datetime' },
+    { k: 'waitlistClosesAt', l: 'Home countdown: "Waitlist payment closes in" ends at (after this it counts down to the hackathon start)', type: 'datetime' },
+    { k: 'countdownTo', l: 'Home countdown: custom target time (optional; leave empty for the automatic countdown)', type: 'datetime' },
+    { k: 'countdownLabel', l: 'Home countdown: custom heading, e.g. "Consent forms due in"', type: 'text' },
+    { k: 'countdownStatus', l: 'Home countdown: custom status line below, e.g. "Submit consent forms now"', type: 'text' },
   ] },
   { title: 'Registration and results', fields: [
     { k: 'registrationForceOpen', l: 'Open registration now (ignore dates — for testing)', type: 'bool' },
