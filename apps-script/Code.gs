@@ -3744,7 +3744,7 @@ function venueSave_(b) {
     (seatsAt[lab.name] = seatsAt[lab.name] || []).push([n, to, ids[t]]); });
   // tables joined by a team sitting across them form one block; a block must not have more students than its seats
   Object.keys(seatsAt).forEach((name) => { const lab = labs.find((l) => l.name === name); const iv = seatsAt[name].slice().sort((x, y) => x[0] - y[0]);
-    const R = lab.tables - lab.extra; const onAdded = {}; iv.forEach(([x, y, n]) => { if (y > R) { if (n * 2 <= lab.seats) crowded.push(name + ' · Table ' + y + ' (added table: 2-member team)'); if (x > R) onAdded[x] = (onAdded[x] || 0) + 1; } });
+    const R = lab.tables - lab.extra; const onAdded = {}; iv.forEach(([x, y, n]) => { if (y > R && x > R) onAdded[x] = (onAdded[x] || 0) + 1; });
     Object.keys(onAdded).forEach((k) => { if (onAdded[k] > 1) crowded.push(name + ' · Table ' + k + ' (added table: more than one team)'); });
     let a = 0, b = -1, sum = 0; const flush = () => { if (b >= a && sum > (b - a + 1) * lab.seats) crowded.push(name + ' · Table ' + a + (b > a ? '–' + b : '') + ' (' + sum + '/' + (b - a + 1) * lab.seats + ')'); };
     iv.forEach(([x, y, n]) => { if (x > b) { flush(); a = x; b = y; sum = n; } else { b = Math.max(b, y); sum += n; } }); flush(); });
