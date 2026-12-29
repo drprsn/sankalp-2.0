@@ -50,8 +50,8 @@ export const EVENT = {
   registrationOpens: '2026-12-10T00:00:00+05:30',
   registrationCloses: '2026-12-19T23:59:59+05:30',
   resultsPublishAt: '2026-12-21T10:00:00+05:30', // shortlist becomes visible
-  dayRevealAt: '2027-01-08T13:40:00+05:30', // event-day problem statements open in the team dashboard
-  daySelectMinutes: 60, // minutes the teams get to choose their event-day problem (admin can change)
+  dayRevealAt: '2027-01-08T14:00:00+05:30', // event-day problem statements open in the team dashboard
+  daySelectMinutes: 50, // minutes the teams get to choose their event-day problem (admin can change)
   logo: '/logos/sankalp-logo.webp',
   logoSmall: '/logos/sankalp-logo-sm.webp',
   registrationPaused: false,
@@ -113,7 +113,7 @@ export const KEY_DATES: DateItem[] = [
   { title: 'E-certificates and social media release', start: '2027-01-16T00:00:00+05:30', end: '2027-01-16T23:59:59+05:30' },
 ];
 
-export type Slot = { time: string; start: string; end: string; title: string; type?: 'milestone' | 'review' | 'food' | 'ceremony' | 'logistics' };
+export type Slot = { time: string; start: string; end: string; title: string; type?: 'milestone' | 'review' | 'food' | 'ceremony' | 'logistics' | 'workshop' };
 
 /**
  * Event-day schedule. Anchor times (2:00 PM start, 2:00 PM code freeze) are fixed;
@@ -124,12 +124,13 @@ export const SCHEDULE: { day: string; date: string; slots: Slot[] }[] = [
     day: 'Day 1',
     date: 'Friday, 8 January 2027',
     slots: [
-      { time: '12:00 PM', start: '2027-01-08T12:00:00+05:30', end: '2027-01-08T13:15:00+05:30', title: 'Reporting, check-in, ID verification, consent forms, kits and lab allotment (please have lunch before reporting)', type: 'logistics' },
-      { time: '1:15 PM', start: '2027-01-08T13:15:00+05:30', end: '2027-01-08T13:40:00+05:30', title: 'Inauguration', type: 'ceremony' },
-      { time: '1:40 PM', start: '2027-01-08T13:40:00+05:30', end: '2027-01-08T14:00:00+05:30', title: 'Briefing on rules · problem statements released · each team picks one', type: 'logistics' },
-      { time: '2:00 PM', start: '2027-01-08T14:00:00+05:30', end: '2027-01-08T14:30:00+05:30', title: 'Hour 0 — the 24-hour hackathon begins', type: 'milestone' },
-      { time: '4:30 PM', start: '2027-01-08T16:30:00+05:30', end: '2027-01-08T17:00:00+05:30', title: 'Evening tea and snacks', type: 'food' },
-      { time: '5:00 PM', start: '2027-01-08T17:00:00+05:30', end: '2027-01-08T19:00:00+05:30', title: 'Round 2A · Concept Review (evaluation by mentors, 5:00–7:00 PM)', type: 'review' },
+      { time: '1:00 PM', start: '2027-01-08T13:00:00+05:30', end: '2027-01-08T13:30:00+05:30', title: 'Reporting, check-in, ID verification, consent forms, kits and lab allotment (please have lunch before reporting)', type: 'logistics' },
+      { time: '1:30 PM', start: '2027-01-08T13:30:00+05:30', end: '2027-01-08T14:00:00+05:30', title: 'Inauguration (1:30 – 2:00 PM)', type: 'ceremony' },
+      { time: '2:00 PM', start: '2027-01-08T14:00:00+05:30', end: '2027-01-08T14:10:00+05:30', title: 'Hour 0 — the 24-hour hackathon begins · short briefing on rules · problem statements released', type: 'milestone' },
+      { time: '2:50 PM', start: '2027-01-08T14:50:00+05:30', end: '2027-01-08T15:00:00+05:30', title: 'Problem selection closes — each team picks one on the team dashboard', type: 'logistics' },
+      { time: '3:00 PM', start: '2027-01-08T15:00:00+05:30', end: '2027-01-08T17:00:00+05:30', title: 'GLITCH workshop · AI UX Design by D&Dev (3:00 – 5:00 PM)', type: 'workshop' },
+      { time: '5:00 PM', start: '2027-01-08T17:00:00+05:30', end: '2027-01-08T17:30:00+05:30', title: 'Evening tea and snacks', type: 'food' },
+      { time: '6:00 PM', start: '2027-01-08T18:00:00+05:30', end: '2027-01-08T20:00:00+05:30', title: 'Round 2A · Concept Review (evaluation by mentors, 6:00 – 8:00 PM)', type: 'review' },
       { time: '8:30 PM', start: '2027-01-08T20:30:00+05:30', end: '2027-01-08T21:30:00+05:30', title: 'Dinner (in batches)', type: 'food' },
       { time: '11:30 PM', start: '2027-01-08T23:30:00+05:30', end: '2027-01-09T01:30:00+05:30', title: 'Round 2B · Build Review (evaluation by mentors, till 1:30 AM)', type: 'review' },
     ],
@@ -307,11 +308,11 @@ export const FAQ: { q: string; a: string; tag: string }[] = [
   { tag: 'Payment', q: 'How do we pay?', a: 'The team leader pays one combined amount (₹600 × members) through the official payment link between 21 and 25 December.' },
   { tag: 'Payment', q: 'What if we miss the payment deadline?', a: 'Unpaid places are offered to waitlisted teams between 26 and 28 December.' },
   { tag: 'Payment', q: 'Is the fee refundable?', a: 'Only if the event is cancelled. Once the event is confirmed on 28 December, fees are not refundable.' },
-  { tag: 'Event day', q: 'When does the hackathon start and end?', a: 'Hour 0 is Friday 8 January at 2:00 PM. Code freeze is Saturday 9 January at 2:00 PM. Reporting starts at 12:00 PM on Friday (please have lunch before you come).' },
+  { tag: 'Event day', q: 'When does the hackathon start and end?', a: 'Hour 0 is Friday 8 January at 2:00 PM. Code freeze is Saturday 9 January at 2:00 PM. Reporting starts at 1:00 PM on Friday (please have lunch before you come).' },
   { tag: 'Event day', q: 'Can we reuse our Round 1 project?', a: 'No. All code must be written during the 24 hours on a new problem statement.' },
   { tag: 'Event day', q: 'Can we use AI tools?', a: 'Yes, but every member must understand and be able to explain the work.' },
   { tag: 'Event day', q: 'Can the team leave the venue?', a: 'At least half the team must be present at all times. The whole team may not leave together.' },
-  { tag: 'Event day', q: 'Is food provided?', a: 'Yes. On 8 Jan: evening tea and snacks, dinner, and midnight snacks with coffee. On 9 Jan: breakfast, tea and lunch. Lunch is not provided on 8 Jan, so please eat before reporting at 12:00 PM.' },
+  { tag: 'Event day', q: 'Is food provided?', a: 'Yes. On 8 Jan: evening tea and snacks, dinner, and midnight snacks with coffee. On 9 Jan: breakfast, tea and lunch. Lunch is not provided on 8 Jan, so please eat before reporting at 1:00 PM.' },
   { tag: 'Event day', q: 'Where do we sleep?', a: 'Classroom rest areas are available, with separate rooms for women.' },
   { tag: 'Event day', q: 'What must we submit?', a: 'Source code, a GitHub repository link, a working prototype, and a live demonstration with explanation.' },
   { tag: 'After', q: 'Will we get certificates?', a: 'Yes. E-certificates are released by 16 January 2027.' },

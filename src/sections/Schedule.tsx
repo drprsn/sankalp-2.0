@@ -1,18 +1,19 @@
 import { head } from '../lib/texts';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Coffee, Flag, Mic, Search, Settings2 } from 'lucide-react';
+import { Coffee, Flag, Mic, Search, Settings2, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { EVENT, SCHEDULE, type Slot } from '../config/event';
 import { Reveal, SectionHead } from '../components/ui';
 import { statusOf, t } from '../lib/time';
 
-const ICON: Record<NonNullable<Slot['type']>, typeof Coffee> = { food: Coffee, review: Search, milestone: Flag, ceremony: Mic, logistics: Settings2 };
+const ICON: Record<NonNullable<Slot['type']>, typeof Coffee> = { food: Coffee, review: Search, milestone: Flag, ceremony: Mic, logistics: Settings2, workshop: Sparkles };
 const COLOR: Record<NonNullable<Slot['type']>, string> = {
   food: 'text-amber-300 bg-amber-300/10',
   review: 'text-brand-cyan bg-brand-cyan/10',
   milestone: 'text-brand-lime bg-brand-lime/10',
   ceremony: 'text-amber-300 bg-amber-300/10',
   logistics: 'text-slate-300 bg-white/10',
+  workshop: 'text-emerald-400 bg-emerald-400/10',
 };
 
 export function Schedule({ now }: { now: number }) {
@@ -57,7 +58,7 @@ export function Schedule({ now }: { now: number }) {
                   } ${st === 'done' ? 'opacity-50' : ''}`}>
                     <span className="w-20 shrink-0 font-mono text-sm font-semibold text-white sm:w-24 sm:text-base">{s.time}</span>
                     <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${COLOR[type]}`}><Icon size={18} /></span>
-                    <span className={`flex-1 text-sm sm:text-base ${type === 'milestone' ? 'font-display text-lg font-semibold text-brand-lime' : 'text-slate-200'}`}>{s.title}</span>
+                    <span className={`flex-1 text-sm sm:text-base ${type === 'milestone' ? 'font-display text-lg font-semibold text-brand-lime' : type === 'workshop' ? 'font-semibold text-emerald-500' : 'text-slate-200'}`}>{s.title}</span>
                     {st === 'live' && <span className="hidden rounded-full bg-brand-yellow px-2.5 py-0.5 text-[11px] font-bold uppercase text-ink sm:inline">Now</span>}
                   </li>
                 );

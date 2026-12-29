@@ -140,7 +140,7 @@ export function Problems({ now }: { now: number }) {
           {[
             { n: '1', h: 'Round 1 · pick from this list', p: `Choose any one of the ${SCREENING_PROBLEMS.length} screening problem statements. No coding — present how your department’s knowledge and technology solve it, with its ID on slide 2.` },
             { n: '2', h: `Same count for every department`, p: `${perTrack} problem statements per track × ${TRACKS.length} tracks. Any team can choose from any track.` },
-            { n: '3', h: 'Event day · new problems', p: 'Original problem statements are revealed on 8 Jan at 1:40 PM. Each team picks one and builds it in 24 hours.' },
+            { n: '3', h: 'Event day · new problems', p: 'Original problem statements are revealed on 8 Jan at 2:00 PM. Each team picks one and builds it in 24 hours.' },
           ].map((x) => (
             <div key={x.n} className="flex gap-4 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
               <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-cyan/15 font-mono text-sm font-bold text-brand-cyan">{x.n}</span>

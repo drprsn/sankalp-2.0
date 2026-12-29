@@ -76,8 +76,8 @@ export const DOMAINS: { icon: string; label: string }[] = [
 ];
 /** How it works → "What happens on the day" list. */
 export const DAY_FLOW: string[] = [
-  'Report at 12:00 PM on Friday (have lunch before you come) with college ID and the signed consent letter.',
-  'Original problem statements are revealed at the 1:40 PM briefing — same count for every department. Each team picks one; no changes after that.',
+  'Report at 1:00 PM on Friday (have lunch before you come) with college ID and the signed consent letter.',
+  'Original problem statements are revealed at 2:00 PM, at the start of the hackathon — same count for every department. Each team picks one; no changes after that.',
   'Hour 0 is 2:00 PM. All code must be written during the 24 hours.',
   'Three evaluation stages: 2A Concept Review (15, evening), 2B Build Review (5, midnight) and 2C Grand Finale before the jury (80 of 100 marks).',
   'Code freeze Saturday 2:00 PM. Submit source code + GitHub link + working prototype.',

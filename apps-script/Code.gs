@@ -2184,7 +2184,7 @@ function listProgress_() {
  * its checkpoints and alerts. Only the admin can change or clear a team's problem. Stored in the new column
  * "Event problem (JSON)": { id, title, track, at, by }.
  */
-const DAY_REVEAL_DEFAULT = '2027-01-08T13:40:00+05:30';
+const DAY_REVEAL_DEFAULT = '2027-01-08T14:00:00+05:30';
 const dayOf_ = (r) => { try { return JSON.parse(r['Event problem (JSON)'] || '{}') || {}; } catch (e) { return {}; } };
 const dayList_ = () => { const l = getConfig_().dayProblems; return Array.isArray(l) ? l.filter((p) => p && p.id) : []; };
 function dayWindow_(s) {

@@ -729,7 +729,7 @@ const CONTENT: { k: string; l: string; hint: string }[] = [
 ];
 type SlotT = { time: string; start: string; end: string; title: string; type: string };
 type DayT = { day: string; date: string; slots: SlotT[] };
-const SLOT_TYPES = [['logistics', 'Logistics'], ['food', 'Food / break'], ['ceremony', 'Ceremony'], ['milestone', 'Milestone'], ['review', 'Evaluation / review']];
+const SLOT_TYPES = [['logistics', 'Logistics'], ['food', 'Food / break'], ['ceremony', 'Ceremony'], ['milestone', 'Milestone'], ['review', 'Evaluation / review'], ['workshop', 'Workshop']];
 const clock = (iso: string) => { const d = new Date(iso); return isNaN(+d) ? '' : d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }).toUpperCase().replace(/\s+/g, ' '); };
 
 /** Visual schedule editor: edit, add, delete or move rows; times are kept in order automatically. */
