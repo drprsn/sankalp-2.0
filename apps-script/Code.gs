@@ -845,7 +845,7 @@ function publicConfig_() {
       const vc = sh.venueList ? venueCfg_() : null;
       res.config.confirmed = all.filter((r) => r['Status'] === 'Shortlisted' && isPaid_(r)).map((r, i) => {
         const o = { sno: i + 1, team: r['Team name'], teamId: r['Team ID'] };
-        if (vc) { const lab = venueReleased_(r, vc); o.lab = lab || ''; }
+        if (vc) { const lab = venueReleased_(r, vc); o.lab = lab ? placeLabel_(vc, r['Team ID']) : ''; }
         return o; });
     }
   }
@@ -2027,7 +2027,7 @@ function syncScoreTabs_() { const o = {}; ['Round 1 Scores', 'Round 2 Scores'].f
 
 /* ---------- Shortlisted teams with their Round 2 venues, for the crew dashboard (names only, no phones or emails). */
 function crewTeams_() {
-  const asg = getConfig_().judgeAssign || {}; const loc = {}; const showLab = truthy_(settings_().venueCrew); const labOf = venueCfg_().assign;
+  const asg = getConfig_().judgeAssign || {}; const loc = {}; const showLab = truthy_(settings_().venueCrew); const vcC = venueCfg_(); const labOf = vcC.assign;
   table_(SH.JURY, JURY_HEADERS).forEach((j) => { loc[j['Username']] = jLoc_(j); });
   const venue = {}; // teamId -> round -> [labs]
   Object.keys(asg).forEach((u) => EVENT_ROUNDS.forEach((rd) => ((asg[u] || {})[rd] || []).forEach((t) => {
@@ -2038,7 +2038,7 @@ function crewTeams_() {
     teamId: r['Team ID'], team: r['Team name'], problemId: dayOf_(r).id || r['Problem ID'], problemTitle: dayOf_(r).id ? dayOf_(r).title : r['Problem title'], size: members_(r).length, paid: isPaid_(r),
     members: members_(r).map((m) => ({ name: m.name, branch: m.branch, year: m.year, change: m.change || '' })),
     venues: { day1: ((venue[r['Team ID']] || {}).day1 || []).join(', '), day2: ((venue[r['Team ID']] || {}).day2 || []).join(', '), final: ((venue[r['Team ID']] || {}).final || []).join(', ') },
-    lab: showLab ? (labOf[r['Team ID']] || '') : undefined,
+    lab: showLab ? (labOf[r['Team ID']] || '') : undefined, table: showLab ? (tableOf_(vcC, r['Team ID']) || 0) : undefined, tableTo: showLab ? tableToOf_(vcC, r['Team ID']) : undefined,
   })).sort((a, b) => String(a.teamId).localeCompare(String(b.teamId)));
 }
 
@@ -2420,7 +2420,7 @@ function viewerData_(b) {
     teamId: r['Team ID'], team: r['Team name'], submittedAt: r['Submitted at'] instanceof Date ? r['Submitted at'].toISOString() : String(r['Submitted at'] || ''),
     problemId: r['Problem ID'], problemTitle: r['Problem title'], size: r['Team size'], status: show ? (r['Status'] || 'Submitted') : 'Submitted',
     feePaid: show && (r['Fee paid'] === true || String(r['Fee paid']).toUpperCase() === 'TRUE'), mentor: r['Mentor'] || '', mentorDept: r['Mentor dept'] || '',
-    ppt: '', folder: '', paid: show && isPaid_(r), idCheck: show ? idChecks_(r) : {}, lab: labs ? (labs.assign[r['Team ID']] || '') : '',
+    ppt: '', folder: '', paid: show && isPaid_(r), idCheck: show ? idChecks_(r) : {}, lab: labs ? (labs.assign[r['Team ID']] || '') : '', table: labs ? (tableOf_(labs, r['Team ID']) || 0) : 0, tableTo: labs ? tableToOf_(labs, r['Team ID']) : 0,
     members: members_(r).map((m) => ({ index: m.index, name: m.name, roll: m.roll, branch: m.branch, batch: m.batch, year: m.year, section: m.section, phone: m.phone.replace(/^'/, ''), email: m.email, idCard: m.idCard ? 'inline' : '', change: m.change || '' })), memberNote: memberNote_(r),
   }));
   const s = settings_(); const me = viewers_().find((v) => v.username === u) || {};
@@ -3678,12 +3678,24 @@ function crewSetAuth_(b) {
  * and uploads the signed form (config "crewConsent", files in a private Drive folder). Faculty coordinators or the admin
  * verify it or ask for it again.
  */
-const VENUE_DEFAULT_CAP = 80;
+const VENUE_DEFAULT_CAP = 80; const VENUE_TABLES = 20; const VENUE_SEATS = 4;
+/** Labs: name, tables (default 20), seats per table (default 4), capacity = tables x seats. assign: teamId -> lab; tables: teamId -> table number in its lab. */
 function venueCfg_() {
   const v = getConfig_().venues || {};
-  const labs = Array.isArray(v.labs) && v.labs.length ? v.labs : DEFAULT_LABS.map((n) => ({ name: n, cap: VENUE_DEFAULT_CAP, note: '' }));
-  return { labs: labs.map((l) => ({ name: String(l.name || ''), cap: Math.max(0, Number(l.cap) || 0), note: String(l.note || '') })).filter((l) => l.name), assign: v.assign && typeof v.assign === 'object' ? v.assign : {} };
+  const labs = Array.isArray(v.labs) && v.labs.length ? v.labs : DEFAULT_LABS.map((n) => ({ name: n, tables: VENUE_TABLES, seats: VENUE_SEATS, note: '' }));
+  const assign = v.assign && typeof v.assign === 'object' ? v.assign : {};
+  const tbl = v.tables && typeof v.tables === 'object' ? v.tables : {};
+  return { labs: labs.map((l) => { const seats = Math.max(1, Math.min(12, Math.floor(Number(l.seats) || VENUE_SEATS)));
+    const tables = Math.max(0, Math.min(200, Math.floor(Number(l.tables) || (Number(l.cap) ? Math.ceil(Number(l.cap) / seats) : VENUE_TABLES))));
+    return { name: String(l.name || ''), tables, seats, cap: tables * seats, extra: Math.max(0, Math.min(tables, Math.floor(Number(l.extra) || 0))), note: String(l.note || '') }; }).filter((l) => l.name), assign, tables: tbl,
+    tableTo: v.tableTo && typeof v.tableTo === 'object' ? v.tableTo : {}, span: v.span === true };
 }
+/** "Lab 3 · Table 07" style label of a team's place, or the lab alone when no table is given. */
+const tableOf_ = (vc, id) => (vc.assign[id] && vc.tables[id] ? Number(vc.tables[id]) : 0);
+/** Last table of a team that sits across two neighbouring tables (side by side), else 0. */
+const tableToOf_ = (vc, id) => { const a = tableOf_(vc, id); const b = Number(vc.tableTo[id]) || 0; return a && b > a ? b : 0; };
+const tableLabel_ = (a, b) => (!a ? '' : b > a ? 'Tables ' + String(a).padStart(2, '0') + '–' + String(b).padStart(2, '0') : 'Table ' + String(a).padStart(2, '0'));
+const placeLabel_ = (vc, id) => (vc.assign[id] ? vc.assign[id] + (tableOf_(vc, id) ? ' · ' + tableLabel_(tableOf_(vc, id), tableToOf_(vc, id)) : '') : '');
 /** Labs with how many teams and students are placed there (shortlisted teams only). */
 /** Team status: the team's lab, shown only when the admin allows it AND every member's consent form is verified (hostellers: hostel undertaking received). */
 function teamVenue_(r, s) {
@@ -3693,7 +3705,7 @@ function teamVenue_(r, s) {
   if (done < ms.length) return { locked: true, done, total: ms.length, waiting: ms.filter((m) => !consentDone_(c['M' + m.index] || {})).map((m) => m.name) };
   const v = venueCfg_(); const lab = v.assign[r['Team ID']] || '';
   if (!lab) return { locked: true, done, total: ms.length, waiting: [], notYet: true };
-  return { lab, note: (v.labs.find((l) => l.name === lab) || {}).note || '' };
+  return { lab, table: tableOf_(v, r['Team ID']) || null, tableTo: tableToOf_(v, r['Team ID']) || null, note: (v.labs.find((l) => l.name === lab) || {}).note || '' };
 }
 /** The team's lab if it may be shown: placed in a lab, every member's consent verified, no balance fee due. Else ''. */
 function venueReleased_(r, vc) {
@@ -3704,27 +3716,41 @@ function venueReleased_(r, vc) {
 function venueLabs_() {
   const v = venueCfg_(); const sl = regs_().filter((r) => r['Status'] === 'Shortlisted');
   return v.labs.map((l) => { const t = sl.filter((r) => v.assign[r['Team ID']] === l.name);
-    return { name: l.name, cap: l.cap, note: l.note, teams: t.length, students: t.reduce((a, r) => a + members_(r).length, 0) }; });
+    const used = {}; t.forEach((r) => { const n = tableOf_(v, r['Team ID']); if (n) used[n] = 1; });
+    return { name: l.name, cap: l.cap, tables: l.tables, seats: l.seats, note: l.note, teams: t.length, students: t.reduce((a, r) => a + members_(r).length, 0), tablesUsed: Object.keys(used).length }; });
 }
 function venueAdmin_() {
   const v = venueCfg_();
   const teams = regs_().filter((r) => r['Status'] === 'Shortlisted').map((r) => ({ teamId: r['Team ID'], team: r['Team name'], size: members_(r).length, paid: isPaid_(r),
-    rank: Number(r['Round 1 rank']) || null, score: r1Score_(r), lab: v.assign[r['Team ID']] || '' }))
+    rank: Number(r['Round 1 rank']) || null, score: r1Score_(r), lab: v.assign[r['Team ID']] || '', table: tableOf_(v, r['Team ID']) || 0, tableTo: tableToOf_(v, r['Team ID']),
+    members: members_(r).map((m) => ({ name: m.name, roll: m.roll, branch: m.branch })) }))
     .sort((a, b) => (a.rank || 1e9) - (b.rank || 1e9) || String(a.teamId).localeCompare(String(b.teamId)));
   const fac = (getConfig_().facultyCo || []).map((x) => ({ username: x.username, name: x.name, dept: x.dept || 'ALL', place: x.place || '', active: x.active !== false }));
-  return { ok: true, labs: v.labs, teams, faculty: fac, summary: venueLabs_() };
+  return { ok: true, labs: v.labs, span: v.span, teams, faculty: fac, summary: venueLabs_() };
 }
 function venueSave_(b) {
   const labs = []; const seen = {};
   (Array.isArray(b.labs) ? b.labs : []).forEach((l) => { const name = clean_(l && l.name, 60); if (!name || seen[name.toLowerCase()]) return; seen[name.toLowerCase()] = 1;
-    labs.push({ name, cap: Math.min(2000, Math.max(0, Math.floor(Number(l.cap) || 0))), note: clean_(l.note, 120) }); });
+    const seats = Math.max(1, Math.min(12, Math.floor(Number(l.seats) || VENUE_SEATS))); const tables = Math.max(0, Math.min(200, l.tables != null && l.tables !== '' ? Math.floor(Number(l.tables) || 0) : Math.ceil((Number(l.cap) || 0) / seats)));
+    labs.push({ name, tables, seats, cap: tables * seats, extra: Math.max(0, Math.min(tables, Math.floor(Number(l.extra) || 0))), note: clean_(l.note, 120) }); });
   if (!labs.length) return { ok: false, error: 'Add at least one lab.' };
   const ids = {}; regs_().forEach((r) => { if (r['Status'] === 'Shortlisted') ids[r['Team ID']] = members_(r).length; });
   const names = labs.map((l) => l.name); const assign = {};
   Object.keys(b.assign || {}).forEach((t) => { const l = String(b.assign[t] || ''); if (ids[t] != null && names.indexOf(l) >= 0) assign[t] = l; });
-  setConfigKey_('venues', { labs, assign });
+  const tables = {}; const tableTo = {}; const seatsAt = {}; const crowded = [];
+  Object.keys(b.tables || {}).forEach((t) => { if (!assign[t]) return; const lab = labs.find((l) => l.name === assign[t]); const n = Math.floor(Number(b.tables[t]) || 0);
+    if (!lab || n < 1 || n > lab.tables) return; tables[t] = n;
+    const m = Math.floor(Number((b.tableTo || {})[t]) || 0); const to = m > n && m <= lab.tables ? m : n; if (to > n) tableTo[t] = to;
+    (seatsAt[lab.name] = seatsAt[lab.name] || []).push([n, to, ids[t]]); });
+  // tables joined by a team sitting across them form one block; a block must not have more students than its seats
+  Object.keys(seatsAt).forEach((name) => { const lab = labs.find((l) => l.name === name); const iv = seatsAt[name].slice().sort((x, y) => x[0] - y[0]);
+    const R = lab.tables - lab.extra; const onAdded = {}; iv.forEach(([x, y, n]) => { if (y > R) { if (n * 2 <= lab.seats) crowded.push(name + ' · Table ' + y + ' (added table: 2-member team)'); if (x > R) onAdded[x] = (onAdded[x] || 0) + 1; } });
+    Object.keys(onAdded).forEach((k) => { if (onAdded[k] > 1) crowded.push(name + ' · Table ' + k + ' (added table: more than one team)'); });
+    let a = 0, b = -1, sum = 0; const flush = () => { if (b >= a && sum > (b - a + 1) * lab.seats) crowded.push(name + ' · Table ' + a + (b > a ? '–' + b : '') + ' (' + sum + '/' + (b - a + 1) * lab.seats + ')'); };
+    iv.forEach(([x, y, n]) => { if (x > b) { flush(); a = x; b = y; sum = n; } else { b = Math.max(b, y); sum += n; } }); flush(); });
+  setConfigKey_('venues', { labs, assign, tables, tableTo, span: b.span === true });
   const over = labs.map((l) => ({ name: l.name, cap: l.cap, students: Object.keys(assign).filter((t) => assign[t] === l.name).reduce((a, t) => a + ids[t], 0) })).filter((x) => x.students > x.cap);
-  return { ok: true, placed: Object.keys(assign).length, over };
+  return { ok: true, placed: Object.keys(assign).length, tabled: Object.keys(tables).length, over, crowded };
 }
 
 /* ---------- faculty coordinators (/faculty) */
@@ -3753,8 +3779,8 @@ function facData_(b) {
   let teams = null;
   if (truthy_(s.facultyTeams)) {
     teams = regs_().filter((r) => r['Status'] === 'Shortlisted' && (String(me.dept).toUpperCase() === 'ALL' || (!!me.place && vc.assign[r['Team ID']] === me.place)))
-      .map((r) => ({ teamId: r['Team ID'], team: r['Team name'], size: members_(r).length, paid: isPaid_(r), lab: vc.assign[r['Team ID']] || '', members: members_(r).map((m) => ({ name: m.name, branch: m.branch, year: m.year, change: m.change || '' })) }))
-      .sort((a, b2) => String(a.lab).localeCompare(String(b2.lab)) || String(a.teamId).localeCompare(String(b2.teamId)));
+      .map((r) => ({ teamId: r['Team ID'], team: r['Team name'], size: members_(r).length, paid: isPaid_(r), lab: vc.assign[r['Team ID']] || '', table: tableOf_(vc, r['Team ID']) || 0, tableTo: tableToOf_(vc, r['Team ID']), members: members_(r).map((m) => ({ name: m.name, branch: m.branch, year: m.year, change: m.change || '' })) }))
+      .sort((a, b2) => String(a.lab).localeCompare(String(b2.lab)) || (a.table || 999) - (b2.table || 999) || String(a.teamId).localeCompare(String(b2.teamId)));
   }
   const crew = truthy_(s.facultyCrew) ? crewList_().map((x) => ({ roll: x.roll, name: x.name, dept: x.dept, phone: x.phone, level: x.level, duty: (duty[x.roll] || {}).duty || '', place: (duty[x.roll] || {}).place || '' })) : null;
   return { ok: true, me, faculty: others, notice: s.facultyNotice || '', teams, crew, labs: venueLabs_(), consent: crewConsentRows_().filter((x) => facInScope_(v, x.dept)) };

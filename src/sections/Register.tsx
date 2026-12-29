@@ -11,6 +11,7 @@ import { SCREENING_PROBLEMS, TRACKS } from '../data/problems';
 import { Reveal, SectionHead } from '../components/ui';
 import { FeeCalc } from './Prizes';
 import { api, apiGet, apiReady, fileToBase64, on, prepareIdCard, PUBLIC } from '../lib/api';
+import { tLabel } from '../lib/labSheet';
 import { fmtDay, t } from '../lib/time';
 import { FACULTY, FACULTY_DEPTS } from '../data/faculty';
 import { MENTOR_STATE, capOf, type MentorInfo } from '../lib/mentors';
@@ -373,7 +374,7 @@ const fmtDt = (v: string) => { const d = new Date(v); return v && !isNaN(+d) ? d
 type Status = { team: string; teamId: string; problem: string; status: string; paid: boolean; published: boolean; whatsapp?: string; paymentLink?: string; members: { index: number; name: string; roll: string; branch: string; change?: string }[]; modification: string; changePending?: boolean; memberNote?: string;
   dropped?: { reason: string; at: string }; movedBack?: { at: string; closedAt: string }; balance?: { due: number; names: string[]; pending: boolean }; payBy?: string; payLate?: boolean;
   leader?: boolean; pptChange?: string; pptRequestOpen?: boolean; pptUploadOpen?: boolean; pptUploadUntil?: string; payState?: string; payOnSite?: boolean;
-  idResubmit?: { index: number; name: string; roll: string; note: string }[]; memberChangeOpen?: boolean; consent?: Consent | null; venue?: { lab?: string; note?: string; locked?: boolean; done?: number; total?: number; waiting?: string[]; notYet?: boolean; balance?: number; names?: string[] } | null;
+  idResubmit?: { index: number; name: string; roll: string; note: string }[]; memberChangeOpen?: boolean; consent?: Consent | null; venue?: { lab?: string; table?: number | null; tableTo?: number | null; note?: string; locked?: boolean; done?: number; total?: number; waiting?: string[]; notYet?: boolean; balance?: number; names?: string[] } | null;
   waitlistPosition?: number; rank?: number; rankOf?: number; marks?: { total: number; max: number; criteria: { label: string; max: number; score: number | null }[] | null } };
 type Consent = { index: number; name: string; roll: string; type: string; parentName: string; relation: string; parentPhone: string; parentPhone2?: string; parentEdit?: boolean; hostel: string; room: string; hostelFor?: string; state: string; note: string; uploadedAt: string; due: string; hostelSingle?: boolean; done?: boolean };
 
@@ -503,7 +504,7 @@ function TeamDesk() {
           </div>
           {res.idResubmit && res.idResubmit.length > 0 && <IdAgain teamId={res.teamId} email={email} list={res.idResubmit} onDone={check} />}
           {res.venue && (res.venue.lab
-            ? <div className="mt-5 rounded-xl border-2 border-brand-lime/60 bg-brand-lime/10 p-4 text-sm"><p className="text-xs font-semibold uppercase tracking-wider text-brand-lime">Your venue for the 24-hour hackathon</p><p className="mt-1 font-display text-2xl font-bold text-white">{res.venue.lab}</p>{res.venue.note && <p className="mt-1 text-xs text-slate-300">{res.venue.note}</p>}<p className="mt-1 text-xs text-slate-400">All consent forms of your team are verified. Report at this lab on 8 January.</p></div>
+            ? <div className="mt-5 rounded-xl border-2 border-brand-lime/60 bg-brand-lime/10 p-4 text-sm"><p className="text-xs font-semibold uppercase tracking-wider text-brand-lime">Your venue for the 24-hour hackathon</p><p className="mt-1 font-display text-2xl font-bold text-white">{res.venue.lab}{res.venue.table ? <span className="ml-3 rounded-lg bg-brand-lime px-2 py-0.5 text-lg text-ink">{tLabel(res.venue.table, res.venue.tableTo ?? undefined)}</span> : null}</p>{res.venue.note && <p className="mt-1 text-xs text-slate-300">{res.venue.note}</p>}<p className="mt-1 text-xs text-slate-400">All consent forms of your team are verified. Report at this lab on 8 January{res.venue.table ? ' and sit at your table number' : ''}.</p></div>
             : res.venue.balance ? <div className="mt-5 rounded-xl border border-amber-300/40 bg-amber-300/10 p-4 text-sm"><p className="font-semibold text-amber-300">🔒 Venue (lab) — not confirmed yet</p><p className="mt-1 text-xs text-slate-300">Your lab is confirmed only after the <b>balance fee of ₹{res.venue.balance.toLocaleString('en-IN')}</b>{res.venue.names?.length ? <> for {res.venue.names.join(', ')}</> : null} is paid and checked. Pay it in the Fee payment section with your Team ID.</p></div>
             : <div className="mt-5 rounded-xl border border-amber-300/40 bg-amber-300/10 p-4 text-sm"><p className="font-semibold text-amber-300">🔒 Venue (lab) — shown after consent forms are verified</p><p className="mt-1 text-xs text-slate-300">{res.venue.notYet ? 'All consent forms are verified. Your lab will appear here once the organisers assign it.' : <>Your lab is shown here only after <b>every member’s</b> consent form is uploaded and verified: <b>{res.venue.done} of {res.venue.total}</b> done.{res.venue.waiting?.length ? <> Waiting for: {res.venue.waiting.join(', ')}.</> : null}</>}</p></div>)}
           {res.consent && <ConsentPanel teamId={res.teamId} email={email} c={res.consent} onDone={check} />}

@@ -2,6 +2,7 @@ import { CheckCircle2, ChevronDown, MapPin, Download, Eye, EyeOff, Headset, IdCa
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EVENT } from '../config/event';
 import { api } from '../lib/api';
+import { tLabel } from '../lib/labSheet';
 import { ChangeTag, MemberNote } from '../components/MemberChange';
 import { FileModal, type FileData } from '../components/FileView';
 import { MovesView, type Moves } from '../components/MovesView';
@@ -9,7 +10,7 @@ import { MovesView, type Moves } from '../components/MovesView';
 /* Help desk dashboard. Logins are created by the admin (Admin → Help desk). Changes to contact details or the leader are only requests: the admin approves them. */
 type Mem = { index: number; name: string; roll: string; branch: string; batch: string; year: string; section: string; phone: string; email: string; idCard: string; change?: string };
 type Chk = { state: 'ok' | 'resubmit' | 'resubmitted'; note?: string; by?: string; at?: string; mailed?: string };
-type T = { lab?: string; teamId: string; team: string; submittedAt: string; problemId: string; problemTitle: string; size: string; status: string; feePaid: boolean; paid?: boolean; mentor: string; mentorDept: string; ppt: string; folder: string; members: Mem[]; memberNote?: string; idCheck?: Record<string, Chk> };
+type T = { lab?: string; table?: number; tableTo?: number; teamId: string; team: string; submittedAt: string; problemId: string; problemTitle: string; size: string; status: string; feePaid: boolean; paid?: boolean; mentor: string; mentorDept: string; ppt: string; folder: string; members: Mem[]; memberNote?: string; idCheck?: Record<string, Chk> };
 type Data = { name: string; teams: T[]; at: string; moves?: Moves | null; canEditContacts?: boolean; directEdit?: boolean; canEditLeader?: boolean; editScope?: { paid?: boolean; shortlisted?: boolean; waitlisted?: boolean }; pending?: { teamId: string; type: string; details: Record<string, string> }[]; idCheckEnabled?: boolean; resultsPublished?: boolean; resultsShown?: boolean; labs?: { name: string; cap: number; note: string; teams: number; students: number }[] | null };
 const chkLabel = (c?: Chk) => (!c ? 'not checked' : c.state === 'ok' ? 'OK' : c.state === 'resubmit' ? (c.mailed ? 'asked to upload again (emailed)' : 'upload again — email waits for admin') : 'uploaded again — check again');
 const chkTone = (c?: Chk) => (!c ? 'text-slate-500' : c.state === 'ok' ? 'text-green-700' : c.state === 'resubmit' ? 'text-red-600' : 'text-amber-600');
@@ -135,7 +136,7 @@ export default function Desk() {
                   <span className="text-xs text-slate-500">{t.problemId} · {t.members.length} members</span><MemberNote note={t.memberNote} />
                   <span className={`rounded px-2 py-0.5 text-xs font-semibold ${tone(t.status)}`}>{t.status}</span>
                   {t.status === 'Shortlisted' && <span className={`rounded px-2 py-0.5 text-xs font-semibold ${t.feePaid ? 'bg-green-600 text-white' : 'bg-red-100 text-red-700'}`}>{t.feePaid ? 'Paid · seat confirmed' : 'Not paid'}</span>}
-                  {t.lab && <span className="flex items-center gap-1 rounded bg-brand-yellow px-2 py-0.5 text-xs font-semibold"><MapPin size={12} /> {t.lab}</span>}
+                  {t.lab && <span className="flex items-center gap-1 rounded bg-brand-yellow px-2 py-0.5 text-xs font-semibold"><MapPin size={12} /> {t.lab}{t.table ? ` · ${tLabel(t.table, t.tableTo)}` : ''}</span>}
                   {lead && <span className="ml-auto text-xs text-slate-500">Leader: <b>{lead.name}</b>{lead.phone && <> · {lead.phone}</>}</span>}
                   <ChevronDown size={16} className={`transition ${isOpen ? 'rotate-180' : ''}`} />
                 </button>

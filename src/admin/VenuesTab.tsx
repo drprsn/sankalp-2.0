@@ -1,13 +1,14 @@
-import { Building2, CheckCircle2, Eye, KeyRound, Loader2, Plus, RefreshCw, Save, Shuffle, Trash2, UserPlus, X } from 'lucide-react';
+import { Building2, CheckCircle2, Download, Eye, Hash, KeyRound, Loader2, Plus, Printer, RefreshCw, Save, Shuffle, Trash2, UserPlus, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FileModal, type FileData } from '../components/FileView';
 import { askPassword } from '../lib/askPassword';
+import { printLabSheets, tLabel } from '../lib/labSheet';
 
 type Call = <T = Record<string, unknown>>(body: Record<string, unknown>) => Promise<(T & { ok: boolean }) | null>;
 type SaveKey = (key: string, value: unknown) => Promise<boolean>;
 type Cfg = Record<string, unknown> & { settings?: Record<string, unknown> };
-type Lab = { name: string; cap: number; note: string };
-type Team = { teamId: string; team: string; size: number; paid: boolean; rank: number | null; score: number | null; lab: string };
+type Lab = { name: string; cap: number; note: string; tables: number; seats: number; extra?: number };
+type Team = { teamId: string; team: string; size: number; paid: boolean; rank: number | null; score: number | null; lab: string; table: number; tableTo?: number; members?: { name: string; roll: string; branch: string }[] };
 type Fac = { username: string; name: string; dept: string; people: string; place: string; active: boolean };
 type CRow = { roll: string; name: string; dept: string; level: string; phone: string; type: string; parentName: string; relation: string; parentPhone: string; hostel: string; room: string; hostelFor: string; state: string; note: string; by: string; uploadedAt: string; hasFile: boolean };
 
@@ -16,17 +17,88 @@ const on = (v: unknown) => v === true || String(v) === 'true';
 const stName: Record<string, string> = { '': 'Not uploaded', submitted: 'To check', verified: 'Verified', redo: 'Asked again' };
 const stTone: Record<string, string> = { '': 'text-slate-400', submitted: 'text-amber-300', verified: 'text-brand-lime', redo: 'text-red-300' };
 
+const capOf = (l: Lab) => (l.tables || 0) * (l.seats || 4);
+/** Share of a table a team needs: a team bigger than half a table takes a whole table (4 or 3 members);
+ *  a team of half a table or less (2 members) can share a table with another such team. */
+const need = (size: number, seats: number) => (size * 2 <= seats ? 0.5 : Math.ceil(size / seats));
+
+
+/**
+ * Table numbers inside each lab. Each table seats `seats` students (4). If the lab has enough tables, every team gets
+ * its own table (two 2-member teams may share one) and nobody is split. If not, and span is allowed, seats are filled
+ * in order so a team may sit side by side across two neighbouring tables: 4-member teams still get whole tables,
+ * 2-member teams first look for two free seats at one table. keep = keep the numbers already given, fill the rest.
+ */
+export function numberTables(labs: Lab[], teams: Team[], assign: Record<string, string>, current: Record<string, number>, keep: boolean, span = true, currentTo: Record<string, number> = {}) {
+  const out: Record<string, number> = {}; const outTo: Record<string, number> = {}; const left: string[] = []; let spanned = 0;
+  labs.forEach((l) => {
+    const mine = teams.filter((t) => assign[t.teamId] === l.name);
+    const S = l.seats; const seat: (string | null)[] = Array(l.tables * S).fill(null);
+    const tableOfSeat = (i: number) => Math.floor(i / S) + 1;
+    const freeRun = (i: number, n: number) => { if (i + n > seat.length) return false; for (let k = i; k < i + n; k++) if (seat[k]) return false; return true; };
+    const take = (id: string, from: number, n: number) => { for (let k = from; k < from + n; k++) seat[k] = id; const a = tableOfSeat(from), b = tableOfSeat(from + n - 1); out[id] = a; if (b > a) { outTo[id] = b; spanned++; } };
+    const R = l.tables - Math.min(l.extra ?? 0, l.tables); // tables 1..R are the lab's own; R+1..tables are added (one 3-4 member team each)
+    const fit = (n: number, oneTable: boolean, lim = seat.length) => { for (let i = 0; i + n <= lim; i++) { if (oneTable && tableOfSeat(i) !== tableOfSeat(i + n - 1)) continue; if (freeRun(i, n)) return i; } return -1; };
+    const emptyTable = (n: number) => { const w = Math.ceil(n / S) * S; const order = [...Array.from({ length: l.tables - R }, (_, k) => R + k), ...Array.from({ length: R }, (_, k) => k)];
+      for (const k of order) if (k * S + w <= seat.length && freeRun(k * S, w)) return k * S; return -1; };
+    if (keep) mine.forEach((t) => { const a = current[t.teamId]; if (!a || a > l.tables) return; const b = Math.min(l.tables, currentTo[t.teamId] > a ? currentTo[t.teamId] : a);
+      for (let x = (a - 1) * S; x + t.size <= b * S; x++) if (freeRun(x, t.size)) { take(t.teamId, x, t.size); break; } });
+    const todo = mine.filter((t) => !out[t.teamId]).sort((a, b) => b.size - a.size || a.teamId.localeCompare(b.teamId));
+    // can the remaining teams sit with nobody split? (whole free tables; two small teams per table)
+    const freeTables = Array.from({ length: l.tables }, (_, k) => freeRun(k * S, S)).filter(Boolean).length;
+    const needed = todo.filter((t) => t.size * 2 > S).reduce((a, t) => a + Math.ceil(t.size / S), 0) + Math.ceil(todo.filter((t) => t.size * 2 <= S).length / 2);
+    const noSplit = !span || needed <= freeTables;
+    todo.forEach((t) => {
+      let i = -1;
+      if (t.size * 2 <= S) i = fit(t.size, true, R * S); // small team: share one of the lab's own tables
+      else if (noSplit || t.size % S === 0) i = emptyTable(t.size); // a table of its own
+      if (i < 0 && !noSplit) i = fit(t.size, false, t.size * 2 <= S ? R * S : seat.length); // short of tables: fill seats side by side
+      if (i < 0) { left.push(t.teamId); return; }
+      take(t.teamId, i, t.size);
+    });
+  });
+  return { tables: out, tableTo: outTo, left, spanned };
+}
+
+/** Teams in an over-full block of tables (tables joined by a team sitting across them count as one block). */
+export function crowdedTeams(labs: Lab[], teams: Team[], assign: Record<string, string>, tbl: Record<string, number>, tblTo: Record<string, number>) {
+  const bad = new Set<string>();
+  labs.forEach((l) => {
+    const iv = teams.filter((t) => assign[t.teamId] === l.name && tbl[t.teamId]).map((t) => ({ id: t.teamId, a: tbl[t.teamId], b: Math.max(tbl[t.teamId], tblTo[t.teamId] || 0), n: t.size })).sort((x, y) => x.a - y.a);
+    const R = l.tables - Math.min(l.extra ?? 0, l.tables); iv.forEach((x) => { if (x.n * 2 <= l.seats && x.b > R) bad.add(x.id); }); // 2-member team on an added table
+    const shared: Record<number, number> = {}; iv.forEach((x) => { if (x.a > R) shared[x.a] = (shared[x.a] ?? 0) + 1; }); iv.forEach((x) => { if (x.a > R && shared[x.a] > 1) bad.add(x.id); }); // added table holds one team
+    let blk: typeof iv = []; let b = -1;
+    const flush = () => { if (!blk.length) return; const a = blk[0].a; if (blk.reduce((s, x) => s + x.n, 0) > (b - a + 1) * l.seats) blk.forEach((x) => bad.add(x.id)); };
+    iv.forEach((x) => { if (x.a > b) { flush(); blk = [x]; b = x.b; } else { blk.push(x); b = Math.max(b, x.b); } }); flush();
+  });
+  return bad;
+}
+
 /** Balanced auto-distribution: whole teams only, biggest teams first, each to the lab with the most free seats. */
-export function autoPlace(labs: Lab[], teams: Team[], assign: Record<string, string>, mode: 'unplaced' | 'all', onlyPaid: boolean) {
+export function autoPlace(labs: Lab[], teams: Team[], assign: Record<string, string>, mode: 'unplaced' | 'all', onlyPaid: boolean, span = true) {
   const next: Record<string, string> = mode === 'all' ? {} : { ...assign };
-  const used: Record<string, number> = {}; labs.forEach((l) => { used[l.name] = 0; });
-  teams.forEach((t) => { const l = next[t.teamId]; if (l && used[l] != null) used[l] += t.size; });
+  const used: Record<string, number> = {}; const units: Record<string, number> = {}; labs.forEach((l) => { used[l.name] = 0; units[l.name] = 0; });
+  const lab = (n: string) => labs.find((l) => l.name === n);
+  teams.forEach((t) => { const l = next[t.teamId]; if (l && used[l] != null) { used[l] += t.size; units[l] += need(t.size, lab(l)?.seats ?? 4); } });
   const todo = teams.filter((t) => !next[t.teamId] && (!onlyPaid || t.paid)).sort((a, b) => b.size - a.size || (a.rank ?? 1e9) - (b.rank ?? 1e9) || a.teamId.localeCompare(b.teamId));
   let placed = 0; const left: string[] = [];
-  const free = (n: string) => (labs.find((l) => l.name === n)?.cap ?? 0) - used[n];
+  // free seats, limited by free tables: a lab is full when its tables are taken even if a few chairs are empty
+  const sz: Record<string, number> = {}; teams.forEach((t) => { sz[t.teamId] = t.size; });
+  // whole tables only: big teams (3-4) one table each, added tables first; 2-member teams in pairs on the lab's own tables
+  const fits = (l: Lab, size: number) => {
+    let big = 0, small = 0; Object.keys(next).forEach((id) => { if (next[id] === l.name) { if ((sz[id] ?? 0) * 2 > l.seats) big++; else small++; } });
+    if (size * 2 > l.seats) big++; else small++;
+    const X = Math.min(l.extra ?? 0, l.tables), R = l.tables - X;
+    return big <= R + X && Math.ceil(small / 2) <= R - Math.max(0, big - X);
+  };
+  const free = (n: string, size?: number) => { const l = lab(n); if (!l) return 0; if (span) return capOf(l) - used[n];
+    if (size) return fits(l, size) ? capOf(l) - used[n] : -1;
+    let u = 0; Object.keys(next).forEach((id) => { if (next[id] === n) u += need(sz[id] ?? 0, l.seats); });
+    const tablesFree = l.tables - Math.ceil(u); const halfFree = u % 1 ? l.seats / 2 : 0; // a half-used table still takes one small team
+    return Math.min(capOf(l) - used[n], tablesFree * l.seats + halfFree); };
   const sizeOf: Record<string, number> = {}; teams.forEach((t) => { sizeOf[t.teamId] = t.size; });
   todo.forEach((t) => {
-    let best = labs.map((l) => ({ l, free: free(l.name) })).filter((x) => x.free >= t.size).sort((a, b) => b.free - a.free)[0];
+    let best: { l: Lab; free: number } | undefined = labs.map((l) => ({ l, free: free(l.name, t.size) })).filter((x) => x.free >= t.size).sort((a, b) => b.free - a.free)[0];
     if (!best) {
       // Repair: move one team that was placed by this run to another lab, so that this team fits somewhere (teams are never split).
       outer: for (const x of labs) for (const y of labs) {
@@ -34,7 +106,7 @@ export function autoPlace(labs: Lab[], teams: Team[], assign: Record<string, str
         for (const id of Object.keys(next)) {
           if (next[id] !== x.name || (mode === 'unplaced' && !!assign[id])) continue;
           const s = sizeOf[id] ?? 0;
-          if (free(y.name) >= s && free(x.name) + s >= t.size) { next[id] = y.name; used[x.name] -= s; used[y.name] += s; best = { l: x, free: free(x.name) }; break outer; }
+          if (free(y.name, s) >= s && free(x.name) + s >= t.size) { next[id] = y.name; used[x.name] -= s; used[y.name] += s; best = { l: x, free: free(x.name) }; break outer; }
         }
       }
     }
@@ -55,8 +127,9 @@ export function autoPlace(labs: Lab[], teams: Team[], assign: Record<string, str
         }
       }
     }
+    if (best && !span && free(best.l.name, t.size) < t.size) best = undefined;
     if (!best) { left.push(t.teamId); return; }
-    next[t.teamId] = best.l.name; used[best.l.name] += t.size; placed++;
+    next[t.teamId] = best.l.name; used[best.l.name] += t.size; units[best.l.name] += need(t.size, best.l.seats); placed++;
   });
   return { next, placed, left };
 }
@@ -71,15 +144,18 @@ export function VenuesTab({ call, cfg, saveKey, saveSettings }: { call: Call; cf
   const [labs, setLabs] = useState<Lab[]>([]); const [teams, setTeams] = useState<Team[] | null>(null); const [assign, setAssign] = useState<Record<string, string>>({});
   const [dirty, setDirty] = useState(false); const [msg, setMsg] = useState(''); const [q, setQ] = useState(''); const [labF, setLabF] = useState('All'); const [paidOnly, setPaidOnly] = useState(false);
   const [mode, setMode] = useState<'unplaced' | 'all'>('unplaced'); const [autoPaid, setAutoPaid] = useState(false);
+  const [tbl, setTbl] = useState<Record<string, number>>({}); const [tblTo, setTblTo] = useState<Record<string, number>>({}); const [span, setSpan] = useState(false); const [printLab, setPrintLab] = useState('All');
   const load = useCallback(async () => {
-    const r = await call<{ labs: Lab[]; teams: Team[] }>({ action: 'venueAdmin' });
-    if (r) { setLabs(r.labs); setTeams(r.teams); const a: Record<string, string> = {}; r.teams.forEach((t) => { if (t.lab) a[t.teamId] = t.lab; }); setAssign(a); setDirty(false); }
+    const r = await call<{ labs: Lab[]; teams: Team[]; span?: boolean }>({ action: 'venueAdmin' });
+    if (r) { setLabs(r.labs.map((l) => ({ ...l, tables: l.tables ?? Math.ceil((l.cap || 80) / 4), seats: l.seats ?? 4 }))); setTeams(r.teams);
+      const a: Record<string, string> = {}; const tb: Record<string, number> = {}; const to: Record<string, number> = {}; r.teams.forEach((t) => { if (t.lab) a[t.teamId] = t.lab; if (t.lab && t.table) tb[t.teamId] = t.table; if (t.lab && t.tableTo) to[t.teamId] = t.tableTo; });
+      setAssign(a); setTbl(tb); setTblTo(to); setSpan(r.span === true); setDirty(false); }
   }, [call]);
   useEffect(() => { load(); }, [load]);
   const toggle = (k: string) => saveSettings({ ...st, [k]: !on(st[k]) });
   const used = useMemo(() => { const u: Record<string, { teams: number; students: number }> = {}; labs.forEach((l) => { u[l.name] = { teams: 0, students: 0 }; });
     (teams ?? []).forEach((t) => { const l = assign[t.teamId]; if (l && u[l]) { u[l].teams++; u[l].students += t.size; } }); return u; }, [labs, teams, assign]);
-  const totalCap = labs.reduce((a, l) => a + l.cap, 0); const placedSt = Object.values(used).reduce((a, x) => a + x.students, 0);
+  const totalCap = labs.reduce((a, l) => a + capOf(l), 0); const placedSt = Object.values(used).reduce((a, x) => a + x.students, 0);
   const allSt = (teams ?? []).reduce((a, t) => a + t.size, 0); const paidSt = (teams ?? []).filter((t) => t.paid).reduce((a, t) => a + t.size, 0);
   const setLab = (i: number, p: Partial<Lab>) => { setLabs((ls) => ls.map((l, j) => (j === i ? { ...l, ...p } : l))); setDirty(true); };
   const removeLab = (i: number) => { const name = labs[i].name; if (used[name]?.teams && !confirm(`${used[name].teams} teams are placed in ${name}. Remove the lab? Those teams become "not placed".`)) return;
@@ -87,14 +163,31 @@ export function VenuesTab({ call, cfg, saveKey, saveSettings }: { call: Call; cf
   const auto = () => {
     if (!teams) return;
     if (mode === 'all' && Object.keys(assign).length && !confirm('Place ALL teams again from the start? Your current placements will be replaced (nothing is saved until you press Save).')) return;
-    const r = autoPlace(labs, teams, assign, mode, autoPaid); setAssign(r.next); setDirty(true);
-    setMsg(`Auto-distribute placed ${r.placed} teams.${r.left.length ? ` ${r.left.length} teams did not fit (${r.left.slice(0, 6).join(', ')}${r.left.length > 6 ? '…' : ''}) — add seats or a lab.` : ''} Check, then press Save.`);
+    const r = autoPlace(labs, teams, assign, mode, autoPaid, span); setAssign(r.next);
+    const t = numberTables(labs, teams, r.next, tbl, mode === 'unplaced', span, tblTo); setTbl(t.tables); setTblTo(t.tableTo); setDirty(true);
+    const miss = [...r.left, ...t.left];
+    setMsg(`Placed ${r.placed} more teams and gave table numbers${t.spanned ? ` (${t.spanned} teams sit across two neighbouring tables)` : ''}.${miss.length ? ` ${miss.length} teams did not fit (${miss.slice(0, 6).join(', ')}${miss.length > 6 ? '…' : ''}) — add tables or a lab.` : ''} Check, then press Save.`);
   };
+  const renumber = () => { if (!teams) return; const t = numberTables(labs, teams, assign, tbl, false, span); setTbl(t.tables); setTblTo(t.tableTo); setDirty(true);
+    setMsg(`Table numbers given again in every lab${t.spanned ? ` (${t.spanned} teams sit across two neighbouring tables)` : ''}.${t.left.length ? ` ${t.left.length} teams got no table (lab full): ${t.left.slice(0, 6).join(', ')}` : ''} Check, then press Save.`); };
   const save = async () => {
-    const r = await call<{ placed: number; over: { name: string; cap: number; students: number }[] }>({ action: 'venueSave', labs, assign });
-    if (r) { setMsg(`Saved: ${r.placed} teams placed.${r.over.length ? ' Over capacity: ' + r.over.map((o) => `${o.name} ${o.students}/${o.cap}`).join(', ') : ''}`); await load(); }
+    const tables: Record<string, number> = {}; const tableTo: Record<string, number> = {}; Object.keys(tbl).forEach((k) => { if (assign[k] && tbl[k]) { tables[k] = tbl[k]; if (tblTo[k] > tbl[k]) tableTo[k] = tblTo[k]; } });
+    const r = await call<{ placed: number; tabled: number; over: { name: string; cap: number; students: number }[]; crowded: string[] }>({ action: 'venueSave', labs: labs.map((l) => ({ ...l, cap: capOf(l) })), assign, tables, tableTo, span });
+    if (r) { setMsg(`Saved: ${r.placed} teams placed, ${r.tabled} with a table number.${r.over.length ? ' Over capacity: ' + r.over.map((o) => `${o.name} ${o.students}/${o.cap}`).join(', ') + '.' : ''}${r.crowded?.length ? ' Too many at: ' + r.crowded.join(', ') : ''}`); await load(); }
   };
-  const shown = (teams ?? []).filter((t) => (!paidOnly || t.paid) && (labF === 'All' || (labF === '—' ? !assign[t.teamId] : assign[t.teamId] === labF)) && (!q || `${t.teamId} ${t.team}`.toLowerCase().includes(q.toLowerCase())));
+  // students at each table, to warn on a crowded table while editing
+  // crowded tables: tables joined by a team sitting across them are one block; a block over its seats marks its teams
+  const crowdedIds = useMemo(() => crowdedTeams(labs, teams ?? [], assign, tbl, tblTo), [labs, teams, assign, tbl, tblTo]);
+  const sorted = (list: Team[]) => list.slice().sort((a, b) => (tbl[a.teamId] ?? 999) - (tbl[b.teamId] ?? 999) || a.teamId.localeCompare(b.teamId));
+  const printSheets = (which: string) => printLabSheets(labs.filter((l) => which === 'All' || l.name === which).map((l) => ({ lab: l, teams: sorted((teams ?? []).filter((t) => assign[t.teamId] === l.name)), tbl, tblTo })));
+  const csv = () => {
+    const rows = [['Lab', 'Table', 'Team ID', 'Team name', 'Members', 'Member names']];
+    labs.forEach((l) => sorted((teams ?? []).filter((t) => assign[t.teamId] === l.name)).forEach((t) => rows.push([l.name, tLabel(tbl[t.teamId], tblTo[t.teamId]).replace(/^Tables? /, ''), t.teamId, t.team, String(t.size), (t.members ?? []).map((m) => m.name).join('; ')])));
+    const blob = new Blob(['\ufeff' + rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n')], { type: 'text/csv' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'SANKALP2-lab-allocation.csv'; a.click(); URL.revokeObjectURL(a.href);
+  };
+  const shown0 = (teams ?? []).filter((t) => (!paidOnly || t.paid) && (labF === 'All' || (labF === '—' ? !assign[t.teamId] : assign[t.teamId] === labF)) && (!q || `${t.teamId} ${t.team}`.toLowerCase().includes(q.toLowerCase())));
+  const shown = labF !== 'All' && labF !== '—' ? sorted(shown0) : shown0;
   const Sw = ({ k, label }: { k: string; label: string }) => (
     <label className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs">
       <input type="checkbox" checked={on(st[k])} onChange={() => toggle(k)} /> <span>{label}</span> <b className={on(st[k]) ? 'ml-auto text-brand-lime' : 'ml-auto text-slate-500'}>{on(st[k]) ? 'ON' : 'off'}</b>
@@ -122,18 +215,25 @@ export function VenuesTab({ call, cfg, saveKey, saveSettings }: { call: Call; cf
           <span className="text-xs text-slate-400">Seats: <b className="text-white">{totalCap}</b> · placed students: <b className="text-white">{placedSt}</b> · shortlisted students: <b className="text-white">{allSt}</b> (fee paid: {paidSt})</span>
         </div>
         <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {labs.map((l, i) => { const u = used[l.name] ?? { teams: 0, students: 0 }; const pct = l.cap ? Math.min(100, Math.round((u.students / l.cap) * 100)) : 0; const over = u.students > l.cap; return (
+          {labs.map((l, i) => { const u = used[l.name] ?? { teams: 0, students: 0 }; const cap = capOf(l); const pct = cap ? Math.min(100, Math.round((u.students / cap) * 100)) : 0; const over = u.students > cap;
+            const tUsed = new Set((teams ?? []).filter((t) => assign[t.teamId] === l.name && tbl[t.teamId]).flatMap((t) => { const a = tbl[t.teamId]; const b = tblTo[t.teamId] > a ? tblTo[t.teamId] : a; return Array.from({ length: b - a + 1 }, (_, k) => a + k); })).size; return (
             <div key={i} className={`rounded-2xl border p-3 ${over ? 'border-red-400/60 bg-red-500/10' : 'border-white/10 bg-white/[0.03]'}`}>
               <div className="flex items-center gap-2">
                 <input className={inp + ' !text-sm font-semibold'} value={l.name} onChange={(e) => { const old = l.name; const nv = e.target.value; setLab(i, { name: nv }); setAssign((a) => { const n = { ...a }; Object.keys(n).forEach((k) => { if (n[k] === old) n[k] = nv; }); return n; }); }} aria-label="Lab name" />
                 <button onClick={() => removeLab(i)} className="rounded border border-white/15 p-1.5" title="Remove lab"><Trash2 size={12} /></button>
               </div>
-              <div className="mt-2 flex items-center gap-2 text-xs">Max students<input type="number" min={0} className={inp + ' !w-24'} value={l.cap} onChange={(e) => setLab(i, { cap: Math.max(0, Number(e.target.value) || 0) })} />
+              <div className="mt-2 flex items-center gap-2 text-xs">Tables<input type="number" min={0} max={200} className={inp + ' !w-16'} value={l.tables} onChange={(e) => setLab(i, { tables: Math.max(0, Math.min(200, Number(e.target.value) || 0)) })} />
+                × seats<input type="number" min={1} max={12} className={inp + ' !w-14'} value={l.seats} onChange={(e) => setLab(i, { seats: Math.max(1, Math.min(12, Number(e.target.value) || 4)) })} />
+                <span className="whitespace-nowrap text-slate-400">= {cap}</span></div>
+              <div className="mt-2 flex items-center gap-2 text-xs" title="Tables added later, at the end of the numbering. Each takes one 3 or 4 member team only, never two 2-member teams.">Added tables<input type="number" min={0} max={l.tables} className={inp + ' !w-16'} value={l.extra ?? 0} onChange={(e) => setLab(i, { extra: Math.max(0, Math.min(l.tables, Number(e.target.value) || 0)) })} />
+                <span className="text-slate-400">{l.extra ? `Tables ${String(l.tables - l.extra + 1).padStart(2, '0')}${l.extra > 1 ? '–' + String(l.tables).padStart(2, '0') : ''}: one 3/4-member team each` : 'none'}</span></div>
+              <div className="mt-2 flex items-center gap-2 text-xs">
                 <input className={inp} value={l.note} onChange={(e) => setLab(i, { note: e.target.value })} placeholder="Block / floor (optional)" /></div>
               <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10"><div className={`h-full ${over ? 'bg-red-400' : 'bg-brand-lime'}`} style={{ width: pct + '%' }} /></div>
-              <p className={`mt-1 text-xs ${over ? 'text-red-300' : 'text-slate-400'}`}>{u.teams} team{u.teams === 1 ? '' : 's'} · <b>{u.students}</b> / {l.cap} students{over ? ' — over capacity' : ` · ${Math.max(0, l.cap - u.students)} free`}</p>
+              <p className={`mt-1 text-xs ${over ? 'text-red-300' : 'text-slate-400'}`}>{u.teams} team{u.teams === 1 ? '' : 's'} · <b>{u.students}</b> / {cap} students{over ? ' — over capacity' : ` · ${Math.max(0, cap - u.students)} free`} · tables used {tUsed}/{l.tables}</p>
+              <button onClick={() => printSheets(l.name)} disabled={!u.teams} className="mt-2 flex items-center gap-1 rounded border border-white/15 px-2 py-1 text-xs disabled:opacity-40"><Printer size={12} /> Print entrance sheet</button>
             </div>); })}
-          <button onClick={() => { setLabs((ls) => [...ls, { name: `Lab ${ls.length + 1}`, cap: 80, note: '' }]); setDirty(true); }} className="grid place-items-center rounded-2xl border border-dashed border-white/20 p-6 text-sm text-slate-400"><span className="flex items-center gap-2"><Plus size={14} /> Add lab</span></button>
+          <button onClick={() => { setLabs((ls) => [...ls, { name: `Lab ${ls.length + 1}`, cap: 80, tables: 20, seats: 4, note: '' }]); setDirty(true); }} className="grid place-items-center rounded-2xl border border-dashed border-white/20 p-6 text-sm text-slate-400"><span className="flex items-center gap-2"><Plus size={14} /> Add lab</span></button>
         </div>
       </section>
 
@@ -143,9 +243,11 @@ export function VenuesTab({ call, cfg, saveKey, saveSettings }: { call: Call; cf
         <div className="mt-2 flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.03] p-3 text-xs">
           <span className="font-semibold">Auto-distribute:</span>
           <select className={inp + ' !w-auto'} value={mode} onChange={(e) => setMode(e.target.value as 'unplaced' | 'all')} aria-label="Which teams"><option value="unplaced">only teams not placed yet</option><option value="all">all teams again (replace)</option></select>
+          <label className="flex items-center gap-1" title="Tables are side by side in rows, so a team can take the last seats of one table and the first of the next. Used only when a lab is short of tables."><input type="checkbox" checked={span} onChange={(e) => { setSpan(e.target.checked); setDirty(true); }} /> teams may sit across two neighbouring tables</label>
           <label className="flex items-center gap-1"><input type="checkbox" checked={autoPaid} onChange={(e) => setAutoPaid(e.target.checked)} /> only fee-paid teams</label>
           <button onClick={auto} disabled={!teams?.length || !labs.length} className="btn-ghost !px-3 !py-1.5 text-xs disabled:opacity-40"><Shuffle size={12} /> Distribute</button>
-          <span className="text-slate-400">Whole teams only, bigger teams first, each to the lab with the most free seats. Nothing is saved until you press Save.</span>
+          <button onClick={renumber} disabled={!teams?.length} className="btn-ghost !px-3 !py-1.5 text-xs disabled:opacity-40"><Hash size={12} /> Give table numbers again</button>
+          <span className="text-slate-400">Teams stay together in one lab. Every 3 or 4 member team gets a full table; two 2-member teams share one table. If a lab is short of tables, add tables, or tick "sit across two neighbouring tables" so a few 3-member teams sit side by side (e.g. Tables 05–06). Nothing is saved until you press Save.</span>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <input className={inp + ' !w-56 !py-2 !text-sm'} placeholder="Search team or ID…" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -153,13 +255,16 @@ export function VenuesTab({ call, cfg, saveKey, saveSettings }: { call: Call; cf
           <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={paidOnly} onChange={(e) => setPaidOnly(e.target.checked)} /> fee paid only</label>
           <button onClick={load} className="btn-ghost !py-2 text-xs"><RefreshCw size={12} /> Reload</button>
           <button onClick={() => { if (confirm('Remove every team from its lab? (Nothing is saved until you press Save.)')) { setAssign({}); setDirty(true); } }} className="btn-ghost !py-2 text-xs"><X size={12} /> Clear all</button>
+          <select className={inp + ' !w-auto !py-2 !text-sm'} value={printLab} onChange={(e) => setPrintLab(e.target.value)} aria-label="Lab to print"><option value="All">Print: all labs</option>{labs.map((l) => <option key={l.name} value={l.name}>Print: {l.name}</option>)}</select>
+          <button onClick={() => printSheets(printLab)} className="btn-ghost !py-2 text-xs"><Printer size={12} /> Print</button>
+          <button onClick={csv} className="btn-ghost !py-2 text-xs"><Download size={12} /> CSV</button>
           <button onClick={save} disabled={!dirty} className="btn-primary !py-2 text-xs disabled:opacity-40"><Save size={12} /> Save venues</button>
           {msg && <span className="text-xs text-brand-lime">{msg}</span>}
         </div>
         {!teams ? <p className="mt-3 flex items-center gap-2 text-sm text-slate-400"><Loader2 size={14} className="animate-spin" /> Loading…</p> : (
           <div className="mt-3 max-h-[520px] overflow-auto rounded-2xl border border-white/10">
             <table className="w-full min-w-[720px] text-left text-sm">
-              <thead className="sticky top-0 bg-[#0d2238] text-xs uppercase tracking-wider text-slate-400"><tr>{['Rank', 'Team ID', 'Team', 'Members', 'Fee', 'Lab'].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr></thead>
+              <thead className="sticky top-0 bg-[#0d2238] text-xs uppercase tracking-wider text-slate-400"><tr>{['Rank', 'Team ID', 'Team', 'Members', 'Fee', 'Lab', 'Table'].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr></thead>
               <tbody className="divide-y divide-white/5">
                 {shown.map((t) => (
                   <tr key={t.teamId}>
@@ -169,9 +274,16 @@ export function VenuesTab({ call, cfg, saveKey, saveSettings }: { call: Call; cf
                     <td className="px-3 py-1.5 text-xs">{t.size}</td>
                     <td className="px-3 py-1.5 text-xs">{t.paid ? <span className="text-brand-lime">paid</span> : <span className="text-slate-500">not yet</span>}</td>
                     <td className="px-3 py-1.5"><select className={inp + ' !w-48'} value={assign[t.teamId] ?? ''} onChange={(e) => { const v = e.target.value; setAssign((a) => { const n = { ...a }; if (v) n[t.teamId] = v; else delete n[t.teamId]; return n; }); setDirty(true); }} aria-label={`Lab for ${t.teamId}`}>
-                      <option value="">— not placed —</option>{labs.map((l) => <option key={l.name} value={l.name}>{l.name} ({Math.max(0, l.cap - (used[l.name]?.students ?? 0))} free)</option>)}</select></td>
+                      <option value="">— not placed —</option>{labs.map((l) => <option key={l.name} value={l.name}>{l.name} ({Math.max(0, capOf(l) - (used[l.name]?.students ?? 0))} free)</option>)}</select></td>
+                    <td className="px-3 py-1.5">{assign[t.teamId] ? (() => { const L = labs.find((l) => l.name === assign[t.teamId]); const n = tbl[t.teamId]; const crowd = crowdedIds.has(t.teamId); return (<span className="flex items-center gap-1">
+                      <input type="number" min={1} max={L?.tables ?? 200} className={inp + ' !w-16' + (crowd ? ' !border-red-400' : '')} value={n ?? ''} placeholder="—" title={crowd ? 'Not allowed here: too many students, or an added table that must hold one 3 or 4 member team' : ''}
+                        onChange={(e) => { const v = Math.floor(Number(e.target.value) || 0); setTbl((m) => { const x = { ...m }; if (v > 0) x[t.teamId] = v; else delete x[t.teamId]; return x; }); setDirty(true); }} />
+                      <span className="text-xs text-slate-500">to</span>
+                      <input type="number" min={0} max={L?.tables ?? 200} className={inp + ' !w-14'} value={tblTo[t.teamId] ?? ''} placeholder="—" title="Only if the team sits across two neighbouring tables"
+                        onChange={(e) => { const v = Math.floor(Number(e.target.value) || 0); setTblTo((m) => { const x = { ...m }; if (v > 0) x[t.teamId] = v; else delete x[t.teamId]; return x; }); setDirty(true); }} />
+                      </span>); })() : <span className="text-xs text-slate-500">—</span>}</td>
                   </tr>))}
-                {!shown.length && <tr><td colSpan={6} className="px-3 py-8 text-center text-slate-400">No shortlisted teams here. Save the Round 1 shortlist first (Registrations → Round 1 results).</td></tr>}
+                {!shown.length && <tr><td colSpan={7} className="px-3 py-8 text-center text-slate-400">No shortlisted teams here. Save the Round 1 shortlist first (Registrations → Round 1 results).</td></tr>}
               </tbody>
             </table>
           </div>)}
@@ -289,3 +401,4 @@ function CrewConsent({ call, saveKey }: { call: Call; saveKey: SaveKey }) {
     </section>
   );
 }
+

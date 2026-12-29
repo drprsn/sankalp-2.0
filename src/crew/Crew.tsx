@@ -1,15 +1,16 @@
-import { CheckCircle2, ClipboardList, Download, FileSignature, Loader2, LogOut, MapPin, Phone, PhoneCall, RefreshCw, Search, Upload } from 'lucide-react';
+import { CheckCircle2, ClipboardList, Download, FileSignature, Loader2, LogOut, MapPin, Phone, PhoneCall, Printer, RefreshCw, Search, Upload } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EVENT } from '../config/event';
 import { ChangeTag } from '../components/MemberChange';
 import { MovesView, type Moves } from '../components/MovesView';
 import { api } from '../lib/api';
+import { printLabSheets, tLabel } from '../lib/labSheet';
 
 /** /crew — student organisers, coordinators and volunteers: own duty for the hackathon day + the crew list (view only). */
 type Duty = { duty?: string; place?: string; shift?: string; note?: string; calls?: string };
 type Me = { roll: string; name: string; dept: string; phone: string; level: string; duty: Duty };
 type P = { roll: string; name: string; dept: string; phone: string; level: string; duty: string; place: string };
-type Team = { teamId: string; team: string; problemId: string; problemTitle: string; size: number; paid: boolean; members: { name: string; branch: string; year: string; change?: string }[]; venues: { day1: string; day2: string; final: string }; lab?: string };
+type Team = { table?: number; tableTo?: number; teamId: string; team: string; problemId: string; problemTitle: string; size: number; paid: boolean; members: { name: string; branch: string; year: string; change?: string }[]; venues: { day1: string; day2: string; final: string }; lab?: string };
 type CallLog = { at: string; by: string; reached: boolean; note: string };
 type Parent = { teamId: string; team: string; index: number; name: string; roll: string; branch: string; year: string; type: string; hostel: string; room: string; parentName: string; relation: string; parentPhone: string; form: string; calls: CallLog[] };
 type Consent = { type: string; parentName: string; relation: string; parentPhone: string; hostel: string; room: string; hostelFor: string; state: string; note: string; uploadedAt: string; due: string };
@@ -114,7 +115,9 @@ function Teams({ teams }: { teams: Team[] }) {
   const hasLab = teams.some((t) => t.lab !== undefined);
   const venues = ['All', ...[...new Set(teams.flatMap((t) => [...t.venues[rd].split(', '), ...(t.lab ? [t.lab] : [])]).filter(Boolean))].sort(), 'Not assigned'];
   const shown = teams.filter((t) => (venue === 'All' || (venue === 'Not assigned' ? !t.venues[rd] && !t.lab : t.venues[rd].split(', ').includes(venue) || t.lab === venue)) && (!size || t.size === size)
-    && (!q || `${t.teamId} ${t.team} ${t.problemId} ${t.members.map((m) => m.name).join(' ')}`.toLowerCase().includes(q.toLowerCase())));
+    && (!q || `${t.teamId} ${t.team} ${t.problemId} ${t.members.map((m) => m.name).join(' ')}`.toLowerCase().includes(q.toLowerCase()))).slice().sort((a, b) => (venue !== 'All' && hasLab ? (a.table || 999) - (b.table || 999) : 0) || a.teamId.localeCompare(b.teamId));
+  const labNames = [...new Set(teams.map((t) => t.lab).filter(Boolean) as string[])].sort();
+  const print = () => printLabSheets(labNames.filter((l) => venue === 'All' || l === venue).map((l) => { const ts = teams.filter((t) => t.lab === l); const tbl: Record<string, number> = {}; ts.forEach((t) => { if (t.table) tbl[t.teamId] = t.table; }); return { lab: { name: l }, teams: ts, tbl }; }));
   return (
     <div className="mt-8">
       <div className="flex flex-wrap items-center gap-2">
@@ -123,6 +126,7 @@ function Teams({ teams }: { teams: Team[] }) {
         <select className={inp + ' !w-auto'} value={venue} onChange={(e) => setVenue(e.target.value)} aria-label="Venue">{venues.map((v) => <option key={v}>{v === 'All' ? 'All venues' : v}</option>)}</select>
         <select className={inp + ' !w-auto'} value={size} onChange={(e) => setSize(Number(e.target.value))} aria-label="Team size"><option value={0}>All sizes</option>{[2, 3, 4].map((n) => <option key={n} value={n}>{n} members</option>)}</select>
         <label className="relative"><Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" /><input className={inp + ' !w-56 pl-8'} placeholder="Team, ID, member" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+        {labNames.length > 0 && <button onClick={print} className="flex items-center gap-1 rounded-lg border-2 border-ink bg-snow px-3 py-2 text-xs font-semibold"><Printer size={13} /> Print {venue !== 'All' && labNames.includes(venue) ? venue : 'lab'} sheet{venue !== 'All' && labNames.includes(venue) ? '' : 's'}</button>}
       </div>
       <div className="mt-3 overflow-x-auto rounded-2xl border-2 border-ink bg-snow">
         <table className="w-full min-w-[720px] text-left text-sm">
@@ -134,7 +138,7 @@ function Teams({ teams }: { teams: Team[] }) {
                 <td className="px-3 py-2 font-semibold">{t.team}<div className="text-xs font-normal text-slate-500">{t.size} members{t.paid ? ' · seat confirmed' : ''}</div></td>
                 <td className="px-3 py-2 text-xs">{t.problemId}</td>
                 <td className="px-3 py-2 text-xs">{t.members.map((m, i) => <span key={i}>{i ? ', ' : ''}{m.name}{m.branch ? ` (${m.branch})` : ''}<ChangeTag change={m.change} /></span>)}</td>
-                {hasLab && <td className="px-3 py-2 text-xs font-semibold">{t.lab || <span className="font-normal text-slate-400">—</span>}</td>}
+                {hasLab && <td className="px-3 py-2 text-xs font-semibold">{t.lab ? <>{t.lab}{t.table ? <div className="font-normal">{tLabel(t.table, t.tableTo)}</div> : null}</> : <span className="font-normal text-slate-400">—</span>}</td>}
                 <td className="px-3 py-2 text-xs font-semibold">{t.venues[rd] || <span className="font-normal text-slate-400">not assigned yet</span>}</td>
               </tr>
             ))}

@@ -1,14 +1,15 @@
-import { CheckCircle2, Eye, GraduationCap, Loader2, LogOut, MapPin, Phone, RefreshCw, Search } from 'lucide-react';
+import { CheckCircle2, Eye, GraduationCap, Loader2, LogOut, MapPin, Phone, Printer, RefreshCw, Search } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { FileModal, type FileData } from '../components/FileView';
 import { EVENT } from '../config/event';
 import { ChangeTag } from '../components/MemberChange';
 import { api } from '../lib/api';
+import { printLabSheets, tLabel } from '../lib/labSheet';
 
 /** /faculty — faculty coordinators (one login per department, made by the admin). */
 type Me = { name: string; dept: string; people: string; place: string };
 type Lab = { name: string; cap: number; note: string; teams: number; students: number };
-type Team = { teamId: string; team: string; size: number; paid: boolean; lab: string; members: { name: string; branch: string; year: string; change?: string }[] };
+type Team = { teamId: string; team: string; size: number; paid: boolean; lab: string; table?: number; tableTo?: number; members: { name: string; branch: string; year: string; change?: string }[] };
 type Crew = { roll: string; name: string; dept: string; phone: string; level: string; duty: string; place: string };
 type CRow = { roll: string; name: string; dept: string; level: string; phone: string; type: string; parentName: string; relation: string; parentPhone: string; hostel: string; room: string; hostelFor: string; state: string; note: string; by: string; uploadedAt: string; hasFile: boolean };
 type Data = { me: Me; faculty: Me[]; notice: string; teams: Team[] | null; crew: Crew[] | null; labs: Lab[]; consent: CRow[] };
@@ -113,19 +114,7 @@ export default function Faculty() {
             </div>
           </section>
 
-          {d.teams && <section>
-            <p className="font-head text-xl font-bold">Teams {d.me.dept === 'ALL' ? 'in all labs' : `in ${d.me.place || 'your lab'}`} ({d.teams.length})</p>
-            <div className="mt-3 overflow-x-auto rounded-2xl border-2 border-ink bg-snow">
-              <table className="w-full min-w-[640px] text-left text-sm">
-                <thead className="border-b-2 border-ink text-xs uppercase text-slate-500"><tr>{['Team ID', 'Team', 'Members', 'Lab'].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr></thead>
-                <tbody className="divide-y divide-ink/10">
-                  {d.teams.map((t) => <tr key={t.teamId}><td className="px-3 py-2 font-mono text-xs">{t.teamId}</td><td className="px-3 py-2 font-semibold">{t.team}<div className="text-xs font-normal text-slate-500">{t.size} members{t.paid ? ' · seat confirmed' : ''}</div></td><td className="px-3 py-2 text-xs">{t.members.map((m, i) => <span key={i}>{i ? ', ' : ''}{m.name}{m.branch ? ` (${m.branch})` : ''}<ChangeTag change={m.change} /></span>)}</td><td className="px-3 py-2 text-xs font-semibold">{t.lab || '—'}</td></tr>)}
-                  {!d.teams.length && <tr><td colSpan={4} className="px-3 py-6 text-center text-slate-500">{d.me.place ? 'No teams placed in this lab yet.' : 'Your place is not decided yet.'}</td></tr>}
-                </tbody>
-              </table>
-            </div>
-          </section>}
-
+          {d.teams && <FacTeams teams={d.teams} title={`Teams ${d.me.dept === 'ALL' ? 'in all labs' : `in ${d.me.place || 'your lab'}`}`} empty={d.me.place ? 'No teams placed in this lab yet.' : 'Your place is not decided yet.'} />}
           {d.crew && <section>
             <div className="flex flex-wrap items-center gap-2">
               <p className="mr-auto font-head text-xl font-bold">Student crew ({d.crew.length})</p>
@@ -150,5 +139,40 @@ export default function Faculty() {
         </div>
       </FileModal>}
     </div>
+  );
+}
+
+/** Teams with lab and table, a lab filter and a print of the lab entrance sheet. */
+function FacTeams({ teams, title, empty }: { teams: Team[]; title: string; empty: string }) {
+  const [lab, setLab] = useState('All'); const [q, setQ] = useState('');
+  const labs = [...new Set(teams.map((t) => t.lab).filter(Boolean))].sort();
+  const shown = teams.filter((t) => (lab === 'All' || t.lab === lab) && (!q || `${t.teamId} ${t.team} ${t.members.map((m) => m.name).join(' ')}`.toLowerCase().includes(q.toLowerCase())))
+    .slice().sort((a, b) => (a.lab ? 0 : 1) - (b.lab ? 0 : 1) || String(a.lab).localeCompare(String(b.lab)) || (a.table || 999) - (b.table || 999) || a.teamId.localeCompare(b.teamId));
+  const print = () => printLabSheets(labs.filter((l) => lab === 'All' || l === lab).map((l) => { const ts = teams.filter((t) => t.lab === l); const tbl: Record<string, number> = {}; ts.forEach((t) => { if (t.table) tbl[t.teamId] = t.table; }); return { lab: { name: l }, teams: ts, tbl }; }));
+  const box = 'rounded-lg border-2 border-ink bg-snow px-3 py-2 text-sm';
+  return (
+    <section>
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="mr-auto font-head text-xl font-bold">{title} ({shown.length})</p>
+        {labs.length > 1 && <select className={box} value={lab} onChange={(e) => setLab(e.target.value)} aria-label="Lab"><option value="All">All labs</option>{labs.map((l) => <option key={l}>{l}</option>)}</select>}
+        <label className="relative"><Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" /><input className={box + ' w-52 pl-8'} placeholder="Team, ID, member" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+        {labs.length > 0 && <button onClick={print} className={box + ' flex items-center gap-1 text-xs font-semibold'}><Printer size={13} /> Print lab sheet</button>}
+      </div>
+      <div className="mt-3 overflow-x-auto rounded-2xl border-2 border-ink bg-snow">
+        <table className="w-full min-w-[640px] text-left text-sm">
+          <thead className="border-b-2 border-ink text-xs uppercase text-slate-500"><tr>{['Lab', 'Table', 'Team ID', 'Team', 'Members'].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr></thead>
+          <tbody className="divide-y divide-ink/10">
+            {shown.map((t) => <tr key={t.teamId}>
+              <td className="px-3 py-2 text-xs font-semibold">{t.lab ? <span className="flex items-center gap-1"><MapPin size={12} /> {t.lab}</span> : '—'}</td>
+              <td className="px-3 py-2 text-center font-head text-lg font-bold">{t.table ? tLabel(t.table, t.tableTo).replace(/^Tables? /, '') : '—'}</td>
+              <td className="px-3 py-2 font-mono text-xs">{t.teamId}</td>
+              <td className="px-3 py-2 font-semibold">{t.team}<div className="text-xs font-normal text-slate-500">{t.size} members{t.paid ? ' · seat confirmed' : ''}</div></td>
+              <td className="px-3 py-2 text-xs">{t.members.map((m, i) => <span key={i}>{i ? ', ' : ''}{m.name}{m.branch ? ` (${m.branch})` : ''}<ChangeTag change={m.change} /></span>)}</td>
+            </tr>)}
+            {!shown.length && <tr><td colSpan={5} className="px-3 py-6 text-center text-slate-500">{empty}</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
