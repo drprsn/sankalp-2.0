@@ -1,4 +1,4 @@
-import { CheckCircle2, ClipboardList, Download, FileSignature, Loader2, LogOut, MapPin, Phone, PhoneCall, Printer, RefreshCw, Search, Upload } from 'lucide-react';
+import { CheckCircle2, ClipboardList, FileSignature, Loader2, LogOut, MapPin, Phone, PhoneCall, Printer, RefreshCw, Search, Upload } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EVENT } from '../config/event';
 import { ChangeTag } from '../components/MemberChange';
@@ -24,25 +24,21 @@ function CrewConsent({ c, token, onSaved }: { c: Consent; token: string; onSaved
   const [pn, setPn] = useState(c.parentName); const [rel, setRel] = useState(c.relation || 'Father'); const [ph, setPh] = useState(c.parentPhone); const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(''); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
   const done = c.state === 'verified';
-  const download = async () => { setBusy('dl'); setErr(''); const r = await api<{ name: string; data: string }>({ action: 'crewConsentDownload', token }); setBusy('');
-    if (!r.ok) { setErr(r.error ?? 'Could not make the form'); return; }
-    const a = document.createElement('a'); a.href = 'data:application/pdf;base64,' + r.data; a.download = r.name; a.click(); };
   const submit = async () => {
     setErr(''); setMsg(''); if (file && file.size > 5 * 1048576) { setErr('The file is larger than 5 MB.'); return; }
     setBusy('up'); const f = file ? { name: file.name, type: file.type, data: await toB64(file) } : null;
     const r = await api({ action: 'crewConsentSubmit', token, type, hostelFor: hf, hostel, room, parentName: pn, relation: rel, parentPhone: ph, file: f }); setBusy('');
-    if (!r.ok) { setErr(r.error ?? 'Could not save'); return; } setMsg('Saved. The faculty coordinators will check your form.'); setFile(null); onSaved();
+    if (!r.ok) { setErr(r.error ?? 'Could not save'); return; } setMsg('Saved. Thank you.'); setFile(null); onSaved();
   };
-  const tone = done ? 'bg-green-100 text-green-800' : c.state === 'submitted' ? 'bg-amber-100 text-amber-900' : c.state === 'redo' ? 'bg-red-100 text-red-700' : 'bg-[#E2E8F0] text-[#334155]';
+  const tone = done ? 'bg-green-100 text-green-800' : c.state === 'collected' ? 'bg-sky-100 text-sky-800' : c.state === 'submitted' ? 'bg-amber-100 text-amber-900' : c.state === 'redo' ? 'bg-red-100 text-red-700' : 'bg-[#E2E8F0] text-[#334155]';
   return (
     <div className="mt-8 rounded-3xl border-[3px] border-ink bg-snow p-6 shadow-[6px_6px_0_#0B1D30]">
       <div className="flex flex-wrap items-center gap-2">
         <p className="mr-auto flex items-center gap-2 font-head text-xl font-bold"><FileSignature size={20} /> Your consent form</p>
-        <span className={`rounded-full px-3 py-1 text-xs font-semibold ${tone}`}>{done ? 'Verified by faculty' : c.state === 'submitted' ? 'Uploaded — waiting for faculty check' : c.state === 'redo' ? 'Please upload again' : 'Not uploaded yet'}</span>
+        <span className={`rounded-full px-3 py-1 text-xs font-semibold ${tone}`}>{done ? 'Verified by faculty' : c.state === 'collected' ? 'Signed form received' : c.state === 'submitted' ? 'Photo uploaded' : c.state === 'redo' ? 'Please upload again' : 'Signed form not received yet'}</span>
       </div>
-      <p className="mt-2 text-sm text-slate-600">Every student organiser, coordinator and volunteer staying for the 24 hours needs a consent form signed by a parent / guardian. Download your form, get it signed, then upload a clear photo or scan here. Bring the paper form on 8 January.{c.due ? ` Last date: ${new Date(c.due).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}.` : ''}</p>
+      <p className="mt-2 text-sm text-slate-600">You are in the list of crew members staying on the campus for the 24 hours, so you need a consent form signed by your parent / guardian. The faculty coordinator of your department will give you the form, already filled with your details. Get it signed and hand it back to them.{c.due ? ` Last date: ${new Date(c.due).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}.` : ''} Please also fill in your parent’s details below (a photo of the signed form is optional).</p>
       {c.state === 'redo' && c.note && <p className="mt-2 rounded-xl border-2 border-red-300 bg-red-50 p-3 text-sm text-red-700">{c.note}</p>}
-      <button onClick={download} disabled={!!busy} className="btn-ghost mt-3 !py-2 text-sm disabled:opacity-50">{busy === 'dl' ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} Download my consent form (PDF)</button>
       {!done && <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <div className="flex gap-2 sm:col-span-2">{[['day', 'Day scholar'], ['hostel', 'Hosteller']].map(([k, l]) => <button key={k} onClick={() => setType(k)} className={`rounded-xl border-2 px-4 py-2 text-sm font-semibold ${type === k ? 'border-ink bg-brand-yellow' : 'border-ink/20'}`}>{l}</button>)}</div>
         {type === 'hostel' && <>
@@ -55,7 +51,7 @@ function CrewConsent({ c, token, onSaved }: { c: Consent; token: string; onSaved
           <input className={inp} placeholder="Parent mobile (10 digits)" inputMode="numeric" value={ph} onChange={(e) => setPh(e.target.value.replace(/\D/g, '').slice(0, 10))} /></div>
         <label className="flex cursor-pointer items-center gap-2 rounded-xl border-2 border-dashed border-ink/30 px-3 py-2 text-sm sm:col-span-2"><Upload size={14} /> {file ? file.name : c.state ? 'Choose a new photo / scan (optional, your earlier file is kept)' : 'Photo or scan of the signed form (image or PDF, max 5 MB)'}
           <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
-        <button onClick={submit} disabled={!!busy || !type} className="btn-primary !py-2 text-sm disabled:opacity-50 sm:col-span-2 sm:justify-self-start">{busy === 'up' ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />} Save and upload</button>
+        <button onClick={submit} disabled={!!busy || !type} className="btn-primary !py-2 text-sm disabled:opacity-50 sm:col-span-2 sm:justify-self-start">{busy === 'up' ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />} Save</button>
       </div>}
       {err && <p className="mt-3 text-sm font-semibold text-red-600">{err}</p>}
       {msg && <p className="mt-3 text-sm font-semibold text-green-700">{msg}</p>}

@@ -57,7 +57,7 @@ const DEFAULT_CHECKPOINTS = [
   { id: 'c5', title: 'Morning progress', opensAt: '2027-01-09T06:00:00+05:30', dueAt: '2027-01-09T11:00:00+05:30' },
   { id: 'final', title: 'Final code push (GitHub link)', opensAt: '2027-01-09T10:00:00+05:30', dueAt: '2027-01-09T14:15:00+05:30', final: true },
 ];
-const PRIVATE_SETTINGS = ['whatsappShortlisted', 'whatsappWaitlisted', 'paymentLink', 'financeCanEmail', 'crewNotice',
+const PRIVATE_SETTINGS = ['dashCodeValidUntil', 'whatsappShortlisted', 'whatsappWaitlisted', 'paymentLink', 'financeCanEmail', 'crewNotice',
   'autoMoveUnpaid', 'autoOfferLeft', 'autoOfferHours', 'venueDesk', 'venueCrew', 'facultyEnabled', 'facultyTeams', 'facultyCrew', 'facultyNotice', 'crewConsentEnabled', 'crewConsentDueAt', 'deskEditContacts', 'deskEditLeader', 'consentParentEdit', 'venueTeams', 'deskEditScope', 'movesDesk', 'movesCrew'];
 
 /* =================================================================== SETUP */
@@ -791,7 +791,7 @@ function publicConfig_() {
   // private keys: never sent to the website (logins, password hashes, duties, assignments, templates)
   const hidden = ['settings', 'dayProblems', 'judgeAssign', 'finalOverride', 'viewers', 'finance', 'helpdesk', 'studentShow', 'emailTemplates', 'survivathon', 'svHosts', 'svBonus', 'svRuns',
     'consentTeam', 'consentText', 'crewAuth', 'crewDuty', 'certs', 'certSigners', 'certDesigns', 'teamAlerts', 'hostelUndertakings',
-    'venues', 'facultyCo', 'crewConsent', 'crewConsentText', 'scoreMail'];
+    'venues', 'facultyCo', 'crewConsent', 'crewConsentText', 'crewStay', 'scoreMail'];
   Object.keys(cfg).forEach((k) => { if (hidden.indexOf(k) < 0) res.config[k] = cfg[k]; });
   // Event-day problem statements are never sent to the public website: teams see them only in the team dashboard.
   // student contact numbers are public only when the student agreed (showPhone)
@@ -964,6 +964,7 @@ function doPost(e) {
     if (a === 'facLogin') return out_(facLogin_(b));
     if (a === 'facData') return out_(facData_(b));
     if (a === 'facConsentFile') return out_(facConsentFile_(b));
+    if (a === 'facConsentForms') return out_(facConsentForms_(b));
     if (a === 'facConsentUpdate') { lock.waitLock(20000); return out_(facConsentUpdate_(b)); }
     if (a === 'certVerify') return out_(certVerify_(b));
     if (a === 'teamUpdate') { lock.waitLock(20000); return out_(teamUpdate_(b)); }
@@ -1050,6 +1051,8 @@ function doPost(e) {
     if (a === 'venueSave') { lock.waitLock(20000); return out_(venueSave_(b)); }
     if (a === 'crewConsentAdmin') return out_({ ok: true, rows: crewConsentRows_(), body: crewConsentBody_(), defaultBody: CREW_CONSENT_BODY });
     if (a === 'crewConsentAdminUpdate') { lock.waitLock(20000); return out_(crewConsentUpdate_(b, 'Admin')); }
+    if (a === 'crewStaySave') { lock.waitLock(20000); return out_(crewStaySave_(b)); }
+    if (a === 'crewConsentForms') return out_(crewFormsPdf_(crewList_().filter((p) => crewStay_()[p.roll] && (!Array.isArray(b.rolls) || b.rolls.map(String).indexOf(p.roll) >= 0) && (!b.dept || p.dept === b.dept)), b.dept || 'All'));
     if (a === 'crewConsentAdminFile') return out_(fileOut_((crewConsentAll_()[clean_(b.roll, 20).toUpperCase()] || {}).file, 8));
     if (a === 'crewConsentPreview') { const p = crewList_()[0] || { roll: '25331A0000', name: 'Sample Student', dept: 'CSE', level: 'Volunteers' }; return out_({ ok: true, html: crewConsentHtml_(p) }); }
     if (a === 'certAdmin') return out_(certAdmin_());
@@ -2052,7 +2055,7 @@ function newDashCode_(r) {
   return code;
 }
 function dashCodeHtml_(r, code) {
-  return '<p><b>Team dashboard (team leader only)</b><br>Link: <a href="' + SITE_URL + '/team">' + SITE_URL + '/team</a><br>Team ID: <b>' + esc_(r['Team ID']) + '</b><br>Access code: <b style="font-size:18px;letter-spacing:3px">' + code + '</b></p>' +
+  return '<p><b>Team dashboard (team leader only)</b><br>Link: <a href="' + SITE_URL + '/team">' + SITE_URL + '/team</a><br>Team ID: <b>' + esc_(r['Team ID']) + '</b><br>Access code: <b style="font-size:18px;letter-spacing:3px">' + code + '</b><br>This code works until <b>' + fmtIst_(new Date(dashUntil_()).toISOString()) + '</b>. Once you log in, you stay logged in on that device until then.</p>' +
     '<p>On 8 January the <b>event-day problem statements</b> open only in this dashboard: choose one within the time given (any department’s problem). The choice is final and cannot be changed. Use the dashboard during the 24 hours to post progress at each checkpoint and to submit your public GitHub repository at the end. The same Team ID and code also open <b>Survivathon</b> (team leader only). Keep the code private; if you lose it, ask the organisers to resend it.</p>';
 }
 /** Admin: email a (new) dashboard code to the leader of each given shortlisted team, or to every shortlisted team without a code. */
@@ -2070,6 +2073,25 @@ function sendDashCodes_(b) {
  * Team leader credentials, shared by the team dashboard and Survivathon: Team ID (or the leader's email) + the 6-digit
  * dashboard code emailed to the leader. Also accepts the admin's test codes (Progress → Test the team dashboard).
  */
+/* Team dashboard codes work from the moment they are sent until the time the admin sets (Settings → "Team dashboard codes
+ * work until", default 9 Jan 2027, 2:30 PM IST). The leader stays logged in until then: the session is a signed token
+ * (no 6-hour cache limit). Sending a new code to a team ends its earlier sessions. */
+const DASH_UNTIL_DEFAULT = '2027-01-09T14:30:00+05:30';
+function dashUntil_() { const t = Date.parse(settings_().dashCodeValidUntil || DASH_UNTIL_DEFAULT); return isNaN(t) ? Date.parse(DASH_UNTIL_DEFAULT) : t; }
+function dashKey_() { const p = P(); let k = p.getProperty('TEAM_TOKEN_KEY'); if (!k) { k = Utilities.getUuid() + Utilities.getUuid(); p.setProperty('TEAM_TOKEN_KEY', k); } return k; }
+const dashSig_ = (body) => { const k = dashKey_(); return hash_(k, body + '|' + k).replace(/[^A-Za-z0-9]/g, '').slice(0, 40); };
+function teamToken_(teamId, test, ver, exp) { const body = [teamId, test ? 1 : 0, ver, exp].join('|'); return Utilities.base64EncodeWebSafe(body).replace(/=+$/, '') + '.' + dashSig_(body); }
+/** Team ID of a valid signed session token, or '' (wrong, ended, or replaced by a newer code). */
+function teamFromToken_(token) {
+  const m = /^([\w-]+)\.([A-Za-z0-9]{20,})$/.exec(String(token || '')); if (!m) return null;
+  let body; try { body = Utilities.newBlob(Utilities.base64DecodeWebSafe(m[1] + '==='.slice((m[1].length + 3) % 4))).getDataAsString(); } catch (e) { return ''; }
+  if (dashSig_(body) !== m[2]) return '';
+  const [teamId, test, ver, exp] = body.split('|');
+  if (test === '1') { const ok = Object.keys(dashTests_()).some((k) => { const t = dashTests_()[k]; return t.teamId === teamId && t.salt === ver && t.exp >= now_(); }); return ok && Number(exp) >= now_() ? 'TEST:' + teamId : ''; }
+  if (now_() > dashUntil_()) return '';
+  const r = regs_().find((x) => x['Team ID'] === teamId);
+  return r && String(r['Dashboard code'] || '').split(':')[0] === ver ? teamId : '';
+}
 function dashAuth_(who, code) {
   who = clean_(who, 120).toLowerCase().replace(/\s+/g, ''); code = String(code || '').replace(/\D/g, '');
   if (!who || code.length !== 6) return null;
@@ -2078,23 +2100,25 @@ function dashAuth_(who, code) {
   const tk = Object.keys(tests).filter((k) => tests[k].exp >= now_() && (byMail ? k === who : String(tests[k].teamId).toLowerCase() === who));
   for (let i = 0; i < tk.length; i++) {
     const t = tests[tk[i]];
-    if (hash_(t.salt, code) === t.hash) { const r = all.find((x) => x['Team ID'] === t.teamId); if (r) return { r, test: true }; }
+    if (hash_(t.salt, code) === t.hash) { const r = all.find((x) => x['Team ID'] === t.teamId); if (r) return { r, test: true, ver: t.salt, exp: t.exp }; }
   }
   const r = all.find((x) => x['Status'] === 'Shortlisted' && (byMail ? (leaderEmail_(x)[0] || '') === who : String(x['Team ID']).toLowerCase() === who));
   const parts = String(r ? r['Dashboard code'] || '' : '').split(':');
   if (!r || !parts[0] || hash_(parts[0], code) !== parts[1]) return null;
-  return { r, test: false };
+  if (now_() > dashUntil_()) return { r, test: false, closed: true };
+  return { r, test: false, ver: parts[0], exp: dashUntil_() };
 }
 function teamLogin_(b) {
   const c = CacheService.getScriptCache(); const fails = Number(c.get('tfails') || 0);
   if (fails >= 30) return { ok: false, error: 'Too many attempts. Try again in 10 minutes.' };
   const a = dashAuth_(b.teamId || b.email, b.code);
+  if (a && a.closed) return { ok: false, error: 'Team dashboard access closed on ' + fmtIst_(new Date(dashUntil_()).toISOString()) + '.' };
   if (!a) { c.put('tfails', String(fails + 1), 600); Utilities.sleep(700); return { ok: false, error: 'Wrong Team ID or access code. Only the team leader of a shortlisted team can log in, with the code emailed to the leader. Lost the code? Ask the organisers to resend it.' }; }
-  const token = Utilities.getUuid(); c.put('ttok_' + token, (a.test ? 'TEST:' : '') + a.r['Team ID'], a.test ? 6 * 3600 : 12 * 3600);
-  return { ok: true, token, test: a.test || undefined };
+  return { ok: true, token: teamToken_(a.r['Team ID'], a.test, a.ver, a.exp), test: a.test || undefined, until: new Date(a.exp).toISOString() };
 }
 function team_(token) {
-  let id = token && CacheService.getScriptCache().get('ttok_' + token);
+  let id = teamFromToken_(token);
+  if (id === null) id = token && CacheService.getScriptCache().get('ttok_' + token); // sessions made before this update
   if (!id) throw new Error('Session expired. Please log in again.');
   const test = /^TEST:/.test(id); id = id.replace(/^TEST:/, '');
   const r = regs_().find((x) => x['Team ID'] === id);
@@ -2619,7 +2643,7 @@ function svTeamLogin_(b) {
   const c = CacheService.getScriptCache(); const k = 'svfail_' + clean_(b.teamId, 20).toUpperCase(); const fails = Number(c.get(k) || 0);
   if (fails >= 15) return { ok: false, error: 'Too many attempts. Try again in 10 minutes.' };
   // Team leader only: Team ID + the same 6-digit code that opens the team dashboard.
-  const a = dashAuth_(clean_(b.teamId, 20), b.code);
+  let a = dashAuth_(clean_(b.teamId, 20), b.code); if (a && a.closed) a = null;
   if (!a) { c.put(k, String(fails + 1), 600); Utilities.sleep(500); return { ok: false, error: 'Wrong Team ID or access code. Only the team leader can log in, with the team dashboard code emailed to the leader.' }; }
   const r = a.r;
   if (!a.test && !svAllowed_(r, cfg)) return { ok: false, error: 'Only ' + (cfg.allow === 'paid' ? 'teams whose fee is paid' : 'shortlisted teams') + ' can play.' };
@@ -3783,13 +3807,20 @@ function facData_(b) {
       .sort((a, b2) => String(a.lab).localeCompare(String(b2.lab)) || (a.table || 999) - (b2.table || 999) || String(a.teamId).localeCompare(String(b2.teamId)));
   }
   const crew = truthy_(s.facultyCrew) ? crewList_().map((x) => ({ roll: x.roll, name: x.name, dept: x.dept, phone: x.phone, level: x.level, duty: (duty[x.roll] || {}).duty || '', place: (duty[x.roll] || {}).place || '' })) : null;
-  return { ok: true, me, faculty: others, notice: s.facultyNotice || '', teams, crew, labs: venueLabs_(), consent: crewConsentRows_().filter((x) => facInScope_(v, x.dept)) };
+  return { ok: true, me, faculty: others, notice: s.facultyNotice || '', teams, crew, labs: venueLabs_(), consent: crewConsentRows_().filter((x) => x.stay && facInScope_(v, x.dept)) };
 }
 function facConsentUpdate_(b) {
   let v; try { v = facUser_(b.token); } catch (e) { return { ok: false, error: e.message, expired: true }; }
   const p = crewList_().find((x) => x.roll === clean_(b.roll, 20).toUpperCase()); if (!p) return { ok: false, error: 'Student not found.' };
   if (!facInScope_(v, p.dept)) return { ok: false, error: 'This student is not in your department.' };
+  if (!crewStay_()[p.roll]) return { ok: false, error: 'This student is not in the 24-hour stay list.' };
   return crewConsentUpdate_(b, v.name + ' (faculty)');
+}
+/** Faculty coordinator: filled-in consent forms of the ticked crew members of their department (all, or the given rolls). */
+function facConsentForms_(b) {
+  let v; try { v = facUser_(b.token); } catch (e) { return { ok: false, error: e.message, expired: true }; }
+  const stay = crewStay_(); const want = Array.isArray(b.rolls) ? b.rolls.map(String) : null;
+  return crewFormsPdf_(crewList_().filter((p) => stay[p.roll] && facInScope_(v, p.dept) && (!want || want.indexOf(p.roll) >= 0)), v.dept || 'All');
 }
 function facConsentFile_(b) {
   let v; try { v = facUser_(b.token); } catch (e) { return { ok: false, error: e.message, expired: true }; }
@@ -3799,18 +3830,36 @@ function facConsentFile_(b) {
 
 /* ---------- consent forms of the student crew */
 const crewConsentAll_ = () => { const c = getConfig_().crewConsent; return c && typeof c === 'object' ? c : {}; };
+/** Crew members who stay for the 24 hours (ticked by the admin). Only they need a consent form. Config "crewStay": { roll: true }. */
+const crewStay_ = () => { const c = getConfig_().crewStay; return c && typeof c === 'object' ? c : {}; };
+function crewStaySave_(b) {
+  const known = {}; crewList_().forEach((p) => { known[p.roll] = 1; });
+  const out = {}; Object.keys(b.stay || {}).forEach((k) => { const roll = clean_(k, 20).toUpperCase(); if (known[roll] && b.stay[k]) out[roll] = true; });
+  setConfigKey_('crewStay', out); return { ok: true, count: Object.keys(out).length };
+}
+/** One PDF with the filled-in consent form of every given crew member (one page each), made by the admin or a faculty coordinator. */
+function crewFormsPdf_(people, label) {
+  if (!people.length) return { ok: false, error: 'No ticked students here. Tick “Stays 24 h” for the students first.' };
+  if (people.length > 120) return { ok: false, error: 'Too many forms at once. Choose a department.' };
+  const pages = people.map((p) => crewConsentHtml_(p).replace(/^<html><body[^>]*>/, '').replace(/<\/body><\/html>$/, ''));
+  const html = '<html><body style="font-family:Arial,sans-serif;font-size:11.5pt;line-height:1.5;color:#111;margin:30px">' +
+    pages.map((x, i) => '<div' + (i < pages.length - 1 ? ' style="page-break-after:always"' : '') + '>' + x + '</div>').join('') + '</body></html>';
+  const name = 'SANKALP2_Crew_Consent_Forms_' + String(label).replace(/[^\w]+/g, '_') + '.pdf';
+  const pdf = Utilities.newBlob(html, 'text/html', 'forms.html').getAs('application/pdf').setName(name);
+  return { ok: true, name, count: people.length, data: Utilities.base64Encode(pdf.getBytes()) };
+}
 const CREW_CONSENT_BODY = 'I, ______________________________ (name of parent / guardian), am the parent / guardian of {studentName}, Roll No. {roll}, {branch}, a student of MVGR College of Engineering (A).\n\nI give my consent for my ward to serve as {role} of SANKALP 2.0, the 24-hour hackathon held on the college campus from 8 January 2027, 2:00 PM to 9 January 2027, 2:00 PM, including the overnight stay on the campus for the duties given by the organisers. I understand that the college arranges food and a supervised stay with faculty coordinators, and separate rest rooms for women students.\n\nI understand that my ward must follow the instructions of the faculty coordinators and the rules of the college during the event.';
 const crewConsentBody_ = () => String((readConfigKey_('crewConsentText') || {}).body || CREW_CONSENT_BODY);
 function crewConsentStatus_(roll) {
-  if (!truthy_(settings_().crewConsentEnabled)) return null;
+  if (!truthy_(settings_().crewConsentEnabled) || !crewStay_()[roll]) return null;
   const x = crewConsentAll_()[roll] || {};
   return { type: x.type || '', parentName: x.parentName || '', relation: x.relation || '', parentPhone: x.parentPhone || '', hostel: x.hostel || '', room: x.room || '', hostelFor: x.hostelFor || '',
     state: x.state || '', note: x.state === 'redo' ? x.note || '' : '', uploadedAt: x.uploadedAt || '', due: settings_().crewConsentDueAt || '' };
 }
 function crewConsentRows_() {
-  const all = crewConsentAll_();
+  const all = crewConsentAll_(); const stay = crewStay_();
   return crewList_().map((p) => { const x = all[p.roll] || {};
-    return { roll: p.roll, name: p.name, dept: p.dept, level: p.level, phone: p.phone, type: x.type || '', parentName: x.parentName || '', relation: x.relation || '', parentPhone: String(x.parentPhone || ''),
+    return { roll: p.roll, name: p.name, dept: p.dept, level: p.level, phone: p.phone, stay: !!stay[p.roll], type: x.type || '', parentName: x.parentName || '', relation: x.relation || '', parentPhone: String(x.parentPhone || ''),
       hostel: x.hostel || '', room: x.room || '', hostelFor: x.hostelFor || '', state: x.state || '', note: x.note || '', by: x.by || '', uploadedAt: x.uploadedAt || '', verifiedAt: x.verifiedAt || '', hasFile: !!x.file }; });
 }
 function crewConsentHtml_(p) {
@@ -3831,7 +3880,7 @@ function crewConsentHtml_(p) {
     (t.parentContact ? '<p style="margin-top:14px">' + fill(t.parentContact) + '</p>' : '') +
     '<p style="margin-top:24px">' + fill(t.parentSign) + '</p><p style="margin-top:20px">' + fill(t.wardenSign) + '</p><p style="margin-top:20px">' + fill(t.studentSign) + '</p>' +
     (hd.length ? '<div style="margin-top:18px;border:1px solid #1B3A6B;border-radius:6px;padding:8px 10px;font-size:10pt"><b>SANKALP 2.0 help desk</b>:<br>' + hd.join('<br>') + '</div>' : '') +
-    '<p style="margin-top:16px;font-size:9pt;color:#555">Upload a photo or scan of this signed form at ' + SITE_URL + '/crew (log in → Consent form) and bring the paper form on 8 January. Faculty coordinators check every form.</p></body></html>';
+    '<p style="margin-top:16px;font-size:9pt;color:#555">Get this form signed by your parent / guardian and hand it over to the faculty coordinator of your department before 8 January 2027. Faculty coordinators check every form. Without a signed form you cannot stay on the campus overnight.</p></body></html>';
 }
 function crewMe_(b) {
   const roll = CacheService.getScriptCache().get('crtok_' + String(b.token || ''));
@@ -3842,8 +3891,7 @@ function crewMe_(b) {
 }
 function crewConsentDownload_(b) {
   let me; try { me = crewMe_(b); } catch (e) { return { ok: false, error: e.message, expired: /Session/.test(e.message) }; }
-  const pdf = Utilities.newBlob(crewConsentHtml_(me), 'text/html', 'consent.html').getAs('application/pdf').setName('SANKALP2_Crew_Consent_' + me.roll + '.pdf');
-  return { ok: true, name: pdf.getName(), data: Utilities.base64Encode(pdf.getBytes()) };
+  return { ok: false, error: 'Your consent form is given by the faculty coordinator of your department (' + me.dept + ').' };
 }
 function crewConsentFolder_() {
   const p = P(); const id = p.getProperty('CREW_CONSENT_FOLDER_ID');
@@ -3861,20 +3909,25 @@ function crewConsentSubmit_(b) {
   if (!/^[6-9]\d{9}$/.test(phone)) return { ok: false, error: 'Enter a valid 10-digit mobile number of your parent / guardian.' };
   const hostel = clean_(b.hostel, 60), room = clean_(b.room, 20); const hostelFor = b.hostelFor === 'girls' ? 'girls' : b.hostelFor === 'boys' ? 'boys' : '';
   if (type === 'hostel' && (!hostel || !room || !hostelFor)) return { ok: false, error: 'Hostellers: choose boys or girls hostel and enter the hostel name and room number.' };
-  if ((!b.file || !b.file.data) && !cur.file) return { ok: false, error: 'Upload a photo or scan of the signed consent form.' };
+  if (!crewStay_()[me.roll]) return { ok: false, error: 'You are not in the list of crew members staying for the 24 hours.' };
   let url = cur.file || '';
   if (b.file && b.file.data) { try { url = saveFile_(crewConsentFolder_(), b.file, 'CREW_CONSENT_' + me.roll, ['jpg', 'jpeg', 'png', 'webp', 'pdf'], 5).getUrl(); } catch (e) { return { ok: false, error: e.message }; } }
   all[me.roll] = Object.assign({}, cur, { type, parentName, relation, parentPhone: phone, hostel: type === 'hostel' ? hostel : '', room: type === 'hostel' ? room : '', hostelFor: type === 'hostel' ? hostelFor : '',
-    file: url, uploadedAt: new Date().toISOString(), state: 'submitted', note: '' });
+    file: url, uploadedAt: b.file && b.file.data ? new Date().toISOString() : cur.uploadedAt || '',
+    state: cur.state === 'collected' || (!b.file || !b.file.data) ? cur.state || '' : 'submitted', note: b.file && b.file.data ? '' : cur.note || '' });
   setConfigKey_('crewConsent', all);
   return { ok: true };
 }
 /** Faculty coordinator or admin: verify the form or ask for it again. */
 function crewConsentUpdate_(b, who) {
-  const roll = clean_(b.roll, 20).toUpperCase(); const all = crewConsentAll_(); const x = all[roll];
-  if (!x || !x.file) return { ok: false, error: 'No form uploaded yet.' };
-  if (b.op === 'verify') { x.state = 'verified'; x.by = who; x.verifiedAt = new Date().toISOString(); x.note = ''; }
-  else if (b.op === 'redo') { x.state = 'redo'; x.by = who; x.note = clean_(b.note, 200) || 'Please upload a clear photo of the fully signed form.'; }
+  const roll = clean_(b.roll, 20).toUpperCase(); const all = crewConsentAll_();
+  if (!crewList_().some((p) => p.roll === roll)) return { ok: false, error: 'Student not found.' };
+  const x = all[roll] || {}; const at = new Date().toISOString();
+  // paper forms: "collected" = the signed form is received; "verified" = checked (with or without an uploaded photo)
+  if (b.op === 'collect') { x.state = 'collected'; x.by = who; x.collectedAt = at; x.note = ''; }
+  else if (b.op === 'verify') { x.state = 'verified'; x.by = who; x.verifiedAt = at; x.note = ''; }
+  else if (b.op === 'reset') { x.state = x.file ? 'submitted' : ''; x.by = who; x.note = ''; }
+  else if (b.op === 'redo') { if (!x.file) return { ok: false, error: 'No form uploaded yet.' }; x.state = 'redo'; x.by = who; x.note = clean_(b.note, 200) || 'Please upload a clear photo of the fully signed form.'; }
   else return { ok: false, error: 'Unknown action.' };
   all[roll] = x; setConfigKey_('crewConsent', all); return { ok: true };
 }

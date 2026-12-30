@@ -456,7 +456,7 @@ const GROUPS: { title: string; fields: FieldDef[] }[] = [
   ] },
   { title: 'Dates and times (IST)', fields: [
     { k: 'registrationOpens', l: 'Registration opens', type: 'datetime' }, { k: 'registrationCloses', l: 'Registration closes (extend any time)', type: 'datetime' },
-    { k: 'resultsPublishAt', l: 'Shortlist shown from', type: 'datetime' }, { k: 'dayRevealAt', l: 'Event-day problems open in team dashboards at', type: 'datetime' }, { k: 'daySelectMinutes', l: 'Minutes to choose the event-day problem (e.g. 30 or 60)', type: 'number' },
+    { k: 'resultsPublishAt', l: 'Shortlist shown from', type: 'datetime' }, { k: 'dayRevealAt', l: 'Event-day problems open in team dashboards at', type: 'datetime' }, { k: 'dashCodeValidUntil', l: 'Team dashboard codes work until (leaders stay logged in until then; empty = 9 Jan 2027, 2:30 PM)', type: 'datetime' }, { k: 'daySelectMinutes', l: 'Minutes to choose the event-day problem (e.g. 30 or 60)', type: 'number' },
     { k: 'start', l: 'Hackathon starts (hour 0)', type: 'datetime' }, { k: 'end', l: 'Code freeze (hour 24)', type: 'datetime' },
     { k: 'changeRequestsCloseAt', l: 'Change requests close', type: 'datetime' },
     { k: 'waitlistClosesAt', l: 'Home countdown: "Waitlist payment closes in" ends at (after this it counts down to the hackathon start)', type: 'datetime' },
@@ -1102,6 +1102,23 @@ type PRow = { teamId: string; checkpoint: string; data: Record<string, string | 
 type GH = { status?: string; message?: string; pushedAt?: string; afterFreeze?: boolean; checkedAt?: string };
 type PTeam = { teamId: string; team: string; problemId: string; leader: string; hasCode: boolean; github: GH; override: boolean; event?: { id?: string; title?: string } };
 const ghTone = (s?: string) => (s === 'verified' ? 'bg-green-100 text-green-800' : s === 'pending' ? 'bg-amber-100 text-amber-800' : s ? 'bg-red-100 text-red-700' : 'text-slate-400');
+/** Until when the team leaders' codes work (and they stay logged in). Same setting as Settings → Dates and times. */
+function DashUntil({ cfg, saveSettings }: { cfg: Cfg; saveSettings: (s: Record<string, unknown>) => Promise<void> }) {
+  const st = cfg.settings ?? {}; const cur = String(st.dashCodeValidUntil ?? '') || '2027-01-09T14:30:00+05:30';
+  const toLocal = (iso: string) => { const t = Date.parse(iso); if (isNaN(t)) return ''; const d = new Date(t + 330 * 60000); return d.toISOString().slice(0, 16); };
+  const [v, setV] = useState(toLocal(cur)); const [ok, setOk] = useState('');
+  const save = async () => { if (!v) return; await saveSettings({ ...st, dashCodeValidUntil: v + ':00+05:30' }); setOk('Saved.'); };
+  const label = new Date(Date.parse(cur)).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-black/10 pt-3 text-sm">
+      <span>Team leaders’ codes work until <b>{label}</b> (IST). They stay logged in until then.</span>
+      <input type="datetime-local" className={inp + ' !w-auto !py-1.5'} value={v} onChange={(e) => { setV(e.target.value); setOk(''); }} aria-label="Codes work until" />
+      <button onClick={save} disabled={!v || toLocal(cur) === v} className="btn-ghost !px-3 !py-1.5 text-xs disabled:opacity-40">Change</button>
+      {ok && <span className="text-xs text-green-700">{ok}</span>}
+    </div>
+  );
+}
+
 /** Admin tests the team dashboard as a team leader would: a code for any email address, valid 24 hours. */
 function DashTest({ call, teams, cfg, saveSettings }: { call: Call; teams: { teamId: string; team: string }[]; cfg: Cfg; saveSettings: (s: Record<string, unknown>) => Promise<void> }) {
   const [tid, setTid] = useState(''); const [mail, setMail] = useState(() => localStorage.getItem('sankalp2-test-mail') ?? ''); const [msg, setMsg] = useState('');
@@ -1119,6 +1136,7 @@ function DashTest({ call, teams, cfg, saveSettings }: { call: Call; teams: { tea
         <a href="/team" target="_blank" rel="noreferrer" className="btn-ghost !py-2">Open /team ↗</a>
       </div>
       {msg && <p className="mt-2 text-xs text-brand-lime">{msg}</p>}
+      <DashUntil cfg={cfg} saveSettings={saveSettings} />
       <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-black/10 pt-3 text-sm">
         <span>“Team dashboard” in the website menu: <b className={inMenu ? 'text-green-700' : 'text-amber-600'}>{inMenu ? 'SHOWN' : 'hidden'}</b></span>
         <button onClick={() => { if (inMenu || confirm('Show “Team dashboard” in the website menu now? Do this only after you have tested it.')) saveSettings({ ...st, teamDashInMenu: !inMenu }); }} className="btn-ghost !px-3 !py-1.5 text-xs">{inMenu ? 'Hide from menu' : 'Finalised — show in menu'}</button>

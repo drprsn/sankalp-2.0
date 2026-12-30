@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FileModal, type FileData } from '../components/FileView';
 import { askPassword } from '../lib/askPassword';
 import { printLabSheets, tLabel } from '../lib/labSheet';
+import { savePdf } from '../lib/savePdf';
 
 type Call = <T = Record<string, unknown>>(body: Record<string, unknown>) => Promise<(T & { ok: boolean }) | null>;
 type SaveKey = (key: string, value: unknown) => Promise<boolean>;
@@ -10,12 +11,12 @@ type Cfg = Record<string, unknown> & { settings?: Record<string, unknown> };
 type Lab = { name: string; cap: number; note: string; tables: number; seats: number; extra?: number };
 type Team = { teamId: string; team: string; size: number; paid: boolean; rank: number | null; score: number | null; lab: string; table: number; tableTo?: number; members?: { name: string; roll: string; branch: string }[] };
 type Fac = { username: string; name: string; dept: string; people: string; place: string; active: boolean };
-type CRow = { roll: string; name: string; dept: string; level: string; phone: string; type: string; parentName: string; relation: string; parentPhone: string; hostel: string; room: string; hostelFor: string; state: string; note: string; by: string; uploadedAt: string; hasFile: boolean };
+type CRow = { roll: string; name: string; dept: string; level: string; phone: string; stay?: boolean; type: string; parentName: string; relation: string; parentPhone: string; hostel: string; room: string; hostelFor: string; state: string; note: string; by: string; uploadedAt: string; hasFile: boolean };
 
 const inp = 'w-full rounded-lg border border-white/15 bg-white/5 px-2 py-1.5 text-xs text-white placeholder:text-slate-500 focus:border-brand-cyan/70 focus:outline-none';
 const on = (v: unknown) => v === true || String(v) === 'true';
-const stName: Record<string, string> = { '': 'Not uploaded', submitted: 'To check', verified: 'Verified', redo: 'Asked again' };
-const stTone: Record<string, string> = { '': 'text-slate-400', submitted: 'text-amber-300', verified: 'text-brand-lime', redo: 'text-red-300' };
+const stName: Record<string, string> = { '': 'Not collected', submitted: 'Photo uploaded', collected: 'Collected', verified: 'Verified', redo: 'Asked again' };
+const stTone: Record<string, string> = { '': 'text-slate-400', submitted: 'text-amber-300', collected: 'text-sky-300', verified: 'text-brand-lime', redo: 'text-red-300' };
 
 const capOf = (l: Lab) => (l.tables || 0) * (l.seats || 4);
 /** Share of a table a team needs: a team bigger than half a table takes a whole table (4 or 3 members);
@@ -372,40 +373,71 @@ function FacultyLogins({ call, labs }: { call: Call; labs: Lab[] }) {
   );
 }
 
-/** Consent forms of the student crew: faculty coordinators check them at /faculty; the admin can too. */
+/**
+ * Consent forms of the student crew. The admin ticks who stays for the 24 hours; only they need a form. The admin (or the
+ * faculty coordinator of the department at /faculty) prints the filled-in forms, collects the signed paper forms and verifies them.
+ */
 function CrewConsent({ call, saveKey }: { call: Call; saveKey: SaveKey }) {
   const [rows, setRows] = useState<CRow[] | null>(null); const [body, setBody] = useState(''); const [def, setDef] = useState(''); const [f, setF] = useState('all'); const [see, setSee] = useState<CRow | null>(null); const [msg, setMsg] = useState('');
-  const load = useCallback(async () => { const r = await call<{ rows: CRow[]; body: string; defaultBody: string }>({ action: 'crewConsentAdmin' }); if (r) { setRows(r.rows); setBody(r.body); setDef(r.defaultBody); } }, [call]);
+  const [stay, setStay] = useState<Record<string, boolean>>({}); const [dirty, setDirty] = useState(false); const [dept, setDept] = useState('All'); const [lvl, setLvl] = useState('All'); const [q, setQ] = useState(''); const [busy, setBusy] = useState('');
+  const load = useCallback(async () => { const r = await call<{ rows: CRow[]; body: string; defaultBody: string }>({ action: 'crewConsentAdmin' }); if (r) { setRows(r.rows); setBody(r.body); setDef(r.defaultBody); const m: Record<string, boolean> = {}; r.rows.forEach((x) => { if (x.stay) m[x.roll] = true; }); setStay(m); setDirty(false); } }, [call]);
   useEffect(() => { load(); }, [load]);
-  const act = async (x: CRow, op: 'verify' | 'redo') => { let note = ''; if (op === 'redo') { const n = prompt(`Ask ${x.name} to upload again. Reason:`, 'Please upload a clear photo of the fully signed form.'); if (n === null) return; note = n; }
-    if (await call({ action: 'crewConsentAdminUpdate', roll: x.roll, op, note })) { setMsg(`${op === 'verify' ? 'Verified' : 'Asked again'}: ${x.name}`); load(); } };
+  const act = async (x: CRow, op: 'verify' | 'redo' | 'collect' | 'reset') => { let note = ''; if (op === 'redo') { const n = prompt(`Ask ${x.name} to upload again. Reason:`, 'Please upload a clear photo of the fully signed form.'); if (n === null) return; note = n; }
+    if (await call({ action: 'crewConsentAdminUpdate', roll: x.roll, op, note })) { setMsg(`${{ verify: 'Verified', redo: 'Asked again', collect: 'Collected', reset: 'Status cleared' }[op]}: ${x.name}`); load(); } };
   const preview = async () => { const r = await call<{ html: string }>({ action: 'crewConsentPreview' }); if (r) { const w = window.open('', '_blank'); if (w) { w.document.write(r.html); w.document.close(); } } };
-  const count = (s: string) => (rows ?? []).filter((x) => x.state === s).length;
-  const shown = (rows ?? []).filter((x) => f === 'all' || x.state === (f === 'none' ? '' : f));
+  const depts = [...new Set((rows ?? []).map((x) => x.dept).filter(Boolean))].sort(); const levels = [...new Set((rows ?? []).map((x) => x.level).filter(Boolean))];
+  const ticked = (rows ?? []).filter((x) => stay[x.roll]);
+  const count = (s: string) => ticked.filter((x) => x.state === s).length;
+  const shown = (rows ?? []).filter((x) => (dept === 'All' || x.dept === dept) && (lvl === 'All' || x.level === lvl) && (!q || `${x.name} ${x.roll}`.toLowerCase().includes(q.toLowerCase()))
+    && (f === 'all' || (f === 'stay' ? stay[x.roll] : f === 'nostay' ? !stay[x.roll] : stay[x.roll] && x.state === (f === 'none' ? '' : f))));
+  const tickAll = (v: boolean) => { setStay((m) => { const n = { ...m }; shown.forEach((x) => { if (v) n[x.roll] = true; else delete n[x.roll]; }); return n; }); setDirty(true); };
+  const saveStay = async () => { const r = await call<{ count: number }>({ action: 'crewStaySave', stay }); if (r) { setMsg(`Saved: ${r.count} students stay for the 24 hours.`); load(); } };
+  const forms = async (which: string, rolls?: string[]) => {
+    if (dirty) { setMsg('Save the ticks first.'); return; }
+    setBusy(which); const r = await call<{ name: string; data: string; count: number }>({ action: 'crewConsentForms', dept: which === 'All' || which === 'one' ? '' : which, rolls }); setBusy('');
+    if (r) { savePdf(r.name, r.data); setMsg(`Downloaded ${r.count} filled-in form${r.count === 1 ? '' : 's'}.`); } };
   return (
     <section>
       <p className="font-display text-lg font-semibold">Consent forms of the student crew</p>
-      <p className="mt-1 text-sm text-slate-400">Every student organiser, coordinator and volunteer downloads a personal form on /crew, fills in parent details and uploads the signed form (switch “Crew consent forms open” on above). The faculty coordinators of each department verify them at /faculty; you can verify here as well.</p>
-      <div className="mt-2 flex flex-wrap gap-3 text-xs">{[['all', `All ${rows?.length ?? 0}`], ['submitted', `To check ${count('submitted')}`], ['verified', `Verified ${count('verified')}`], ['redo', `Asked again ${count('redo')}`], ['none', `Not uploaded ${count('')}`]].map(([k, l]) =>
+      <p className="mt-1 text-sm text-slate-400">Only the organisers, coordinators and volunteers who <b>stay for the 24 hours</b> need a consent form. Tick them below and press Save. Then download the filled-in forms (name, roll number, department and role are printed on each), give them out, and mark each signed form as Collected and then Verified. The faculty coordinators of each department see their ticked students at /faculty, can print the same forms and mark them too.</p>
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+        <select className={inp + ' !w-auto !py-1.5'} value={dept} onChange={(e) => setDept(e.target.value)} aria-label="Department"><option value="All">All departments</option>{depts.map((d) => <option key={d}>{d}</option>)}</select>
+        <select className={inp + ' !w-auto !py-1.5'} value={lvl} onChange={(e) => setLvl(e.target.value)} aria-label="Level"><option value="All">All levels</option>{levels.map((d) => <option key={d}>{d}</option>)}</select>
+        <input className={inp + ' !w-48 !py-1.5'} placeholder="Name or roll number" value={q} onChange={(e) => setQ(e.target.value)} />
+        <button onClick={() => tickAll(true)} className="btn-ghost !px-3 !py-1.5 text-xs">Tick all shown</button>
+        <button onClick={() => tickAll(false)} className="btn-ghost !px-3 !py-1.5 text-xs">Untick all shown</button>
+        <button onClick={saveStay} disabled={!dirty} className="btn-primary !py-1.5 text-xs disabled:opacity-40"><Save size={12} /> Save ticks</button>
+        <span className="text-slate-400">Staying: <b className="text-white">{ticked.length}</b> of {rows?.length ?? 0}</span>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+        <span className="text-slate-400">Download filled-in forms (ticked students):</span>
+        <button onClick={() => forms('All')} disabled={!!busy || !ticked.length} className="btn-ghost !px-3 !py-1.5 text-xs disabled:opacity-40">{busy === 'All' ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />} All ({ticked.length})</button>
+        {depts.map((d) => { const n = ticked.filter((x) => x.dept === d).length; return n ? <button key={d} onClick={() => forms(d)} disabled={!!busy} className="btn-ghost !px-3 !py-1.5 text-xs disabled:opacity-40">{busy === d ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />} {d} ({n})</button> : null; })}
+      </div>
+      <div className="mt-2 flex flex-wrap gap-3 text-xs">{[['all', `All ${rows?.length ?? 0}`], ['stay', `Staying ${ticked.length}`], ['nostay', `Not staying ${(rows?.length ?? 0) - ticked.length}`], ['none', `Not collected ${count('')}`], ['collected', `Collected ${count('collected')}`], ['submitted', `Photo uploaded ${count('submitted')}`], ['verified', `Verified ${count('verified')}`]].map(([k, l]) =>
         <button key={k} onClick={() => setF(k)} className={`rounded-full border px-3 py-1 ${f === k ? 'border-brand-cyan text-white' : 'border-white/15 text-slate-400'}`}>{l}</button>)}
         {msg && <span className="text-brand-lime">{msg}</span>}</div>
-      <div className="mt-3 max-h-[420px] overflow-auto rounded-2xl border border-white/10">
-        <table className="w-full min-w-[900px] text-left text-sm">
-          <thead className="sticky top-0 bg-[#0d2238] text-xs uppercase tracking-wider text-slate-400"><tr>{['Student', 'Level', 'Parent / guardian', 'Stay', 'Status', ''].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr></thead>
+      <div className="mt-3 max-h-[480px] overflow-auto rounded-2xl border border-white/10">
+        <table className="w-full min-w-[980px] text-left text-sm">
+          <thead className="sticky top-0 z-10 bg-[#0d2238] text-xs uppercase tracking-wider text-slate-400"><tr>{['Stays 24 h', 'Student', 'Level', 'Parent / guardian', 'Stay', 'Status', ''].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr></thead>
           <tbody className="divide-y divide-white/5">
-            {shown.map((x) => (
-              <tr key={x.roll}>
+            {shown.map((x) => { const on = !!stay[x.roll]; return (
+              <tr key={x.roll} className={on ? '' : 'opacity-60'}>
+                <td className="px-3 py-1.5"><input type="checkbox" checked={on} aria-label={`Stays 24 hours: ${x.name}`} onChange={(e) => { const v = e.target.checked; setStay((m) => { const n = { ...m }; if (v) n[x.roll] = true; else delete n[x.roll]; return n; }); setDirty(true); }} /></td>
                 <td className="px-3 py-1.5"><b>{x.name}</b><div className="font-mono text-[11px] text-slate-400">{x.roll} · {x.dept}</div></td>
                 <td className="px-3 py-1.5 text-xs">{x.level}</td>
                 <td className="px-3 py-1.5 text-xs">{x.parentName ? <>{x.parentName} ({x.relation})<div className="font-mono">{x.parentPhone}</div></> : '—'}</td>
                 <td className="px-3 py-1.5 text-xs">{x.type === 'hostel' ? `Hosteller (${x.hostelFor}) · ${x.hostel} ${x.room}` : x.type === 'day' ? 'Day scholar' : '—'}</td>
-                <td className={`px-3 py-1.5 text-xs font-semibold ${stTone[x.state] ?? ''}`}>{stName[x.state] ?? x.state}{x.by && <div className="font-normal text-slate-400">{x.by}</div>}{x.state === 'redo' && x.note && <div className="font-normal text-slate-400">{x.note}</div>}</td>
-                <td className="px-3 py-1.5 text-xs">{x.hasFile && <div className="flex gap-1">
-                  <button onClick={() => setSee(x)} className="rounded border border-white/15 px-1.5 py-0.5" title="View form"><Eye size={11} /></button>
+                <td className={`px-3 py-1.5 text-xs font-semibold ${on ? stTone[x.state] ?? '' : 'text-slate-500'}`}>{on ? stName[x.state] ?? x.state : 'Not staying'}{on && x.by && <div className="font-normal text-slate-400">{x.by}</div>}{on && x.state === 'redo' && x.note && <div className="font-normal text-slate-400">{x.note}</div>}</td>
+                <td className="px-3 py-1.5 text-xs">{on && x.stay && <div className="flex flex-wrap gap-1">
+                  <button onClick={() => forms('one', [x.roll])} disabled={!!busy} className="rounded border border-white/15 px-1.5 py-0.5" title="Download this student's filled-in form"><Download size={11} /></button>
+                  {x.hasFile && <button onClick={() => setSee(x)} className="rounded border border-white/15 px-1.5 py-0.5" title="View uploaded photo"><Eye size={11} /></button>}
+                  {x.state !== 'collected' && x.state !== 'verified' && <button onClick={() => act(x, 'collect')} className="rounded border border-white/15 px-1.5 py-0.5 text-sky-300">Collected</button>}
                   {x.state !== 'verified' && <button onClick={() => act(x, 'verify')} className="rounded border border-white/15 px-1.5 py-0.5 text-brand-lime" title="Verify"><CheckCircle2 size={11} /></button>}
-                  <button onClick={() => act(x, 'redo')} className="rounded border border-white/15 px-1.5 py-0.5">Ask again</button></div>}</td>
-              </tr>))}
-            {rows && !shown.length && <tr><td colSpan={6} className="px-3 py-6 text-center text-slate-400">Nothing here. The list comes from Team &amp; faculty (student levels with roll numbers).</td></tr>}
+                  {x.state && <button onClick={() => act(x, 'reset')} className="rounded border border-white/15 px-1.5 py-0.5 text-slate-400" title="Clear the status">Undo</button>}</div>}
+                  {on && !x.stay && <span className="text-amber-300">Save ticks</span>}</td>
+              </tr>); })}
+            {rows && !shown.length && <tr><td colSpan={7} className="px-3 py-6 text-center text-slate-400">Nothing here. The list comes from Team &amp; faculty (student levels with roll numbers).</td></tr>}
           </tbody>
         </table>
       </div>

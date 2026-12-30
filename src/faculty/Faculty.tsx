@@ -1,10 +1,11 @@
-import { CheckCircle2, Eye, GraduationCap, Loader2, LogOut, MapPin, Phone, Printer, RefreshCw, Search } from 'lucide-react';
+import { CheckCircle2, Download, Eye, GraduationCap, Loader2, LogOut, MapPin, Phone, Printer, RefreshCw, Search } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { FileModal, type FileData } from '../components/FileView';
 import { EVENT } from '../config/event';
 import { ChangeTag } from '../components/MemberChange';
 import { api } from '../lib/api';
 import { printLabSheets, tLabel } from '../lib/labSheet';
+import { savePdf } from '../lib/savePdf';
 
 /** /faculty — faculty coordinators (one login per department, made by the admin). */
 type Me = { name: string; dept: string; people: string; place: string };
@@ -16,8 +17,8 @@ type Data = { me: Me; faculty: Me[]; notice: string; teams: Team[] | null; crew:
 const KEY = 'sankalp2-faculty';
 const inp = 'w-full rounded-lg border-2 border-ink/20 bg-snow px-3 py-2 text-sm text-ink focus:border-ink focus:outline-none';
 const card = 'rounded-3xl border-[3px] border-ink bg-snow p-5 shadow-[6px_6px_0_#0B1D30]';
-const stName: Record<string, string> = { '': 'Not uploaded yet', submitted: 'To check', verified: 'Verified', redo: 'Asked to upload again' };
-const stTone: Record<string, string> = { '': 'text-slate-400', submitted: 'text-amber-700', verified: 'text-green-700', redo: 'text-red-600' };
+const stName: Record<string, string> = { '': 'Not collected yet', submitted: 'Photo uploaded', collected: 'Collected', verified: 'Verified', redo: 'Asked to upload again' };
+const stTone: Record<string, string> = { '': 'text-slate-400', submitted: 'text-amber-700', collected: 'text-sky-700', verified: 'text-green-700', redo: 'text-red-600' };
 
 export default function Faculty() {
   const [token, setToken] = useState(() => sessionStorage.getItem(KEY) ?? ''); const [d, setD] = useState<Data | null>(null);
@@ -48,10 +49,14 @@ export default function Faculty() {
       </div>
     );
   }
-  const act = async (x: CRow, op: 'verify' | 'redo') => {
+  const act = async (x: CRow, op: 'verify' | 'redo' | 'collect' | 'reset') => {
     let note = ''; if (op === 'redo') { const n = prompt(`Ask ${x.name} to upload the form again. Reason:`, 'Please upload a clear photo of the fully signed form.'); if (n === null) return; note = n; }
     setBusy(true); const r = await api({ action: 'facConsentUpdate', token, roll: x.roll, op, note }); setBusy(false);
-    if (!r.ok) { setMsg(r.error ?? 'Could not save'); return; } setMsg(`${op === 'verify' ? 'Verified' : 'Asked again'}: ${x.name}`); setSee(null); load();
+    if (!r.ok) { setMsg(r.error ?? 'Could not save'); return; } setMsg(`${{ verify: 'Verified', redo: 'Asked again', collect: 'Collected', reset: 'Status cleared' }[op]}: ${x.name}`); setSee(null); load();
+  };
+  const forms = async (rolls?: string[]) => {
+    setBusy(true); setMsg(''); const r = await api<{ name: string; data: string; count: number }>({ action: 'facConsentForms', token, rolls }); setBusy(false);
+    if (!r.ok) { setMsg(r.error ?? 'Could not make the forms'); return; } savePdf(r.name, r.data); setMsg(`Downloaded ${r.count} filled-in form${r.count === 1 ? '' : 's'}.`);
   };
   const cons = (d?.consent ?? []).filter((x) => (f === 'all' || x.state === (f === 'none' ? '' : f)) && (!q || `${x.name} ${x.roll} ${x.dept}`.toLowerCase().includes(q.toLowerCase())));
   const n = (s: string) => (d?.consent ?? []).filter((x) => x.state === s).length;
@@ -86,10 +91,11 @@ export default function Faculty() {
           <section>
             <div className="flex flex-wrap items-center gap-2">
               <p className="mr-auto font-head text-xl font-bold">Consent forms of the student crew{d.me.dept !== 'ALL' ? ` · ${d.me.dept}` : ''}</p>
+              <button disabled={busy || !d.consent.length} onClick={() => forms()} className="flex items-center gap-1 rounded-lg border-2 border-ink bg-brand-yellow px-3 py-2 text-xs font-semibold disabled:opacity-50">{busy ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />} Print all forms ({d.consent.length})</button>
               <label className="relative"><Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" /><input className={inp + ' !w-56 pl-8'} placeholder="Name or roll number" value={q} onChange={(e) => setQ(e.target.value)} /></label>
             </div>
-            <p className="mt-1 text-xs text-slate-500">Open each uploaded form, check that the parent has signed and the details match, then press Verify. If something is missing, ask the student to upload it again.</p>
-            <div className="mt-3 flex flex-wrap gap-2 text-xs">{[['submitted', `To check (${n('submitted')})`], ['verified', `Verified (${n('verified')})`], ['redo', `Asked again (${n('redo')})`], ['none', `Not uploaded (${n('')})`], ['all', `All (${d.consent.length})`]].map(([k, l]) =>
+            <p className="mt-1 text-xs text-slate-500">These are the students of your department who stay for the 24 hours (chosen by the organisers). Print their filled-in forms, give each student their form, and when the signed form comes back press Collected. After checking the parent’s signature and details, press Verify.</p>
+            <div className="mt-3 flex flex-wrap gap-2 text-xs">{[['all', `All (${d.consent.length})`], ['none', `Not collected (${n('')})`], ['collected', `Collected (${n('collected')})`], ['submitted', `Photo uploaded (${n('submitted')})`], ['verified', `Verified (${n('verified')})`]].map(([k, l]) =>
               <button key={k} onClick={() => setF(k)} className={`rounded-full border-2 px-3 py-1 font-semibold ${f === k ? 'border-ink bg-brand-yellow' : 'border-ink/20'}`}>{l}</button>)}
               {msg && <span className="self-center font-semibold text-green-700">{msg}</span>}</div>
             <div className="mt-3 overflow-x-auto rounded-2xl border-2 border-ink bg-snow">
@@ -103,12 +109,15 @@ export default function Faculty() {
                       <td className="px-3 py-2 text-xs">{x.parentName ? <>{x.parentName} ({x.relation})<a href={'tel:' + x.parentPhone} className="mt-0.5 flex items-center gap-1 font-mono underline"><Phone size={11} /> {x.parentPhone}</a></> : '—'}</td>
                       <td className="px-3 py-2 text-xs">{x.type === 'hostel' ? `Hosteller (${x.hostelFor === 'girls' ? 'girls' : 'boys'}) · ${x.hostel} ${x.room}` : x.type === 'day' ? 'Day scholar' : '—'}</td>
                       <td className={`px-3 py-2 text-xs font-semibold ${stTone[x.state] ?? ''}`}>{stName[x.state] ?? x.state}{x.by && <div className="font-normal text-slate-500">{x.by}</div>}</td>
-                      <td className="px-3 py-2">{x.hasFile && <div className="flex gap-1">
-                        <button onClick={() => setSee(x)} className="flex items-center gap-1 rounded-lg border-2 border-ink px-2 py-1 text-xs font-semibold"><Eye size={12} /> Open</button>
+                      <td className="px-3 py-2"><div className="flex flex-wrap gap-1">
+                        <button disabled={busy} onClick={() => forms([x.roll])} className="flex items-center gap-1 rounded-lg border-2 border-ink px-2 py-1 text-xs font-semibold disabled:opacity-50" title="Print this student's form"><Download size={12} /> Form</button>
+                        {x.hasFile && <button onClick={() => setSee(x)} className="flex items-center gap-1 rounded-lg border-2 border-ink px-2 py-1 text-xs font-semibold"><Eye size={12} /> Photo</button>}
+                        {x.state !== 'collected' && x.state !== 'verified' && <button disabled={busy} onClick={() => act(x, 'collect')} className="rounded-lg border-2 border-ink bg-sky-100 px-2 py-1 text-xs font-semibold disabled:opacity-50">Collected</button>}
                         {x.state !== 'verified' && <button disabled={busy} onClick={() => act(x, 'verify')} className="flex items-center gap-1 rounded-lg border-2 border-ink bg-brand-mint px-2 py-1 text-xs font-semibold disabled:opacity-50"><CheckCircle2 size={12} /> Verify</button>}
-                      </div>}</td>
+                        {x.state && <button disabled={busy} onClick={() => act(x, 'reset')} className="rounded-lg border-2 border-ink/30 px-2 py-1 text-xs disabled:opacity-50" title="Clear the status">Undo</button>}
+                      </div></td>
                     </tr>))}
-                  {!cons.length && <tr><td colSpan={6} className="px-3 py-6 text-center text-slate-500">Nothing here.</td></tr>}
+                  {!cons.length && <tr><td colSpan={6} className="px-3 py-6 text-center text-slate-500">{d.consent.length ? 'Nothing here.' : 'No student of your department is in the 24-hour stay list yet.'}</td></tr>}
                 </tbody>
               </table>
             </div>
