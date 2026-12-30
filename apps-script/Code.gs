@@ -1052,6 +1052,8 @@ function doPost(e) {
     if (a === 'crewConsentAdmin') return out_({ ok: true, rows: crewConsentRows_(), body: crewConsentBody_(), defaultBody: CREW_CONSENT_BODY });
     if (a === 'crewConsentAdminUpdate') { lock.waitLock(20000); return out_(crewConsentUpdate_(b, 'Admin')); }
     if (a === 'crewStaySave') { lock.waitLock(20000); return out_(crewStaySave_(b)); }
+    if (a === 'crewFormMail') { if (!b.preview) lock.waitLock(25000); return out_(crewFormMail_(b)); }
+    if (a === 'crewConfirm') { if (!b.preview) lock.waitLock(25000); return out_(crewConfirm_(b)); }
     if (a === 'crewConsentForms') return out_(crewFormsPdf_(crewList_().filter((p) => crewStay_()[p.roll] && (!Array.isArray(b.rolls) || b.rolls.map(String).indexOf(p.roll) >= 0) && (!b.dept || p.dept === b.dept)), b.dept || 'All'));
     if (a === 'crewConsentAdminFile') return out_(fileOut_((crewConsentAll_()[clean_(b.roll, 20).toUpperCase()] || {}).file, 8));
     if (a === 'crewConsentPreview') { const p = crewList_()[0] || { roll: '25331A0000', name: 'Sample Student', dept: 'CSE', level: 'Volunteers' }; return out_({ ok: true, html: crewConsentHtml_(p) }); }
@@ -3659,7 +3661,7 @@ function crewList_() {
   const groups = getConfig_().team || []; const out = [];
   groups.forEach((g) => { if (g.removed) return; const st = g.tier === 'students' || STUDENT_LEVELS.indexOf(g.id) >= 0; if (!st) return;
     (g.members || []).forEach((m) => { const roll = String(m.roll || '').trim().toUpperCase().replace(/\s+/g, ''); if (!roll || !m.name) return;
-      out.push({ roll, name: m.name, dept: m.dept || '', phone: String(m.phone || '').replace(/^'/, ''), level: g.title || g.id, role: m.role || '', func: m.func || '' }); }); });
+      out.push({ roll, name: m.name, dept: m.dept || '', phone: String(m.phone || '').replace(/^'/, ''), level: g.title || g.id, role: m.role || '', func: m.func || '', email: String(m.email || '').trim().toLowerCase() }); }); });
   return out;
 }
 const crewAuth_ = () => (getConfig_().crewAuth || {});
@@ -3817,7 +3819,7 @@ function facConsentUpdate_(b) {
   const p = crewList_().find((x) => x.roll === clean_(b.roll, 20).toUpperCase()); if (!p) return { ok: false, error: 'Student not found.' };
   if (!facInScope_(v, p.dept)) return { ok: false, error: 'This student is not in your department.' };
   if (!crewStay_()[p.roll]) return { ok: false, error: 'This student is not in the 24-hour stay list.' };
-  return crewConsentUpdate_(b, v.name + ' (faculty)');
+  return { ok: false, error: 'Please sign the student’s paper form. The organisers check the uploaded forms and confirm.' };
 }
 /** Faculty coordinator: filled-in consent forms of the ticked crew members of their department (all, or the given rolls). */
 function facConsentForms_(b) {
@@ -3840,6 +3842,65 @@ function crewStaySave_(b) {
   const out = {}; Object.keys(b.stay || {}).forEach((k) => { const roll = clean_(k, 20).toUpperCase(); if (known[roll] && b.stay[k]) out[roll] = true; });
   setConfigKey_('crewStay', out); return { ok: true, count: Object.keys(out).length };
 }
+/* Emails to the crew members who stay for the 24 hours. Always previewed by the admin first (b.preview); nothing is sent
+ * on its own. Form email: their own filled-in consent form as a PDF attachment. Confirmation email: after the admin
+ * verifies the uploaded form. */
+const crewRoleOf_ = (p) => String(p.func || p.role || p.level || 'student organiser');
+const crewDue_ = () => { const t = Date.parse(settings_().crewConsentDueAt || ''); return isNaN(t) ? '5 January 2027' : Utilities.formatDate(new Date(t), 'Asia/Kolkata', 'd MMMM yyyy'); };
+function crewFormMailBody_(p) {
+  return '<p>Dear ' + esc_(p.name) + ',</p>' +
+    '<p>You are part of the SANKALP 2.0 organising team as <b>' + esc_(crewRoleOf_(p)) + '</b>, and you will be staying on the campus for the full 24 hours of the hackathon on <b>8–9 January 2027</b>.</p>' +
+    '<p>Your consent form is attached to this email, with your details already filled in. Please do the following:</p>' +
+    '<ol><li>Get the form signed by your <b>parent / guardian</b>.</li><li>Get it signed by the <b>faculty coordinator of your department (' + esc_(p.dept) + ')</b>.</li>' +
+    '<li>Upload a clear photo or scan of the signed form on the website: <a href="' + SITE_URL + '/crew">' + SITE_URL + '/crew</a> → log in with your roll number → <b>Consent form</b>.</li></ol>' +
+    '<p>Please upload it on or before <b>' + crewDue_() + '</b>. Once the organisers check your form, you will get an email confirming your place in the 24-hour team.</p>' +
+    '<p>Keep the original signed form with you on 8 January.</p><p>Regards,<br>SANKALP 2.0 Organising Team<br>MVGR College of Engineering (A)</p>';
+}
+function crewConfirmMailBody_(p) {
+  return '<p>Dear ' + esc_(p.name) + ',</p>' +
+    '<p>Your consent form has been checked and verified. Your place in the SANKALP 2.0 organising team as <b>' + esc_(crewRoleOf_(p)) + '</b> for the 24-hour hackathon on <b>8–9 January 2027</b> is <b>confirmed</b>.</p>' +
+    '<p>Please report at the time given by your coordinator, with your college ID card and the original signed consent form.</p>' +
+    '<p>Thank you for being part of the team. See you at SANKALP 2.0!</p><p>Regards,<br>SANKALP 2.0 Organising Team<br>MVGR College of Engineering (A)</p>';
+}
+const CREW_FORM_SUBJECT = 'SANKALP 2.0 — Consent form for the 24-hour stay · ';
+const CREW_OK_SUBJECT = 'SANKALP 2.0 — Your place in the organising team is confirmed';
+const crewFormPdf_ = (p) => Utilities.newBlob(crewConsentHtml_(p), 'text/html', 'form.html').getAs('application/pdf').setName('SANKALP2_Consent_Form_' + p.roll + '.pdf');
+function crewFormMail_(b) {
+  const all = crewConsentAll_(); const stay = crewStay_(); const want = Array.isArray(b.rolls) ? b.rolls.map(String) : null;
+  const people = crewList_().filter((p) => stay[p.roll] && (!want || want.indexOf(p.roll) >= 0) && (b.again || !(all[p.roll] || {}).formMailedAt));
+  const list = people.map((p) => ({ roll: p.roll, name: p.name, dept: p.dept, email: p.email, mailed: (all[p.roll] || {}).formMailedAt || '' }));
+  if (b.preview) {
+    const x = people.find((p) => p.roll === b.roll) || people.find((p) => p.email) || people[0];
+    if (!x) return { ok: false, error: 'No ticked student is waiting for this email.' };
+    return { ok: true, list, roll: x.roll, to: x.email || '(no email on file)', subject: CREW_FORM_SUBJECT + x.name, attachment: 'SANKALP2_Consent_Form_' + x.roll + '.pdf', html: mailHtml_('Consent form for the 24-hour stay', crewFormMailBody_(x)) };
+  }
+  let sent = 0, left = 0; const noEmail = [], failed = []; const t0 = Date.now();
+  for (const p of people) {
+    if (!p.email) { noEmail.push(p.name); continue; }
+    if (Date.now() - t0 > 240000) { left++; continue; } // stays inside the 6-minute limit; press send again for the rest
+    if (MailApp.getRemainingDailyQuota() < 1) { failed.push(p.name + ' (daily email limit)'); continue; }
+    try {
+      MailApp.sendEmail({ to: p.email, subject: CREW_FORM_SUBJECT + p.name, name: 'SANKALP 2.0 — MVGRCE(A)', htmlBody: mailHtml_('Consent form for the 24-hour stay', crewFormMailBody_(p)), attachments: [crewFormPdf_(p)] });
+      all[p.roll] = Object.assign({}, all[p.roll] || {}, { formMailedAt: new Date().toISOString() }); sent++;
+    } catch (e) { failed.push(p.name); }
+  }
+  setConfigKey_('crewConsent', all);
+  return { ok: true, sent, noEmail, failed, left };
+}
+/** Admin verifies an uploaded form; with send: true the student also gets the confirmation email. */
+function crewConfirm_(b) {
+  const roll = clean_(b.roll, 20).toUpperCase(); const p = crewList_().find((x) => x.roll === roll);
+  if (!p || !crewStay_()[roll]) return { ok: false, error: 'This student is not in the 24-hour stay list.' };
+  const all = crewConsentAll_(); const x = all[roll] || {};
+  if (!x.file) return { ok: false, error: 'No signed form uploaded yet.' };
+  if (b.preview) return { ok: true, to: p.email || '(no email on file)', subject: CREW_OK_SUBJECT, html: mailHtml_('Place confirmed', crewConfirmMailBody_(p)) };
+  x.state = 'verified'; x.by = 'Admin'; x.verifiedAt = new Date().toISOString(); x.note = '';
+  let mailed = false;
+  if (b.send && p.email) { mailed = mail_(p.email, CREW_OK_SUBJECT, 'Place confirmed', crewConfirmMailBody_(p)); if (mailed) x.confirmMailedAt = new Date().toISOString(); }
+  all[roll] = x; setConfigKey_('crewConsent', all);
+  return { ok: true, mailed, noEmail: !p.email };
+}
+
 /** One PDF with the filled-in consent form of every given crew member (one page each), made by the admin or a faculty coordinator. */
 function crewFormsPdf_(people, label) {
   if (!people.length) return { ok: false, error: 'No ticked students here. Tick “Stays 24 h” for the students first.' };
@@ -3862,7 +3923,7 @@ function crewConsentStatus_(roll) {
 function crewConsentRows_() {
   const all = crewConsentAll_(); const stay = crewStay_();
   return crewList_().map((p) => { const x = all[p.roll] || {};
-    return { roll: p.roll, name: p.name, dept: p.dept, level: p.level, phone: p.phone, stay: !!stay[p.roll], type: x.type || '', parentName: x.parentName || '', relation: x.relation || '', parentPhone: String(x.parentPhone || ''),
+    return { roll: p.roll, name: p.name, dept: p.dept, level: p.level, phone: p.phone, stay: !!stay[p.roll], email: p.email, formMailedAt: x.formMailedAt || '', confirmMailedAt: x.confirmMailedAt || '', type: x.type || '', parentName: x.parentName || '', relation: x.relation || '', parentPhone: String(x.parentPhone || ''),
       hostel: x.hostel || '', room: x.room || '', hostelFor: x.hostelFor || '', state: x.state || '', note: x.note || '', by: x.by || '', uploadedAt: x.uploadedAt || '', verifiedAt: x.verifiedAt || '', hasFile: !!x.file }; });
 }
 function crewConsentHtml_(p) {
@@ -3882,8 +3943,9 @@ function crewConsentHtml_(p) {
     '<p style="border:1px solid #999;padding:8px">' + fill(t.hostel) + '</p>' +
     (t.parentContact ? '<p style="margin-top:14px">' + fill(t.parentContact) + '</p>' : '') +
     '<p style="margin-top:24px">' + fill(t.parentSign) + '</p><p style="margin-top:20px">' + fill(t.wardenSign) + '</p><p style="margin-top:20px">' + fill(t.studentSign) + '</p>' +
+    '<p style="margin-top:20px">Signature of the faculty coordinator (' + esc_(p.dept || 'department') + '): ______________________ &nbsp; Name: ______________________ &nbsp; Date: __________</p>' +
     (hd.length ? '<div style="margin-top:18px;border:1px solid #1B3A6B;border-radius:6px;padding:8px 10px;font-size:10pt"><b>SANKALP 2.0 help desk</b>:<br>' + hd.join('<br>') + '</div>' : '') +
-    '<p style="margin-top:16px;font-size:9pt;color:#555">Get this form signed by your parent / guardian and hand it over to the faculty coordinator of your department before 8 January 2027. Faculty coordinators check every form. Without a signed form you cannot stay on the campus overnight.</p></body></html>';
+    '<p style="margin-top:16px;font-size:9pt;color:#555">Get this form signed by your parent / guardian and by the faculty coordinator of your department, then upload a clear photo or scan of the signed form at ' + SITE_URL + '/crew (log in → Consent form). The organisers check every form, and you get an email once your place in the 24-hour team is confirmed. Keep the original signed form with you on 8 January.</p></body></html>';
 }
 function crewMe_(b) {
   const roll = CacheService.getScriptCache().get('crtok_' + String(b.token || ''));
@@ -3913,11 +3975,12 @@ function crewConsentSubmit_(b) {
   const hostel = clean_(b.hostel, 60), room = clean_(b.room, 20); const hostelFor = b.hostelFor === 'girls' ? 'girls' : b.hostelFor === 'boys' ? 'boys' : '';
   if (type === 'hostel' && (!hostel || !room || !hostelFor)) return { ok: false, error: 'Hostellers: choose boys or girls hostel and enter the hostel name and room number.' };
   if (!crewStay_()[me.roll]) return { ok: false, error: 'You are not in the list of crew members staying for the 24 hours.' };
+  if ((!b.file || !b.file.data) && (!cur.file || cur.state === 'redo')) return { ok: false, error: 'Upload a clear photo or scan of the form signed by your parent and your department’s faculty coordinator.' };
   let url = cur.file || '';
   if (b.file && b.file.data) { try { url = saveFile_(crewConsentFolder_(), b.file, 'CREW_CONSENT_' + me.roll, ['jpg', 'jpeg', 'png', 'webp', 'pdf'], 5).getUrl(); } catch (e) { return { ok: false, error: e.message }; } }
   all[me.roll] = Object.assign({}, cur, { type, parentName, relation, parentPhone: phone, hostel: type === 'hostel' ? hostel : '', room: type === 'hostel' ? room : '', hostelFor: type === 'hostel' ? hostelFor : '',
     file: url, uploadedAt: b.file && b.file.data ? new Date().toISOString() : cur.uploadedAt || '',
-    state: cur.state === 'collected' || (!b.file || !b.file.data) ? cur.state || '' : 'submitted', note: b.file && b.file.data ? '' : cur.note || '' });
+    state: b.file && b.file.data ? 'submitted' : cur.state || '', note: b.file && b.file.data ? '' : cur.note || '' });
   setConfigKey_('crewConsent', all);
   return { ok: true };
 }

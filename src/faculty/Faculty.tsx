@@ -1,4 +1,4 @@
-import { CheckCircle2, Download, Eye, GraduationCap, Loader2, LogOut, MapPin, Phone, Printer, RefreshCw, Search } from 'lucide-react';
+import { Download, Eye, GraduationCap, Loader2, LogOut, MapPin, Phone, Printer, RefreshCw, Search } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { FileModal, type FileData } from '../components/FileView';
 import { EVENT } from '../config/event';
@@ -17,7 +17,7 @@ type Data = { me: Me; faculty: Me[]; notice: string; teams: Team[] | null; crew:
 const KEY = 'sankalp2-faculty';
 const inp = 'w-full rounded-lg border-2 border-ink/20 bg-snow px-3 py-2 text-sm text-ink focus:border-ink focus:outline-none';
 const card = 'rounded-3xl border-[3px] border-ink bg-snow p-5 shadow-[6px_6px_0_#0B1D30]';
-const stName: Record<string, string> = { '': 'Not collected yet', submitted: 'Photo uploaded', collected: 'Collected', verified: 'Verified', redo: 'Asked to upload again' };
+const stName: Record<string, string> = { '': 'Not uploaded yet', submitted: 'Uploaded · organisers checking', collected: 'Collected', verified: 'Verified · confirmed', redo: 'Asked to upload again' };
 const stTone: Record<string, string> = { '': 'text-slate-400', submitted: 'text-amber-700', collected: 'text-sky-700', verified: 'text-green-700', redo: 'text-red-600' };
 
 export default function Faculty() {
@@ -49,11 +49,6 @@ export default function Faculty() {
       </div>
     );
   }
-  const act = async (x: CRow, op: 'verify' | 'redo' | 'collect' | 'reset') => {
-    let note = ''; if (op === 'redo') { const n = prompt(`Ask ${x.name} to upload the form again. Reason:`, 'Please upload a clear photo of the fully signed form.'); if (n === null) return; note = n; }
-    setBusy(true); const r = await api({ action: 'facConsentUpdate', token, roll: x.roll, op, note }); setBusy(false);
-    if (!r.ok) { setMsg(r.error ?? 'Could not save'); return; } setMsg(`${{ verify: 'Verified', redo: 'Asked again', collect: 'Collected', reset: 'Status cleared' }[op]}: ${x.name}`); setSee(null); load();
-  };
   const forms = async (rolls?: string[]) => {
     setBusy(true); setMsg(''); const r = await api<{ name: string; data: string; count: number }>({ action: 'facConsentForms', token, rolls }); setBusy(false);
     if (!r.ok) { setMsg(r.error ?? 'Could not make the forms'); return; } savePdf(r.name, r.data); setMsg(`Downloaded ${r.count} filled-in form${r.count === 1 ? '' : 's'}.`);
@@ -94,8 +89,8 @@ export default function Faculty() {
               <button disabled={busy || !d.consent.length} onClick={() => forms()} className="flex items-center gap-1 rounded-lg border-2 border-ink bg-brand-yellow px-3 py-2 text-xs font-semibold disabled:opacity-50">{busy ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />} Print all forms ({d.consent.length})</button>
               <label className="relative"><Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" /><input className={inp + ' !w-56 pl-8'} placeholder="Name or roll number" value={q} onChange={(e) => setQ(e.target.value)} /></label>
             </div>
-            <p className="mt-1 text-xs text-slate-500">These are the students of your department who stay for the 24 hours (chosen by the organisers). Print their filled-in forms, give each student their form, and when the signed form comes back press Collected. After checking the parent’s signature and details, press Verify.</p>
-            <div className="mt-3 flex flex-wrap gap-2 text-xs">{[['all', `All (${d.consent.length})`], ['none', `Not collected (${n('')})`], ['collected', `Collected (${n('collected')})`], ['submitted', `Photo uploaded (${n('submitted')})`], ['verified', `Verified (${n('verified')})`]].map(([k, l]) =>
+            <p className="mt-1 text-xs text-slate-500">These are the students of your department who stay for the 24 hours (chosen by the organisers). Each student gets their form by email. When a student brings the form, please check the parent’s signature and details and <b>sign it as the department faculty coordinator</b>. The student then uploads the signed form, and the organisers verify it and confirm by email. You can see the status and the uploaded form here.</p>
+            <div className="mt-3 flex flex-wrap gap-2 text-xs">{[['all', `All (${d.consent.length})`], ['none', `Not uploaded (${n('')})`], ['submitted', `Uploaded (${n('submitted')})`], ['verified', `Verified (${n('verified')})`]].map(([k, l]) =>
               <button key={k} onClick={() => setF(k)} className={`rounded-full border-2 px-3 py-1 font-semibold ${f === k ? 'border-ink bg-brand-yellow' : 'border-ink/20'}`}>{l}</button>)}
               {msg && <span className="self-center font-semibold text-green-700">{msg}</span>}</div>
             <div className="mt-3 overflow-x-auto rounded-2xl border-2 border-ink bg-snow">
@@ -112,9 +107,6 @@ export default function Faculty() {
                       <td className="px-3 py-2"><div className="flex flex-wrap gap-1">
                         <button disabled={busy} onClick={() => forms([x.roll])} className="flex items-center gap-1 rounded-lg border-2 border-ink px-2 py-1 text-xs font-semibold disabled:opacity-50" title="Print this student's form"><Download size={12} /> Form</button>
                         {x.hasFile && <button onClick={() => setSee(x)} className="flex items-center gap-1 rounded-lg border-2 border-ink px-2 py-1 text-xs font-semibold"><Eye size={12} /> Photo</button>}
-                        {x.state !== 'collected' && x.state !== 'verified' && <button disabled={busy} onClick={() => act(x, 'collect')} className="rounded-lg border-2 border-ink bg-sky-100 px-2 py-1 text-xs font-semibold disabled:opacity-50">Collected</button>}
-                        {x.state !== 'verified' && <button disabled={busy} onClick={() => act(x, 'verify')} className="flex items-center gap-1 rounded-lg border-2 border-ink bg-brand-mint px-2 py-1 text-xs font-semibold disabled:opacity-50"><CheckCircle2 size={12} /> Verify</button>}
-                        {x.state && <button disabled={busy} onClick={() => act(x, 'reset')} className="rounded-lg border-2 border-ink/30 px-2 py-1 text-xs disabled:opacity-50" title="Clear the status">Undo</button>}
                       </div></td>
                     </tr>))}
                   {!cons.length && <tr><td colSpan={6} className="px-3 py-6 text-center text-slate-500">{d.consent.length ? 'Nothing here.' : 'No student of your department is in the 24-hour stay list yet.'}</td></tr>}
@@ -142,10 +134,7 @@ export default function Faculty() {
         </>}
       </main>
       {see && <FileModal title={`Consent form · ${see.name} (${see.roll})`} load={async () => { const r = await api<FileData>({ action: 'facConsentFile', token, roll: see.roll }); return r.ok ? r : null; }} onClose={() => setSee(null)}>
-        <div className="flex flex-wrap gap-2">
-          {see.state !== 'verified' && <button disabled={busy} onClick={() => act(see, 'verify')} className="flex items-center gap-1 rounded-lg border-2 border-ink bg-brand-mint px-3 py-1.5 text-sm font-semibold disabled:opacity-50"><CheckCircle2 size={14} /> Verify</button>}
-          <button disabled={busy} onClick={() => act(see, 'redo')} className="rounded-lg border-2 border-ink px-3 py-1.5 text-sm font-semibold disabled:opacity-50">Ask to upload again</button>
-        </div>
+        <p className="text-xs text-slate-500">The organisers verify this form and send the confirmation email.</p>
       </FileModal>}
     </div>
   );

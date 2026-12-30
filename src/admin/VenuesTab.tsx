@@ -1,4 +1,4 @@
-import { Building2, CheckCircle2, Download, Eye, Hash, KeyRound, Loader2, Plus, Printer, RefreshCw, Save, Shuffle, Trash2, UserPlus, X } from 'lucide-react';
+import { Building2, CheckCircle2, Download, Eye, Hash, KeyRound, Loader2, Mail, Plus, Printer, RefreshCw, Save, Shuffle, Trash2, UserPlus, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FileModal, type FileData } from '../components/FileView';
 import { askPassword } from '../lib/askPassword';
@@ -11,11 +11,11 @@ type Cfg = Record<string, unknown> & { settings?: Record<string, unknown> };
 type Lab = { name: string; cap: number; note: string; tables: number; seats: number; extra?: number };
 type Team = { teamId: string; team: string; size: number; paid: boolean; rank: number | null; score: number | null; lab: string; table: number; tableTo?: number; members?: { name: string; roll: string; branch: string }[] };
 type Fac = { username: string; name: string; dept: string; people: string; place: string; active: boolean };
-type CRow = { roll: string; name: string; dept: string; level: string; phone: string; stay?: boolean; type: string; parentName: string; relation: string; parentPhone: string; hostel: string; room: string; hostelFor: string; state: string; note: string; by: string; uploadedAt: string; hasFile: boolean };
+type CRow = { roll: string; name: string; dept: string; level: string; phone: string; stay?: boolean; email?: string; formMailedAt?: string; confirmMailedAt?: string; type: string; parentName: string; relation: string; parentPhone: string; hostel: string; room: string; hostelFor: string; state: string; note: string; by: string; uploadedAt: string; hasFile: boolean };
 
 const inp = 'w-full rounded-lg border border-white/15 bg-white/5 px-2 py-1.5 text-xs text-white placeholder:text-slate-500 focus:border-brand-cyan/70 focus:outline-none';
 const on = (v: unknown) => v === true || String(v) === 'true';
-const stName: Record<string, string> = { '': 'Not collected', submitted: 'Photo uploaded', collected: 'Collected', verified: 'Verified', redo: 'Asked again' };
+const stName: Record<string, string> = { '': 'Not uploaded', submitted: 'Uploaded · to check', collected: 'Collected', verified: 'Verified · confirmed', redo: 'Asked to upload again' };
 const stTone: Record<string, string> = { '': 'text-slate-400', submitted: 'text-amber-300', collected: 'text-sky-300', verified: 'text-brand-lime', redo: 'text-red-300' };
 
 const capOf = (l: Lab) => (l.tables || 0) * (l.seats || 4);
@@ -379,6 +379,7 @@ function FacultyLogins({ call, labs }: { call: Call; labs: Lab[] }) {
  */
 function CrewConsent({ call, saveKey }: { call: Call; saveKey: SaveKey }) {
   const [rows, setRows] = useState<CRow[] | null>(null); const [body, setBody] = useState(''); const [def, setDef] = useState(''); const [f, setF] = useState('all'); const [see, setSee] = useState<CRow | null>(null); const [msg, setMsg] = useState('');
+  const [mailOpen, setMailOpen] = useState(false); const [okFor, setOkFor] = useState<CRow | null>(null);
   const [stay, setStay] = useState<Record<string, boolean>>({}); const [dirty, setDirty] = useState(false); const [dept, setDept] = useState('All'); const [lvl, setLvl] = useState('All'); const [q, setQ] = useState(''); const [busy, setBusy] = useState('');
   const load = useCallback(async () => { const r = await call<{ rows: CRow[]; body: string; defaultBody: string }>({ action: 'crewConsentAdmin' }); if (r) { setRows(r.rows); setBody(r.body); setDef(r.defaultBody); const m: Record<string, boolean> = {}; r.rows.forEach((x) => { if (x.stay) m[x.roll] = true; }); setStay(m); setDirty(false); } }, [call]);
   useEffect(() => { load(); }, [load]);
@@ -399,7 +400,7 @@ function CrewConsent({ call, saveKey }: { call: Call; saveKey: SaveKey }) {
   return (
     <section>
       <p className="font-display text-lg font-semibold">Consent forms of the student crew</p>
-      <p className="mt-1 text-sm text-slate-400">Only the organisers, coordinators and volunteers who <b>stay for the 24 hours</b> need a consent form. Tick them below and press Save. Then download the filled-in forms (name, roll number, department and role are printed on each), give them out, and mark each signed form as Collected and then Verified. The faculty coordinators of each department see their ticked students at /faculty, can print the same forms and mark them too.</p>
+      <p className="mt-1 text-sm text-slate-400">Only the organisers, coordinators and volunteers who <b>stay for the 24 hours</b> need a consent form. <b>1.</b> Tick them and press Save ticks. <b>2.</b> Press <b>Email consent forms</b>: each student gets their own filled-in form as a PDF (you check the email first). <b>3.</b> The student gets it signed by the parent and by the faculty coordinator of their department, and uploads it at /crew. <b>4.</b> Open each upload, then press <b>Verify</b>: the student gets an email that their place is confirmed (you see it first). Email addresses come from Team &amp; faculty.</p>
       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
         <select className={inp + ' !w-auto !py-1.5'} value={dept} onChange={(e) => setDept(e.target.value)} aria-label="Department"><option value="All">All departments</option>{depts.map((d) => <option key={d}>{d}</option>)}</select>
         <select className={inp + ' !w-auto !py-1.5'} value={lvl} onChange={(e) => setLvl(e.target.value)} aria-label="Level"><option value="All">All levels</option>{levels.map((d) => <option key={d}>{d}</option>)}</select>
@@ -410,11 +411,13 @@ function CrewConsent({ call, saveKey }: { call: Call; saveKey: SaveKey }) {
         <span className="text-slate-400">Staying: <b className="text-white">{ticked.length}</b> of {rows?.length ?? 0}</span>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-        <span className="text-slate-400">Download filled-in forms (ticked students):</span>
+        <button onClick={() => { if (dirty) { setMsg('Save the ticks first.'); return; } setMailOpen(true); }} disabled={!ticked.length} className="btn-primary !py-1.5 text-xs disabled:opacity-40"><Mail size={12} /> Email consent forms</button>
+        <span className="text-slate-400">{ticked.filter((x) => x.formMailedAt).length} of {ticked.length} emailed · {ticked.filter((x) => !x.email).length} without email</span>
+        <span className="text-slate-400">· Download filled-in forms:</span>
         <button onClick={() => forms('All')} disabled={!!busy || !ticked.length} className="btn-ghost !px-3 !py-1.5 text-xs disabled:opacity-40">{busy === 'All' ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />} All ({ticked.length})</button>
         {depts.map((d) => { const n = ticked.filter((x) => x.dept === d).length; return n ? <button key={d} onClick={() => forms(d)} disabled={!!busy} className="btn-ghost !px-3 !py-1.5 text-xs disabled:opacity-40">{busy === d ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />} {d} ({n})</button> : null; })}
       </div>
-      <div className="mt-2 flex flex-wrap gap-3 text-xs">{[['all', `All ${rows?.length ?? 0}`], ['stay', `Staying ${ticked.length}`], ['nostay', `Not staying ${(rows?.length ?? 0) - ticked.length}`], ['none', `Not collected ${count('')}`], ['collected', `Collected ${count('collected')}`], ['submitted', `Photo uploaded ${count('submitted')}`], ['verified', `Verified ${count('verified')}`]].map(([k, l]) =>
+      <div className="mt-2 flex flex-wrap gap-3 text-xs">{[['all', `All ${rows?.length ?? 0}`], ['stay', `Staying ${ticked.length}`], ['nostay', `Not staying ${(rows?.length ?? 0) - ticked.length}`], ['none', `Not uploaded ${count('')}`], ['submitted', `To check ${count('submitted')}`], ['redo', `Asked again ${count('redo')}`], ['verified', `Verified ${count('verified')}`]].map(([k, l]) =>
         <button key={k} onClick={() => setF(k)} className={`rounded-full border px-3 py-1 ${f === k ? 'border-brand-cyan text-white' : 'border-white/15 text-slate-400'}`}>{l}</button>)}
         {msg && <span className="text-brand-lime">{msg}</span>}</div>
       <div className="mt-3 max-h-[480px] overflow-auto rounded-2xl border border-white/10">
@@ -424,7 +427,7 @@ function CrewConsent({ call, saveKey }: { call: Call; saveKey: SaveKey }) {
             {shown.map((x) => { const on = !!stay[x.roll]; return (
               <tr key={x.roll} className={on ? '' : 'opacity-60'}>
                 <td className="px-3 py-1.5"><input type="checkbox" checked={on} aria-label={`Stays 24 hours: ${x.name}`} onChange={(e) => { const v = e.target.checked; setStay((m) => { const n = { ...m }; if (v) n[x.roll] = true; else delete n[x.roll]; return n; }); setDirty(true); }} /></td>
-                <td className="px-3 py-1.5"><b>{x.name}</b><div className="font-mono text-[11px] text-slate-400">{x.roll} · {x.dept}</div></td>
+                <td className="px-3 py-1.5"><b>{x.name}</b><div className="font-mono text-[11px] text-slate-400">{x.roll} · {x.dept}</div><div className={`text-[11px] ${x.email ? 'text-slate-400' : 'text-amber-300'}`}>{x.email || 'no email in Team & faculty'}{on && x.formMailedAt ? ' · form emailed' : ''}</div></td>
                 <td className="px-3 py-1.5 text-xs">{x.level}</td>
                 <td className="px-3 py-1.5 text-xs">{x.parentName ? <>{x.parentName} ({x.relation})<div className="font-mono">{x.parentPhone}</div></> : '—'}</td>
                 <td className="px-3 py-1.5 text-xs">{x.type === 'hostel' ? `Hosteller (${x.hostelFor}) · ${x.hostel} ${x.room}` : x.type === 'day' ? 'Day scholar' : '—'}</td>
@@ -432,8 +435,8 @@ function CrewConsent({ call, saveKey }: { call: Call; saveKey: SaveKey }) {
                 <td className="px-3 py-1.5 text-xs">{on && x.stay && <div className="flex flex-wrap gap-1">
                   <button onClick={() => forms('one', [x.roll])} disabled={!!busy} className="rounded border border-white/15 px-1.5 py-0.5" title="Download this student's filled-in form"><Download size={11} /></button>
                   {x.hasFile && <button onClick={() => setSee(x)} className="rounded border border-white/15 px-1.5 py-0.5" title="View uploaded photo"><Eye size={11} /></button>}
-                  {x.state !== 'collected' && x.state !== 'verified' && <button onClick={() => act(x, 'collect')} className="rounded border border-white/15 px-1.5 py-0.5 text-sky-300">Collected</button>}
-                  {x.state !== 'verified' && <button onClick={() => act(x, 'verify')} className="rounded border border-white/15 px-1.5 py-0.5 text-brand-lime" title="Verify"><CheckCircle2 size={11} /></button>}
+                  {x.hasFile && x.state !== 'verified' && <button onClick={() => setOkFor(x)} className="rounded border border-white/15 px-1.5 py-0.5 text-brand-lime" title="Verify and confirm"><CheckCircle2 size={11} /> Verify</button>}
+                  {x.hasFile && x.state === 'submitted' && <button onClick={() => act(x, 'redo')} className="rounded border border-white/15 px-1.5 py-0.5 text-red-300">Ask again</button>}
                   {x.state && <button onClick={() => act(x, 'reset')} className="rounded border border-white/15 px-1.5 py-0.5 text-slate-400" title="Clear the status">Undo</button>}</div>}
                   {on && !x.stay && <span className="text-amber-300">Save ticks</span>}</td>
               </tr>); })}
@@ -451,8 +454,73 @@ function CrewConsent({ call, saveKey }: { call: Call; saveKey: SaveKey }) {
           <button onClick={preview} className="btn-ghost !py-1.5 text-xs"><Eye size={12} /> Preview</button>
         </div>
       </details>
+      {mailOpen && <CrewMailModal call={call} onClose={(m) => { setMailOpen(false); if (m) { setMsg(m); load(); } }} />}
+      {okFor && <CrewConfirmModal call={call} row={okFor} onClose={(m) => { setOkFor(null); if (m) { setMsg(m); load(); } }} />}
       {see && <FileModal title={`Crew consent · ${see.name} (${see.roll})`} load={async () => (await call<FileData>({ action: 'crewConsentAdminFile', roll: see.roll })) as FileData | null} onClose={() => setSee(null)} />}
     </section>
   );
 }
 
+
+/** Admin checks the consent-form email (with its PDF) before it goes to the ticked crew members. */
+function CrewMailModal({ call, onClose }: { call: Call; onClose: (msg?: string) => void }) {
+  type L = { roll: string; name: string; dept: string; email: string; mailed: string };
+  const [again, setAgain] = useState(false); const [roll, setRoll] = useState(''); const [busy, setBusy] = useState(false);
+  const [pv, setPv] = useState<{ list: L[]; roll: string; to: string; subject: string; attachment: string; html: string } | null>(null); const [err, setErr] = useState('');
+  useEffect(() => { setErr(''); call<{ list: L[]; roll: string; to: string; subject: string; attachment: string; html: string }>({ action: 'crewFormMail', preview: true, again, roll }).then((r) => { if (r) setPv(r); else setPv(null); }); }, [again, roll]); // eslint-disable-line react-hooks/exhaustive-deps
+  const withMail = (pv?.list ?? []).filter((x) => x.email);
+  const send = async () => {
+    setBusy(true); const r = await call<{ sent: number; noEmail: string[]; failed: string[]; left: number }>({ action: 'crewFormMail', again }); setBusy(false);
+    if (!r) { setErr('Could not send.'); return; }
+    onClose(`Consent forms emailed to ${r.sent} student${r.sent === 1 ? '' : 's'}.${r.noEmail.length ? ` No email for: ${r.noEmail.join(', ')}.` : ''}${r.failed.length ? ` Not sent: ${r.failed.join(', ')}.` : ''}${r.left ? ` ${r.left} still to send: press Email consent forms again.` : ''}`);
+  };
+  return (
+    <div className="fixed inset-0 z-[80] grid place-items-center bg-black/70 p-3" role="dialog" aria-modal="true">
+      <div className="max-h-[94vh] w-full max-w-5xl overflow-auto rounded-2xl border border-white/15 bg-navy-900 p-5">
+        <div className="flex items-start justify-between gap-3"><div><h3 className="font-display text-xl font-bold">Check the consent-form email before sending</h3>
+          <p className="mt-1 text-sm text-slate-400">Each student gets this email with their own filled-in form attached. Click a name to see their email.</p></div>
+          <button onClick={() => onClose()} className="btn-ghost !p-2" aria-label="Close"><X size={16} /></button></div>
+        <label className="mt-3 flex items-center gap-2 text-xs"><input type="checkbox" checked={again} onChange={(e) => { setAgain(e.target.checked); setRoll(''); }} /> also send again to students who already got it</label>
+        {err && <p className="mt-2 text-sm text-red-300">{err}</p>}
+        {!pv ? <p className="mt-6 text-sm text-slate-400">Nobody is waiting for this email. Tick “also send again” to send it again.</p> : (
+          <div className="mt-3 grid gap-4 md:grid-cols-[300px_1fr]">
+            <div className="max-h-[60vh] overflow-auto rounded-xl border border-white/10">
+              {pv.list.map((x) => <button key={x.roll} onClick={() => setRoll(x.roll)} className={`block w-full border-b border-white/5 px-3 py-2 text-left text-xs ${x.roll === pv.roll ? 'bg-brand-cyan/10' : ''}`}><b>{x.name}</b> <span className="text-slate-400">{x.roll} · {x.dept}</span><div className={x.email ? 'text-slate-400' : 'text-amber-300'}>{x.email || 'no email: will be skipped'}{x.mailed ? ' · sent before' : ''}</div></button>)}
+            </div>
+            <div className="rounded-xl border border-white/10 p-3 text-xs">
+              <p><span className="text-slate-400">To:</span> {pv.to}</p><p className="mt-1"><span className="text-slate-400">Subject:</span> {pv.subject}</p><p className="mt-1"><span className="text-slate-400">Attachment:</span> {pv.attachment} (filled-in form)</p>
+              <iframe title="Email preview" srcDoc={pv.html} className="mt-2 h-[420px] w-full rounded-lg bg-white" />
+            </div>
+          </div>)}
+        <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+          <button onClick={() => onClose()} className="btn-ghost !py-2 text-sm">Cancel</button>
+          <button onClick={send} disabled={busy || !withMail.length} className="btn-primary !py-2 text-sm disabled:opacity-40">{busy ? <Loader2 size={14} className="animate-spin" /> : <Mail size={14} />} Send to {withMail.length} student{withMail.length === 1 ? '' : 's'}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Admin verifies an uploaded form and, after seeing it, sends the "place confirmed" email. */
+function CrewConfirmModal({ call, row, onClose }: { call: Call; row: CRow; onClose: (msg?: string) => void }) {
+  const [pv, setPv] = useState<{ to: string; subject: string; html: string } | null>(null); const [busy, setBusy] = useState(false);
+  useEffect(() => { call<{ to: string; subject: string; html: string }>({ action: 'crewConfirm', roll: row.roll, preview: true }).then((r) => { if (r) setPv(r); else onClose(); }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const go = async (send: boolean) => { setBusy(true); const r = await call<{ mailed: boolean; noEmail: boolean }>({ action: 'crewConfirm', roll: row.roll, send }); setBusy(false);
+    if (r) onClose(`Verified: ${row.name}.${send ? (r.mailed ? ' Confirmation email sent.' : r.noEmail ? ' No email on file, so no email was sent.' : ' The email could not be sent.') : ''}`); };
+  return (
+    <div className="fixed inset-0 z-[80] grid place-items-center bg-black/70 p-3" role="dialog" aria-modal="true">
+      <div className="max-h-[94vh] w-full max-w-2xl overflow-auto rounded-2xl border border-white/15 bg-navy-900 p-5">
+        <div className="flex items-start justify-between gap-3"><div><h3 className="font-display text-xl font-bold">Verify {row.name}</h3>
+          <p className="mt-1 text-sm text-slate-400">Check the uploaded form has the parent’s and the faculty coordinator’s signatures. This email goes to the student when you verify.</p></div>
+          <button onClick={() => onClose()} className="btn-ghost !p-2" aria-label="Close"><X size={16} /></button></div>
+        {!pv ? <Loader2 size={18} className="mt-4 animate-spin" /> : <div className="mt-3 text-xs"><p><span className="text-slate-400">To:</span> {pv.to}</p><p className="mt-1"><span className="text-slate-400">Subject:</span> {pv.subject}</p>
+          <iframe title="Email preview" srcDoc={pv.html} className="mt-2 h-[320px] w-full rounded-lg bg-white" /></div>}
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
+          <button onClick={() => onClose()} className="btn-ghost !py-2 text-sm">Cancel</button>
+          <button onClick={() => go(false)} disabled={busy || !pv} className="btn-ghost !py-2 text-sm disabled:opacity-40">Verify without email</button>
+          <button onClick={() => go(true)} disabled={busy || !pv || !row.email} className="btn-primary !py-2 text-sm disabled:opacity-40">{busy ? <Loader2 size={14} className="animate-spin" /> : <Mail size={14} />} Verify and send email</button>
+        </div>
+      </div>
+    </div>
+  );
+}

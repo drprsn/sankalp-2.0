@@ -18,7 +18,7 @@ type LabSum = { name: string; cap: number; note: string; teams: number; students
 type Data = { me: Me; notice: string; people: P[]; teams: Team[] | null; parents?: Parent[] | null; consent?: Consent | null; labs?: LabSum[] | null; moves?: Moves | null };
 const toB64 = (f: File) => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] ?? ''); r.onerror = rej; r.readAsDataURL(f); });
 
-/** The crew member's own consent form: download, parent details, upload the signed copy. Faculty coordinators verify it. */
+/** The crew member's own consent form: parent details and the signed copy (required). The organisers verify it and email the confirmation. */
 function CrewConsent({ c, token, onSaved }: { c: Consent; token: string; onSaved: () => void }) {
   const [type, setType] = useState(c.type); const [hf, setHf] = useState(c.hostelFor); const [hostel, setHostel] = useState(c.hostel); const [room, setRoom] = useState(c.room);
   const [pn, setPn] = useState(c.parentName); const [rel, setRel] = useState(c.relation || 'Father'); const [ph, setPh] = useState(c.parentPhone); const [file, setFile] = useState<File | null>(null);
@@ -26,18 +26,19 @@ function CrewConsent({ c, token, onSaved }: { c: Consent; token: string; onSaved
   const done = c.state === 'verified';
   const submit = async () => {
     setErr(''); setMsg(''); if (file && file.size > 5 * 1048576) { setErr('The file is larger than 5 MB.'); return; }
+    if (!file && (!c.state || c.state === 'redo')) { setErr('Please choose the photo or scan of your signed form.'); return; }
     setBusy('up'); const f = file ? { name: file.name, type: file.type, data: await toB64(file) } : null;
     const r = await api({ action: 'crewConsentSubmit', token, type, hostelFor: hf, hostel, room, parentName: pn, relation: rel, parentPhone: ph, file: f }); setBusy('');
-    if (!r.ok) { setErr(r.error ?? 'Could not save'); return; } setMsg('Saved. Thank you.'); setFile(null); onSaved();
+    if (!r.ok) { setErr(r.error ?? 'Could not save'); return; } setMsg('Uploaded. The organisers will check it and you will get an email once your place is confirmed.'); setFile(null); onSaved();
   };
   const tone = done ? 'bg-green-100 text-green-800' : c.state === 'collected' ? 'bg-sky-100 text-sky-800' : c.state === 'submitted' ? 'bg-amber-100 text-amber-900' : c.state === 'redo' ? 'bg-red-100 text-red-700' : 'bg-[#E2E8F0] text-[#334155]';
   return (
     <div className="mt-8 rounded-3xl border-[3px] border-ink bg-snow p-6 shadow-[6px_6px_0_#0B1D30]">
       <div className="flex flex-wrap items-center gap-2">
         <p className="mr-auto flex items-center gap-2 font-head text-xl font-bold"><FileSignature size={20} /> Your consent form</p>
-        <span className={`rounded-full px-3 py-1 text-xs font-semibold ${tone}`}>{done ? 'Verified by faculty' : c.state === 'collected' ? 'Signed form received' : c.state === 'submitted' ? 'Photo uploaded' : c.state === 'redo' ? 'Please upload again' : 'Signed form not received yet'}</span>
+        <span className={`rounded-full px-3 py-1 text-xs font-semibold ${tone}`}>{done ? 'Verified · place confirmed' : c.state === 'collected' ? 'Signed form received' : c.state === 'submitted' ? 'Uploaded · being checked' : c.state === 'redo' ? 'Please upload again' : 'Signed form not uploaded yet'}</span>
       </div>
-      <p className="mt-2 text-sm text-slate-600">You are in the list of crew members staying on the campus for the 24 hours, so you need a consent form signed by your parent / guardian. The faculty coordinator of your department will give you the form, already filled with your details. Get it signed and hand it back to them.{c.due ? ` Last date: ${new Date(c.due).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}.` : ''} Please also fill in your parent’s details below (a photo of the signed form is optional).</p>
+      <p className="mt-2 text-sm text-slate-600">You are in the list of crew members staying on the campus for the 24 hours. Your consent form, with your details filled in, has been emailed to you. Get it signed by your <b>parent / guardian</b> and by the <b>faculty coordinator of your department</b>, then upload a clear photo or scan of the signed form here.{c.due ? ` Last date: ${new Date(c.due).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}.` : ''} The organisers check every form, and you get an email once your place in the 24-hour team is confirmed.</p>
       {c.state === 'redo' && c.note && <p className="mt-2 rounded-xl border-2 border-red-300 bg-red-50 p-3 text-sm text-red-700">{c.note}</p>}
       {!done && <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <div className="flex gap-2 sm:col-span-2">{[['day', 'Day scholar'], ['hostel', 'Hosteller']].map(([k, l]) => <button key={k} onClick={() => setType(k)} className={`rounded-xl border-2 px-4 py-2 text-sm font-semibold ${type === k ? 'border-ink bg-brand-yellow' : 'border-ink/20'}`}>{l}</button>)}</div>
@@ -49,9 +50,9 @@ function CrewConsent({ c, token, onSaved }: { c: Consent; token: string; onSaved
         <input className={inp} placeholder="Parent / guardian name" value={pn} onChange={(e) => setPn(e.target.value)} />
         <div className="flex gap-2"><select className={inp + ' !w-auto'} value={rel} onChange={(e) => setRel(e.target.value)} aria-label="Relation">{['Father', 'Mother', 'Guardian'].map((x) => <option key={x}>{x}</option>)}</select>
           <input className={inp} placeholder="Parent mobile (10 digits)" inputMode="numeric" value={ph} onChange={(e) => setPh(e.target.value.replace(/\D/g, '').slice(0, 10))} /></div>
-        <label className="flex cursor-pointer items-center gap-2 rounded-xl border-2 border-dashed border-ink/30 px-3 py-2 text-sm sm:col-span-2"><Upload size={14} /> {file ? file.name : c.state ? 'Choose a new photo / scan (optional, your earlier file is kept)' : 'Photo or scan of the signed form (image or PDF, max 5 MB)'}
+        <label className="flex cursor-pointer items-center gap-2 rounded-xl border-2 border-dashed border-ink/30 px-3 py-2 text-sm sm:col-span-2"><Upload size={14} /> {file ? file.name : c.state && c.state !== 'redo' ? 'Choose a new photo / scan only if needed (your earlier file is kept)' : 'Photo or scan of the signed form, required (image or PDF, max 5 MB)'}
           <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
-        <button onClick={submit} disabled={!!busy || !type} className="btn-primary !py-2 text-sm disabled:opacity-50 sm:col-span-2 sm:justify-self-start">{busy === 'up' ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />} Save</button>
+        <button onClick={submit} disabled={!!busy || !type} className="btn-primary !py-2 text-sm disabled:opacity-50 sm:col-span-2 sm:justify-self-start">{busy === 'up' ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />} Upload and save</button>
       </div>}
       {err && <p className="mt-3 text-sm font-semibold text-red-600">{err}</p>}
       {msg && <p className="mt-3 text-sm font-semibold text-green-700">{msg}</p>}
