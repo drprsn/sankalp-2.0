@@ -456,7 +456,7 @@ const GROUPS: { title: string; fields: FieldDef[] }[] = [
   ] },
   { title: 'Dates and times (IST)', fields: [
     { k: 'registrationOpens', l: 'Registration opens', type: 'datetime' }, { k: 'registrationCloses', l: 'Registration closes (extend any time)', type: 'datetime' },
-    { k: 'resultsPublishAt', l: 'Shortlist shown from', type: 'datetime' }, { k: 'dayRevealAt', l: 'Event-day problems open in team dashboards at', type: 'datetime' }, { k: 'dashCodeValidUntil', l: 'Team dashboard codes work until (leaders stay logged in until then; empty = 9 Jan 2027, 2:30 PM)', type: 'datetime' }, { k: 'daySelectMinutes', l: 'Minutes to choose the event-day problem (e.g. 30 or 60)', type: 'number' },
+    { k: 'resultsPublishAt', l: 'Shortlist shown from', type: 'datetime' }, { k: 'dayShowAt', l: 'Event-day problems can be READ in team dashboards from (optional, earlier; choosing still opens at the next time)', type: 'datetime' }, { k: 'dayRevealAt', l: 'Event-day problem choosing opens in team dashboards at', type: 'datetime' }, { k: 'dashCodeValidUntil', l: 'Team dashboard codes work until (leaders stay logged in until then; empty = 9 Jan 2027, 2:30 PM)', type: 'datetime' }, { k: 'daySelectMinutes', l: 'Minutes to choose the event-day problem (e.g. 30 or 60)', type: 'number' },
     { k: 'start', l: 'Hackathon starts (hour 0)', type: 'datetime' }, { k: 'end', l: 'Code freeze (hour 24)', type: 'datetime' },
     { k: 'changeRequestsCloseAt', l: 'Change requests close', type: 'datetime' },
     { k: 'waitlistClosesAt', l: 'Home countdown: "Waitlist payment closes in" ends at (after this it counts down to the hackathon start)', type: 'datetime' },
@@ -1146,9 +1146,9 @@ function DashTest({ call, teams, cfg, saveSettings }: { call: Call; teams: { tea
 }
 
 function ProgressTab({ call, saveKey, cfg, saveSettings }: { call: Call; saveKey: SaveKey; cfg: Cfg; saveSettings: (s: Record<string, unknown>) => Promise<void> }) {
-  const [cps, setCps] = useState<CP[]>([]); const [teams, setTeams] = useState<PTeam[]>([]); const [note, setNote] = useState('');
+  const [cps, setCps] = useState<CP[]>([]); const [defs, setDefs] = useState<CP[] | null>(null); const [savedCps, setSavedCps] = useState(false); const [teams, setTeams] = useState<PTeam[]>([]); const [note, setNote] = useState('');
   const [rows, setRows] = useState<PRow[]>([]); const [open, setOpen] = useState(''); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
-  const load = useCallback(async () => { setBusy(true); const r = await call<{ checkpoints: CP[]; teams: typeof teams; rows: PRow[] }>({ action: 'listProgress' }); if (r) { setCps(r.checkpoints); setTeams(r.teams); setRows(r.rows); } setBusy(false); }, [call]);
+  const load = useCallback(async () => { setBusy(true); const r = await call<{ checkpoints: CP[]; defaults?: CP[]; saved?: boolean; teams: typeof teams; rows: PRow[] }>({ action: 'listProgress' }); if (r) { setCps(r.checkpoints); setDefs(r.defaults ?? null); setSavedCps(!!r.saved); setTeams(r.teams); setRows(r.rows); } setBusy(false); }, [call]);
   useEffect(() => { load(); }, [load]);
   const get = (t: string, c: string) => rows.find((x) => x.teamId === t && x.checkpoint === c);
   const setCp = (i: number, p: Partial<CP>) => setCps((l) => l.map((c, k) => (k === i ? { ...c, ...p } : c)));
@@ -1193,6 +1193,7 @@ function ProgressTab({ call, saveKey, cfg, saveSettings }: { call: Call; saveKey
         <div className="mt-3 flex gap-2">
           <button onClick={() => setCps([...cps.filter((c) => !c.final), { id: 'c' + Date.now().toString(36), title: 'New checkpoint', opensAt: '2027-01-08T14:00:00+05:30', dueAt: '2027-01-08T16:00:00+05:30' }, ...cps.filter((c) => c.final)])} className="btn-ghost !py-2"><Plus size={14} /> Add checkpoint</button>
           <button onClick={async () => { if (await saveKey('checkpoints', cps)) setMsg('Checkpoints saved.'); }} className="btn-primary !py-2"><Save size={14} /> Save checkpoints</button>
+          {defs && savedCps && <button onClick={() => { setCps(defs); setMsg('Default times of the current schedule loaded. Check them, then press Save checkpoints.'); }} className="btn-ghost !py-2" title="Round 2A 6 PM, Round 2B 11:30 PM, code freeze 2 PM">Load times of the current schedule</button>}
           {msg && <span className="self-center text-sm text-brand-lime">{msg}</span>}
         </div>
       </div>

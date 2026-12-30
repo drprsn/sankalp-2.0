@@ -50,9 +50,9 @@ const DEFAULT_CRITERIA = {
 };
 const EVENT_ROUNDS = ['day1', 'day2', 'final'];
 const DEFAULT_CHECKPOINTS = [
-  { id: 'c1', title: 'Problem map and plan (before Round 1)', opensAt: '2027-01-08T14:00:00+05:30', dueAt: '2027-01-08T16:45:00+05:30' },
-  { id: 'c2', title: 'Evening progress', opensAt: '2027-01-08T18:30:00+05:30', dueAt: '2027-01-08T21:00:00+05:30' },
-  { id: 'c3', title: 'Pre-midnight build (before Round 2)', opensAt: '2027-01-08T21:00:00+05:30', dueAt: '2027-01-08T23:15:00+05:30' },
+  { id: 'c1', title: 'Problem map and plan (before Round 2A)', opensAt: '2027-01-08T14:50:00+05:30', dueAt: '2027-01-08T17:45:00+05:30' },
+  { id: 'c2', title: 'Evening progress (after Round 2A)', opensAt: '2027-01-08T20:00:00+05:30', dueAt: '2027-01-08T21:45:00+05:30' },
+  { id: 'c3', title: 'Pre-midnight build (before Round 2B)', opensAt: '2027-01-08T21:45:00+05:30', dueAt: '2027-01-08T23:15:00+05:30' },
   { id: 'c4', title: 'Early-morning progress', opensAt: '2027-01-09T01:30:00+05:30', dueAt: '2027-01-09T06:00:00+05:30' },
   { id: 'c5', title: 'Morning progress', opensAt: '2027-01-09T06:00:00+05:30', dueAt: '2027-01-09T11:00:00+05:30' },
   { id: 'final', title: 'Final code push (GitHub link)', opensAt: '2027-01-09T10:00:00+05:30', dueAt: '2027-01-09T14:15:00+05:30', final: true },
@@ -2197,7 +2197,7 @@ function listProgress_() {
   const rows = table_(SH.PROG, PROG_HEADERS).map((x) => { let d = {}; try { d = JSON.parse(x['Data (JSON)']); } catch (e) { /* skip */ } return { teamId: x['Team ID'], checkpoint: x['Checkpoint'], data: d, updated: x['Updated'] }; });
   const over = getConfig_().finalOverride || [];
   const teams = regs_().filter((r) => r['Status'] === 'Shortlisted').map((r) => ({ teamId: r['Team ID'], team: r['Team name'], problemId: r['Problem ID'], leader: leaderEmail_(r)[0] || '', hasCode: !!r['Dashboard code'], github: ghOf_(r), override: over.indexOf(r['Team ID']) >= 0, event: dayOf_(r) }));
-  return { ok: true, checkpoints: checkpoints_(), teams, rows };
+  return { ok: true, checkpoints: checkpoints_(), defaults: DEFAULT_CHECKPOINTS, saved: !!getConfig_().checkpoints, teams, rows };
 }
 
 /* ======================================================== EVENT-DAY PROBLEM STATEMENTS (team dashboard only)
@@ -2214,22 +2214,25 @@ const dayList_ = () => { const l = getConfig_().dayProblems; return Array.isArra
 function dayWindow_(s) {
   s = s || settings_(); const at = ms_(s.dayRevealAt || DAY_REVEAL_DEFAULT, Infinity);
   const mins = Math.max(5, Math.min(600, Number(s.daySelectMinutes) || 60));
-  return { revealAt: at, endsAt: at + mins * 60000, minutes: mins };
+  // optional: teams may READ the problems earlier (setting dayShowAt); choosing still opens only at dayRevealAt
+  const show = Math.min(at, ms_(s.dayShowAt || '', at));
+  return { revealAt: at, endsAt: at + mins * 60000, minutes: mins, showAt: show };
 }
 const iso_ = (t) => (isFinite(t) ? new Date(t).toISOString() : '');
 const dayMine_ = (r) => (r._test ? (JSON.parse(CacheService.getScriptCache().get('daytest_' + r['Team ID']) || '{}') || {}) : dayOf_(r));
 function dayView_(r) {
   const w = dayWindow_(); const t = now_(); const mine = dayMine_(r); const list = dayList_();
-  const res = { revealAt: iso_(w.revealAt), endsAt: iso_(w.endsAt), minutes: w.minutes, revealed: t >= w.revealAt, open: t >= w.revealAt && t <= w.endsAt, chosen: null, problems: null, count: list.length };
+  const res = { revealAt: iso_(w.revealAt), endsAt: iso_(w.endsAt), showAt: iso_(w.showAt), minutes: w.minutes, revealed: t >= w.revealAt, open: t >= w.revealAt && t <= w.endsAt,
+    preview: t >= w.showAt && t < w.revealAt, chosen: null, problems: null, count: list.length };
   if (mine.id) res.chosen = Object.assign({}, list.find((p) => p.id === mine.id) || { id: mine.id, title: mine.title, track: mine.track }, { at: mine.at, by: mine.by });
-  else if (res.revealed) res.problems = list; // all departments; any team may pick any one
+  else if (t >= w.showAt) res.problems = list; // all departments; any team may pick any one (from revealAt)
   return res;
 }
 /** Team leader picks one problem. Final: no change after this (only the admin can change it). */
 function teamPickProblem_(b) {
   let r; try { r = team_(b.token); } catch (e) { return { ok: false, error: e.message }; }
   const w = dayWindow_(); const t = now_();
-  if (t < w.revealAt) return { ok: false, error: 'Problem statements are not revealed yet.' };
+  if (t < w.revealAt) return { ok: false, error: 'Choosing opens on ' + fmtIst_(iso_(w.revealAt)) + '. You can read the problems till then.' };
   if (dayMine_(r).id) return { ok: false, error: 'Your team has already chosen a problem. It is locked and cannot be changed.' };
   if (t > w.endsAt) return { ok: false, error: 'The time to choose a problem is over. Please contact the organisers at the help desk.' };
   const p = dayList_().find((x) => x.id === String(b.problemId || ''));

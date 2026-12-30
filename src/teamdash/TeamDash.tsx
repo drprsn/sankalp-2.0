@@ -7,7 +7,7 @@ type CP = { id: string; title: string; opensAt: string; dueAt: string; final?: b
 type Upd = { data: Record<string, string | number>; updated: string };
 type GH = { status?: string; message?: string; pushedAt?: string; afterFreeze?: boolean; repo?: string };
 export type DayProblem = { id: string; track?: string; title?: string; theme?: string; summary?: string; problem?: string; expected?: string[] | string; at?: string; by?: string };
-type Day = { revealAt: string; endsAt: string; minutes: number; revealed: boolean; open: boolean; chosen: DayProblem | null; problems: DayProblem[] | null; count: number };
+type Day = { revealAt: string; endsAt: string; showAt?: string; preview?: boolean; minutes: number; revealed: boolean; open: boolean; chosen: DayProblem | null; problems: DayProblem[] | null; count: number };
 type Alert = { id: string; at: string; text: string; level: 'info' | 'urgent' };
 type Data = { now: string; test?: boolean; team: { teamId: string; name: string; problemId: string; members: string[] }; checkpoints: CP[]; updates: Record<string, Upd>; github?: GH; finalOpen?: boolean; day?: Day; alerts?: Alert[] };
 const inp = 'w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-brand-cyan/70 focus:outline-none';
@@ -71,7 +71,8 @@ function EventProblem({ day, now, token, onPicked, test }: { day: Day; now: numb
       <p className="mt-4 text-xs text-slate-500">The problem cannot be changed. Post your progress at each checkpoint below.</p>
     </div>
   );
-  if (!revealed) return (
+  const preview = !revealed && !!day.problems; // read-only before choosing opens
+  if (!revealed && !preview) return (
     <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 text-center">
       <Lock className="mx-auto text-slate-400" />
       <p className="mt-2 font-display text-lg font-semibold">Event-day problem statements are locked</p>
@@ -81,7 +82,7 @@ function EventProblem({ day, now, token, onPicked, test }: { day: Day; now: numb
   );
   const list = (day.problems ?? []).filter((p) => (track === 'All' || p.track === track) && (!q || `${p.id} ${p.title} ${p.summary} ${p.theme} ${p.track}`.toLowerCase().includes(q.toLowerCase())));
   const tracks = ['All', ...new Set((day.problems ?? []).map((p) => p.track || '').filter(Boolean))];
-  const closed = !day.open || timeLeft <= 0;
+  const closed = !preview && (!day.open || timeLeft <= 0);
   const confirm = async () => {
     if (!pick) return; setBusy(true); setErr('');
     const r = await api({ action: 'teamPickProblem', token, problemId: pick.id, confirm: true });
@@ -92,12 +93,14 @@ function EventProblem({ day, now, token, onPicked, test }: { day: Day; now: numb
     <div className="rounded-2xl border-2 border-brand-yellow/70 bg-brand-yellow/[0.07] p-5">
       <div className="flex flex-wrap items-center gap-3">
         <Target size={20} className="text-brand-yellow" />
-        <p className="font-display text-xl font-bold">Choose your event-day problem</p>
+        <p className="font-display text-xl font-bold">{preview ? 'Event-day problem statements' : 'Choose your event-day problem'}</p>
+        {preview ? <span className="ml-auto flex items-center gap-2 rounded-xl bg-white/10 px-3 py-1.5 text-white"><Clock size={16} /> Choosing opens in <Countdown to={day.revealAt} now={now} /></span> : (
         <span className={`ml-auto flex items-center gap-2 rounded-xl px-3 py-1.5 ${closed ? 'bg-red-400/15 text-red-300' : timeLeft < 5 * 60000 ? 'bg-red-400/15 text-red-200' : 'bg-white/10 text-white'}`}>
           <Clock size={16} /> {closed ? 'Time over' : <>Time left <Countdown to={day.endsAt} now={now} /></>}
-        </span>
+        </span>)}
       </div>
       <p className="mt-2 text-sm text-slate-300">All {day.problems?.length ?? 0} problems, from every department, are shown here. Your team can pick <b className="text-white">any one</b>, whatever your branch. <b className="text-white">Strictly no change after you confirm</b>: the other problems disappear and your dashboard shows only your problem.</p>
+      {preview && <p className="mt-2 rounded-xl border border-brand-cyan/40 bg-brand-cyan/10 px-3 py-2 text-sm text-slate-200">Read the problems now and discuss them with your team. <b className="text-white">Choosing opens on {fmt(day.revealAt)}</b> and you get <b className="text-white">{day.minutes} minutes</b> to pick one. The choice is final.</p>}
       {test && <p className="mt-2 rounded-lg bg-white/10 px-3 py-1.5 text-xs text-amber-200">Test access: a choice made here is not saved to the team’s record.</p>}
       {closed ? <p className="mt-4 rounded-xl border border-red-300/40 bg-red-400/10 p-3 text-sm text-red-200">The time to choose is over and your team has not chosen a problem. Please go to the help desk now; the organisers will assign one.</p> : (
         <>
@@ -116,7 +119,7 @@ function EventProblem({ day, now, token, onPicked, test }: { day: Day; now: numb
                 {open === p.id && (
                   <div className="border-t border-white/10 px-4 py-3">
                     <ProblemDetail p={p} />
-                    <button onClick={() => { setPick(p); setSure(false); setErr(''); }} className="btn-primary mt-4 !py-2"><Target size={14} /> Choose this problem</button>
+                    {preview ? <p className="mt-4 text-xs text-slate-400">The “Choose” button appears here on {fmt(day.revealAt)}.</p> : <button onClick={() => { setPick(p); setSure(false); setErr(''); }} className="btn-primary mt-4 !py-2"><Target size={14} /> Choose this problem</button>}
                   </div>
                 )}
               </div>

@@ -234,7 +234,7 @@ export const RULE_GROUPS: { title: string; icon: string; points: string[] }[] = 
     title: 'Building during the 24 hours',
     icon: 'code',
     points: [
-      'Original problem statements are released only on the event day (8 Jan, 1:40 PM) — the same number for every department. Each team picks one and cannot change it.',
+      'Original problem statements are released only on the event day (8 Jan, 2:00 PM) — the same number for every department. Each team picks one and cannot change it.',
       'All code must be written during the 24 hours. The Round 1 project, past projects and pre-built systems are not allowed.',
       'Any language or framework is allowed. Open-source libraries are allowed with credit.',
       'Vibe coding is allowed: AI tools (Copilot, Claude, ChatGPT, Cursor and others) are welcome, but every member must understand and be able to explain the work. Judges may ask you to walk through or change the working code.',
@@ -298,7 +298,7 @@ export const FAQ: { q: string; a: string; tag: string }[] = [
   { tag: 'Registration', q: 'What proof is needed?', a: 'The roll number and a photo of the college ID card for every member. The Team ID (like SANKALP214) is emailed to all members after registration.' },
   { tag: 'Round 1', q: 'Do we choose the Round 1 problem from the list?', a: 'Yes. Choose one of the screening problem statements in the Problems section and write its ID (for example SK-CSE-01) on slide 2 of the official PPT template.' },
   { tag: 'Round 1', q: 'Does Round 1 need a working project?', a: 'No. Round 1 needs no coding at all. Each screening problem joins a department’s field with technology; explain your solution idea, approach and plan in the 7-slide template. Screenshots or links are optional. You may take help from a faculty mentor of any department, but it is not mandatory.' },
-  { tag: 'Event day', q: 'Will the event-day problem be the same as our Round 1 problem?', a: 'No. Original problem statements are revealed only on 8 January at 1:40 PM, with the same number for every department. Each team picks one fresh problem.' },
+  { tag: 'Event day', q: 'Will the event-day problem be the same as our Round 1 problem?', a: 'No. Original problem statements are revealed only on 8 January at 2:00 PM, with the same number for every department. Each team picks one fresh problem.' },
   { tag: 'Round 1', q: 'Can a CSE team pick a Civil or Mechanical problem statement?', a: 'Yes. Any team from any department can choose any problem statement. Department tags only show which backgrounds may help.' },
   { tag: 'Round 1', q: 'Where can I see if my team is shortlisted?', a: 'In the Results section of this website from 21 December (team name and team leader), and by official email.' },
   { tag: 'Round 1', q: 'Who evaluates the PPTs?', a: 'Industry experts screen the presentations on 20 December 2026, after registration closes on 19 December 2026 at 11:59 PM.' },
