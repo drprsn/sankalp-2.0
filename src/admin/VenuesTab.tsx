@@ -1,16 +1,21 @@
 import { Building2, CheckCircle2, Download, Eye, Hash, KeyRound, Loader2, Mail, Plus, Printer, RefreshCw, Save, Shuffle, Trash2, UserPlus, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { FileModal, type FileData } from '../components/FileView';
 import { askPassword } from '../lib/askPassword';
 import { printLabSheets, tLabel } from '../lib/labSheet';
 import { savePdf } from '../lib/savePdf';
+import { DEFAULTS, mergeFaculty } from '../lib/api';
+import { FACULTY_DEPTS } from '../data/faculty';
+import { SlotEditor, cleanSlots, type Slot } from './SlotEditor';
 
 type Call = <T = Record<string, unknown>>(body: Record<string, unknown>) => Promise<(T & { ok: boolean }) | null>;
 type SaveKey = (key: string, value: unknown) => Promise<boolean>;
 type Cfg = Record<string, unknown> & { settings?: Record<string, unknown> };
 type Lab = { name: string; cap: number; note: string; tables: number; seats: number; extra?: number };
 type Team = { teamId: string; team: string; size: number; paid: boolean; rank: number | null; score: number | null; lab: string; table: number; tableTo?: number; members?: { name: string; roll: string; branch: string }[] };
-type Fac = { username: string; name: string; dept: string; people: string; place: string; active: boolean };
+type FMember = { name: string; venue: string; slots: Slot[] };
+type Fac = { username: string; name: string; dept: string; people: string; place: string; active: boolean; members?: FMember[] };
+type FacPerson = { name: string; designation: string; dept: string };
 type CRow = { roll: string; name: string; dept: string; level: string; phone: string; stay?: boolean; email?: string; formMailedAt?: string; confirmMailedAt?: string; type: string; parentName: string; relation: string; parentPhone: string; hostel: string; room: string; hostelFor: string; state: string; note: string; by: string; uploadedAt: string; hasFile: boolean };
 
 const inp = 'w-full rounded-lg border border-white/15 bg-white/5 px-2 py-1.5 text-xs text-white placeholder:text-slate-500 focus:border-brand-cyan/70 focus:outline-none';
@@ -312,16 +317,16 @@ export function VenuesTab({ call, cfg, saveKey, saveSettings }: { call: Call; cf
           </div>)}
       </section>
 
-      <FacultyLogins call={call} labs={labs} />
+      <FacultyLogins call={call} labs={labs} faculty={(Array.isArray(cfg.faculty) ? mergeFaculty(DEFAULTS.faculty, cfg.faculty as FacPerson[]) : DEFAULTS.faculty) as FacPerson[]} />
       <CrewConsent call={call} saveKey={saveKey} />
     </div>
   );
 }
 
 /** One login per department for the faculty coordinators (several faculty of a department share it). */
-function FacultyLogins({ call, labs }: { call: Call; labs: Lab[] }) {
+function FacultyLogins({ call, labs, faculty }: { call: Call; labs: Lab[]; faculty: FacPerson[] }) {
   const [rows, setRows] = useState<Fac[] | null>(null); const [msg, setMsg] = useState('');
-  const [f, setF] = useState({ username: '', name: '', dept: '', people: '', place: '' });
+  const [f, setF] = useState({ username: '', name: '', dept: '', place: '' });
   const load = useCallback(async () => { const r = await call<{ users: Fac[] }>({ action: 'listLogins', kind: 'facultyCo' }); if (r) setRows(r.users); }, [call]);
   useEffect(() => { load(); }, [load]);
   const save = async (v: Partial<Fac> & { username: string; password?: string }) => { const r = await call({ action: 'saveLogin', kind: 'facultyCo', ...v }); if (r) { setMsg('Saved.'); await load(); return true; } return false; };
@@ -329,32 +334,30 @@ function FacultyLogins({ call, labs }: { call: Call; labs: Lab[] }) {
     if (!f.username || !f.dept) { setMsg('Give a username and the department.'); return; }
     if (rows?.some((x) => x.username === f.username.toLowerCase())) { setMsg('That username is already used.'); return; }
     const pw = await askPassword(`Password for ${f.username} (shared by the ${f.dept} faculty coordinators) — at least 6 characters:`); if (!pw) return;
-    if (await save({ ...f, name: f.name || `${f.dept} faculty coordinators`, password: pw, active: true })) setF({ username: '', name: '', dept: '', people: '', place: '' });
+    if (await save({ ...f, name: f.name || `${f.dept} faculty coordinators`, password: pw, active: true, members: [] })) setF({ username: '', name: '', dept: '', place: '' });
   };
   return (
     <section>
       <p className="font-display text-lg font-semibold">Faculty coordinator logins (one per department)</p>
-      <p className="mt-1 text-sm text-slate-400">Make one login for each department; if a department has 2 or 3 faculty coordinators, they share it. Department <b>ALL</b> sees every department (for the convener). Choose where they stay (lab / place). They log in at <b>{location.origin}/faculty</b> once you switch the login on above. Passwords are saved only as a secure code and are never shown again.</p>
+      <p className="mt-1 text-sm text-slate-400">Make one login for each department; all the faculty coordinators of that department share it. Department <b>ALL</b> sees every department (for the convener). Under each login, pick each faculty member from the faculty list and give their own <b>time slots</b> (date and time, as many as needed) and <b>venue</b>; each of them sees their slot and venue on the department’s /faculty page. They log in at <b>{location.origin}/faculty</b> once you switch the login on above. Passwords are saved only as a secure code and are never shown again.</p>
       <datalist id="fac-places">{labs.map((l) => <option key={l.name} value={l.name} />)}</datalist>
       <div className="mt-3 grid gap-2 rounded-2xl border border-white/10 bg-white/[0.03] p-3 md:grid-cols-6">
         <input className={inp} placeholder="Username e.g. cse.faculty" value={f.username} onChange={(e) => setF({ ...f, username: e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g, '') })} />
-        <input className={inp} placeholder="Department e.g. CSE (or ALL)" value={f.dept} onChange={(e) => setF({ ...f, dept: e.target.value.toUpperCase() })} />
+        <select className={inp} value={f.dept} onChange={(e) => setF({ ...f, dept: e.target.value })} aria-label="Department"><option value="">Department…</option>{[...FACULTY_DEPTS, 'ALL'].map((d) => <option key={d}>{d}</option>)}</select>
         <input className={inp} placeholder="Label e.g. CSE faculty coordinators" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
-        <input className={inp + ' md:col-span-2'} placeholder="Faculty names (comma separated)" value={f.people} onChange={(e) => setF({ ...f, people: e.target.value })} />
-        <input className={inp} list="fac-places" placeholder="Place / lab" value={f.place} onChange={(e) => setF({ ...f, place: e.target.value })} />
+        <input className={inp + ' md:col-span-2'} list="fac-places" placeholder="Department’s lab / place (optional)" value={f.place} onChange={(e) => setF({ ...f, place: e.target.value })} />
         <button onClick={add} className="btn-primary !py-1.5 text-xs md:col-span-6 md:justify-self-start"><UserPlus size={12} /> Create login</button>
       </div>
       {msg && <p className="mt-2 text-xs text-brand-lime">{msg}</p>}
       <div className="mt-3 overflow-x-auto rounded-2xl border border-white/10">
         <table className="w-full min-w-[900px] text-left text-sm">
-          <thead className="bg-white/5 text-xs uppercase tracking-wider text-slate-400"><tr>{['Username', 'Department', 'Label', 'Faculty', 'Stays at (place / lab)', 'Login'].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr></thead>
+          <thead className="bg-white/5 text-xs uppercase tracking-wider text-slate-400"><tr>{['Username', 'Department', 'Label', 'Department’s lab / place', 'Login'].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr></thead>
           <tbody className="divide-y divide-white/5">
             {(rows ?? []).map((x) => (
-              <tr key={x.username}>
+              <Fragment key={x.username}><tr>
                 <td className="px-3 py-1.5 font-mono text-xs">{x.username}</td>
-                <td className="px-3 py-1.5"><input className={inp + ' !w-24'} defaultValue={x.dept} onBlur={(e) => { if (e.target.value.toUpperCase() !== x.dept) save({ ...x, dept: e.target.value.toUpperCase() }); }} /></td>
+                <td className="px-3 py-1.5"><select className={inp + ' !w-24'} value={x.dept} onChange={(e) => save({ ...x, dept: e.target.value })} aria-label="Department">{[...new Set([...FACULTY_DEPTS, 'ALL', x.dept])].map((d) => <option key={d}>{d}</option>)}</select></td>
                 <td className="px-3 py-1.5"><input className={inp} defaultValue={x.name} onBlur={(e) => { if (e.target.value !== x.name) save({ ...x, name: e.target.value }); }} /></td>
-                <td className="px-3 py-1.5"><input className={inp} defaultValue={x.people} onBlur={(e) => { if (e.target.value !== x.people) save({ ...x, people: e.target.value }); }} /></td>
                 <td className="px-3 py-1.5"><input className={inp} list="fac-places" defaultValue={x.place} onBlur={(e) => { if (e.target.value !== x.place) save({ ...x, place: e.target.value }); }} placeholder="not decided" /></td>
                 <td className="px-3 py-1.5 text-xs">
                   <span className={x.active ? 'text-brand-lime' : 'text-red-300'}>{x.active ? 'Active' : 'Blocked'}</span>
@@ -364,8 +367,9 @@ function FacultyLogins({ call, labs }: { call: Call; labs: Lab[] }) {
                     <button onClick={async () => { if (confirm(`Delete the login ${x.username}?`) && await call({ action: 'deleteLogin', kind: 'facultyCo', username: x.username })) load(); }} className="rounded border border-white/15 px-1.5 py-0.5" title="Delete"><Trash2 size={11} /></button>
                   </div>
                 </td>
-              </tr>))}
-            {rows && !rows.length && <tr><td colSpan={6} className="px-3 py-6 text-center text-slate-400">No faculty coordinator logins yet.</td></tr>}
+              </tr>
+              <tr className="bg-white/[0.02]"><td colSpan={5} className="px-3 pb-3 pt-1"><FacMembers row={x} faculty={faculty} onSave={(members) => save({ ...x, members })} /></td></tr></Fragment>))}
+            {rows && !rows.length && <tr><td colSpan={5} className="px-3 py-6 text-center text-slate-400">No faculty coordinator logins yet.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -520,6 +524,40 @@ function CrewConfirmModal({ call, row, onClose }: { call: Call; row: CRow; onClo
           <button onClick={() => go(false)} disabled={busy || !pv} className="btn-ghost !py-2 text-sm disabled:opacity-40">Verify without email</button>
           <button onClick={() => go(true)} disabled={busy || !pv || !row.email} className="btn-primary !py-2 text-sm disabled:opacity-40">{busy ? <Loader2 size={14} className="animate-spin" /> : <Mail size={14} />} Verify and send email</button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** The faculty members of one department login: each picked from the faculty list, with their own slots and venue. */
+function FacMembers({ row, faculty, onSave }: { row: Fac; faculty: FacPerson[]; onSave: (m: FMember[]) => Promise<boolean> }) {
+  const start = (): FMember[] => (row.members?.length ? row.members : (row.people || '').split(',').map((n) => n.trim()).filter(Boolean).map((name) => ({ name, venue: '', slots: [] })));
+  const [list, setList] = useState<FMember[]>(start); const [dirty, setDirty] = useState(false); const [busy, setBusy] = useState(false);
+  useEffect(() => { setList(start()); setDirty(false); }, [row]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pool = faculty.filter((p) => row.dept === 'ALL' || p.dept === row.dept).sort((a, b) => a.name.localeCompare(b.name));
+  const put = (i: number, p: Partial<FMember>) => { setList((l) => l.map((m, j) => (j === i ? { ...m, ...p } : m))); setDirty(true); };
+  const save = async () => { setBusy(true); const ok = await onSave(list.filter((m) => m.name.trim()).map((m) => ({ ...m, name: m.name.trim(), slots: cleanSlots(m.slots) }))); setBusy(false); if (ok) setDirty(false); };
+  return (
+    <div className="rounded-xl border border-white/10 p-2">
+      <div className="mb-1 flex items-center gap-2 text-xs"><b>Faculty coordinators of {row.dept}</b><span className="text-slate-400">({list.length}) · slots and venue are seen by them on /faculty</span></div>
+      {list.map((m, i) => { const known = pool.some((p) => p.name === m.name); return (
+        <div key={i} className="mb-1 grid items-start gap-2 border-t border-white/5 pt-1 md:grid-cols-[260px_200px_1fr_auto]">
+          <div>
+            <select className={inp} value={known ? m.name : m.name ? '__other' : ''} onChange={(e) => put(i, { name: e.target.value === '__other' ? (known ? '' : m.name) || ' ' : e.target.value })} aria-label="Faculty">
+              <option value="">Choose faculty…</option>
+              {pool.map((p) => <option key={p.name} value={p.name}>{p.name}{p.designation ? ` · ${p.designation}` : ''}</option>)}
+              <option value="__other">Other (type the name)</option>
+            </select>
+            {!known && m.name !== '' && <input className={inp + ' mt-1'} value={m.name.trim() ? m.name : ''} onChange={(e) => put(i, { name: e.target.value || ' ' })} placeholder="Faculty name" />}
+          </div>
+          <input className={inp} list="fac-places" value={m.venue} onChange={(e) => put(i, { venue: e.target.value })} placeholder="Venue (type, e.g. Turing Lab)" />
+          <SlotEditor value={m.slots} onChange={(v) => put(i, { slots: v })} addLabel="Add slot" />
+          <button onClick={() => { setList((l) => l.filter((_, j) => j !== i)); setDirty(true); }} className="rounded border border-white/15 p-1 text-slate-300 hover:text-red-300" title="Remove" aria-label="Remove faculty"><Trash2 size={11} /></button>
+        </div>); })}
+      <div className="mt-1 flex flex-wrap items-center gap-2">
+        <button onClick={() => { setList((l) => [...l, { name: '', venue: '', slots: [] }]); setDirty(true); }} className="btn-ghost !px-2 !py-1 text-xs"><Plus size={11} /> Add faculty</button>
+        <button onClick={save} disabled={!dirty || busy} className="btn-primary !px-3 !py-1 text-xs disabled:opacity-40">{busy ? <Loader2 size={11} className="animate-spin" /> : <Save size={11} />} Save faculty &amp; slots</button>
+        {dirty && <span className="text-[11px] text-amber-300">Not saved yet</span>}
       </div>
     </div>
   );

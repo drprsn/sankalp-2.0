@@ -6,9 +6,11 @@ import { ChangeTag } from '../components/MemberChange';
 import { api } from '../lib/api';
 import { printLabSheets, tLabel } from '../lib/labSheet';
 import { savePdf } from '../lib/savePdf';
+import { fmtDate, fmtTime, type Slot } from '../admin/SlotEditor';
 
 /** /faculty — faculty coordinators (one login per department, made by the admin). */
-type Me = { name: string; dept: string; people: string; place: string };
+type FMember = { name: string; venue: string; slots: Slot[] };
+type Me = { name: string; dept: string; people: string; place: string; members?: FMember[] };
 type Lab = { name: string; cap: number; note: string; teams: number; students: number };
 type Team = { teamId: string; team: string; size: number; paid: boolean; lab: string; table?: number; tableTo?: number; members: { name: string; branch: string; year: string; change?: string }[] };
 type Crew = { roll: string; name: string; dept: string; phone: string; level: string; duty: string; place: string };
@@ -82,6 +84,8 @@ export default function Faculty() {
               <ul className="mt-2 divide-y divide-ink/10 text-sm">{d.faculty.map((x, i) => <li key={i} className="flex flex-wrap gap-x-2 py-1.5"><b>{x.dept}</b><span className="text-slate-600">{x.people || x.name}</span><span className="ml-auto flex items-center gap-1 text-xs font-semibold"><MapPin size={12} /> {x.place || 'not decided'}</span></li>)}</ul>
             </div>
           </div>
+
+          {!!d.me.members?.length && <MySlots members={d.me.members} dept={d.me.dept} />}
 
           <section>
             <div className="flex flex-wrap items-center gap-2">
@@ -168,6 +172,41 @@ function FacTeams({ teams, title, empty }: { teams: Team[]; title: string; empty
               <td className="px-3 py-2 text-xs">{t.members.map((m, i) => <span key={i}>{i ? ', ' : ''}{m.name}{m.branch ? ` (${m.branch})` : ''}<ChangeTag change={m.change} /></span>)}</td>
             </tr>)}
             {!shown.length && <tr><td colSpan={5} className="px-3 py-6 text-center text-slate-500">{empty}</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+/** Each faculty coordinator of this login with their own slots and venue (set by the organisers). "I am" highlights one. */
+function MySlots({ members, dept }: { members: FMember[]; dept: string }) {
+  const K = 'sankalp2-faculty-me';
+  const [me, setMe] = useState(() => { try { return localStorage.getItem(K) || ''; } catch { return ''; } });
+  const pick = (n: string) => { setMe(n); try { localStorage.setItem(K, n); } catch { /* ignore */ } };
+  const mine = members.find((m) => m.name === me);
+  return (
+    <section className="rounded-2xl border-2 border-ink bg-white p-4 shadow-[4px_4px_0_0_#0F1A33]">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="mr-auto font-head text-xl font-bold">Duty slots and venues{dept !== 'ALL' ? ` · ${dept}` : ''}</p>
+        <label className="text-sm">I am&nbsp;<select className="rounded-lg border-2 border-ink/20 px-2 py-1 text-sm" value={me} onChange={(e) => pick(e.target.value)}><option value="">choose your name</option>{members.map((m) => <option key={m.name}>{m.name}</option>)}</select></label>
+      </div>
+      {mine && <div className="mt-3 rounded-xl border-2 border-ink bg-brand-yellow/60 p-3">
+        <p className="text-xs font-semibold uppercase tracking-wider text-slate-600">Your duty</p>
+        <p className="mt-1 flex items-center gap-2 font-head text-2xl font-bold"><MapPin size={20} /> {mine.venue || 'Venue not given yet'}</p>
+        <ul className="mt-1 text-sm font-semibold">{mine.slots.length ? mine.slots.map((x, i) => <li key={i}>{fmtDate(x.date)} · {fmtTime(x.from)} – {fmtTime(x.to)}</li>) : <li>Time slot not given yet</li>}</ul>
+      </div>}
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full min-w-[560px] text-left text-sm">
+          <thead className="border-b-2 border-ink text-xs uppercase text-slate-500"><tr>{['Faculty', 'Date', 'Time', 'Venue'].map((h) => <th key={h} className="px-3 py-2">{h}</th>)}</tr></thead>
+          <tbody className="divide-y divide-ink/10">
+            {members.flatMap((m) => (m.slots.length ? m.slots : [{ date: '', from: '', to: '' }]).map((x, i) => (
+              <tr key={m.name + i} className={m.name === me ? 'bg-brand-yellow/30' : ''}>
+                <td className="px-3 py-2 font-semibold">{i === 0 ? m.name : ''}</td>
+                <td className="px-3 py-2">{fmtDate(x.date) || '—'}</td>
+                <td className="px-3 py-2">{x.from || x.to ? `${fmtTime(x.from)} – ${fmtTime(x.to)}` : '—'}</td>
+                <td className="px-3 py-2">{m.venue || '—'}</td>
+              </tr>)))}
           </tbody>
         </table>
       </div>

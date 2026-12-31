@@ -3803,8 +3803,8 @@ const facInScope_ = (v, dept) => { const d = String(v.dept || 'ALL').toUpperCase
 function facData_(b) {
   let v; try { v = facUser_(b.token); } catch (e) { return { ok: false, error: e.message, expired: true }; }
   const s = settings_(); const vc = venueCfg_(); const duty = crewDuty_();
-  const me = { name: v.name, dept: v.dept || 'ALL', people: v.people || '', place: v.place || '' };
-  const others = facUsers_().filter((x) => x.active !== false).map((x) => ({ name: x.name, dept: x.dept || 'ALL', people: x.people || '', place: x.place || '' }));
+  const me = { name: v.name, dept: v.dept || 'ALL', people: v.people || '', place: v.place || '', members: v.members || [] };
+  const others = facUsers_().filter((x) => x.active !== false).map((x) => ({ name: x.name, dept: x.dept || 'ALL', people: x.people || '', place: x.place || '', members: (x.members || []).map((m) => ({ name: m.name, venue: m.venue, slots: m.slots })) }));
   let teams = null;
   if (truthy_(s.facultyTeams)) {
     teams = regs_().filter((r) => r['Status'] === 'Shortlisted' && (String(me.dept).toUpperCase() === 'ALL' || (!!me.place && vc.assign[r['Team ID']] === me.place)))
@@ -4000,7 +4000,12 @@ function crewConsentUpdate_(b, who) {
 
 /* ---------- logins made by the admin for other teams (kind: consentTeam). Passwords are stored only as salted hashes. */
 const LOGIN_KINDS = ['consentTeam', 'facultyCo'];
-function listLogins_(kind) { if (LOGIN_KINDS.indexOf(kind) < 0) return { ok: false, error: 'Unknown kind.' }; return { ok: true, users: (getConfig_()[kind] || []).map((v) => ({ username: v.username, name: v.name, active: v.active !== false, created: v.created, dept: v.dept || '', people: v.people || '', place: v.place || '' })) }; }
+/* Faculty of a department login, each with their own time slots (date + from/to) and venue, set by the admin. */
+const facSlots_ = (a) => (Array.isArray(a) ? a : []).slice(0, 12).map((x) => ({
+  date: /^\d{4}-\d{2}-\d{2}$/.test(String(x && x.date)) ? String(x.date) : '',
+  from: /^\d{2}:\d{2}$/.test(String(x && x.from)) ? String(x.from) : '', to: /^\d{2}:\d{2}$/.test(String(x && x.to)) ? String(x.to) : '' })).filter((x) => x.date || x.from || x.to);
+const facMembers_ = (a) => (Array.isArray(a) ? a : []).slice(0, 30).map((m) => ({ name: clean_(m && m.name, 80), venue: clean_(m && m.venue, 80), slots: facSlots_(m && m.slots) })).filter((m) => m.name);
+function listLogins_(kind) { if (LOGIN_KINDS.indexOf(kind) < 0) return { ok: false, error: 'Unknown kind.' }; return { ok: true, users: (getConfig_()[kind] || []).map((v) => ({ username: v.username, name: v.name, active: v.active !== false, created: v.created, dept: v.dept || '', people: v.people || '', place: v.place || '', members: v.members || [] })) }; }
 function saveLogin_(b) {
   if (LOGIN_KINDS.indexOf(b.kind) < 0) return { ok: false, error: 'Unknown kind.' };
   const u = clean_(b.username, 40).toLowerCase().replace(/[^a-z0-9._-]/g, '');
@@ -4009,7 +4014,10 @@ function saveLogin_(b) {
   if (!ex && String(b.password || '').length < 6) return { ok: false, error: 'Password: at least 6 characters.' };
   const v = ex || { username: u, created: new Date().toISOString() };
   v.name = clean_(b.name, 80) || v.name || u; v.active = b.active !== false;
-  if (b.kind === 'facultyCo') { v.dept = clean_(b.dept, 30).toUpperCase() || v.dept || 'ALL'; v.people = clean_(b.people, 400); v.place = clean_(b.place, 80); }
+  if (b.kind === 'facultyCo') {
+    v.dept = clean_(b.dept, 30).toUpperCase() || v.dept || 'ALL'; v.place = clean_(b.place, 80);
+    if (Array.isArray(b.members)) { v.members = facMembers_(b.members); v.people = v.members.map((m) => m.name).join(', '); } else v.people = clean_(b.people, 400);
+  }
   if (b.password) { if (String(b.password).length < 6) return { ok: false, error: 'Password: at least 6 characters.' }; v.salt = Utilities.getUuid().slice(0, 8); v.hash = hash_(v.salt, String(b.password)); }
   if (!ex) list.push(v);
   setConfigKey_(b.kind, list); return { ok: true };
