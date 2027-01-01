@@ -791,7 +791,7 @@ function publicConfig_() {
   // private keys: never sent to the website (logins, password hashes, duties, assignments, templates)
   const hidden = ['settings', 'dayProblems', 'judgeAssign', 'finalOverride', 'viewers', 'finance', 'helpdesk', 'studentShow', 'emailTemplates', 'survivathon', 'svHosts', 'svBonus', 'svRuns',
     'consentTeam', 'consentText', 'crewAuth', 'crewDuty', 'certs', 'certSigners', 'certDesigns', 'teamAlerts', 'hostelUndertakings',
-    'venues', 'facultyCo', 'crewConsent', 'crewConsentText', 'crewStay', 'scoreMail'];
+    'venues', 'facultyCo', 'crewConsent', 'crewConsentText', 'crewStay', 'scoreMail', 'greetRun', 'greetLog'];
   Object.keys(cfg).forEach((k) => { if (hidden.indexOf(k) < 0) res.config[k] = cfg[k]; });
   // Event-day problem statements are never sent to the public website: teams see them only in the team dashboard.
   // student contact numbers are public only when the student agreed (showPhone)
@@ -1052,6 +1052,8 @@ function doPost(e) {
     if (a === 'crewConsentAdmin') return out_({ ok: true, rows: crewConsentRows_(), body: crewConsentBody_(), defaultBody: CREW_CONSENT_BODY });
     if (a === 'crewConsentAdminUpdate') { lock.waitLock(20000); return out_(crewConsentUpdate_(b, 'Admin')); }
     if (a === 'crewStaySave') { lock.waitLock(20000); return out_(crewStaySave_(b)); }
+    if (a === 'greetGroups') return out_(greetGroups_());
+    if (a === 'greetSend') { if (!b.preview) lock.waitLock(25000); return out_(greetSend_(b)); }
     if (a === 'crewFormMail') { if (!b.preview) lock.waitLock(25000); return out_(crewFormMail_(b)); }
     if (a === 'crewConfirm') { if (!b.preview) lock.waitLock(25000); return out_(crewConfirm_(b)); }
     if (a === 'crewConsentForms') return out_(crewFormsPdf_(crewList_().filter((p) => crewStay_()[p.roll] && (!Array.isArray(b.rolls) || b.rolls.map(String).indexOf(p.roll) >= 0) && (!b.dept || p.dept === b.dept)), b.dept || 'All'));
@@ -3887,6 +3889,78 @@ function crewFormMail_(b) {
   setConfigKey_('crewConsent', all);
   return { ok: true, sent, noEmail, failed, left };
 }
+/* ======================================================================== GREETING EMAIL (Admin → Emails)
+ * The admin writes their own message (with an optional picture) and ticks the groups: confirmed participants, the
+ * student crew, and each level of the organising committee. Only people with an email address get it. Always
+ * previewed first; sent in parts (each call stays inside the time limit) and never twice to the same address in one run.
+ */
+function greetPeople_() {
+  const groups = [];
+  const add = (id, title, list) => groups.push({ id, title, people: list });
+  const part = [];
+  regs_().filter((r) => r['Status'] === 'Shortlisted' && isPaid_(r)).forEach((r) => members_(r).forEach((m) => part.push({ name: m.name, email: String(m.email || '').trim().toLowerCase() })));
+  add('participants', 'Confirmed participants (fee paid)', part);
+  const crew = crewList_().map((p) => ({ name: p.name, email: p.email }));
+  add('crew', 'Student crew (organisers, coordinators, volunteers)', crew);
+  (getConfig_().team || []).forEach((g) => {
+    if (g.removed || g.tier === 'students' || STUDENT_LEVELS.indexOf(g.id) >= 0) return;
+    add('team:' + g.id, g.title || g.id, (g.members || []).filter((m) => m && m.name).map((m) => ({ name: String(m.name), email: String(m.email || '').trim().toLowerCase() })));
+  });
+  return groups;
+}
+function greetGroups_() {
+  return { ok: true, quota: MailApp.getRemainingDailyQuota(), groups: greetPeople_().map((g) => ({ id: g.id, title: g.title, total: g.people.length, withEmail: g.people.filter((x) => /@/.test(x.email)).length })) };
+}
+/* Picture: sent inline (cid:greet) so it shows inside the email, and also attached so people can save it. */
+function greetImage_(img) {
+  if (!img || !img.data) return null;
+  const type = /^image\/(png|jpeg|jpg|gif|webp)$/.test(String(img.type)) ? String(img.type) : 'image/jpeg';
+  const bytes = Utilities.base64Decode(String(img.data).replace(/^data:[^,]*,/, ''));
+  if (bytes.length > 5 * 1048576) throw new Error('The picture is larger than 5 MB.');
+  return Utilities.newBlob(bytes, type, clean_(img.name, 80) || 'greeting.jpg');
+}
+function greetBody_(b, name, withImg) {
+  const body = renderTpl_(clean_(b.body, 8000), { name: esc_(name || 'Friend') });
+  return (withImg ? '<p style="margin:0 0 14px"><img src="cid:greet" alt="" style="width:100%;max-width:572px;border-radius:10px;display:block"></p>' : '') + body;
+}
+function greetSend_(b) {
+  const subject = clean_(b.subject, 200); if (!subject) return { ok: false, error: 'Write the subject.' };
+  if (!clean_(b.body, 8000)) return { ok: false, error: 'Write the message.' };
+  const title = clean_(b.title, 100) || 'Greetings';
+  const want = Array.isArray(b.groups) ? b.groups.map(String) : [];
+  const seen = {}; const list = []; let noEmail = 0;
+  greetPeople_().filter((g) => want.indexOf(g.id) >= 0).forEach((g) => g.people.forEach((x) => {
+    if (!/@/.test(x.email)) { noEmail++; return; }
+    if (seen[x.email]) return; seen[x.email] = 1; list.push(x); }));
+  const test = clean_(b.testTo, 120).toLowerCase();
+  if (b.preview) {
+    const x = list[0] || { name: 'Friend', email: '' };
+    return { ok: true, count: list.length, noEmail, quota: MailApp.getRemainingDailyQuota(), to: x.email, subject, html: mailHtml_(title, greetBody_(b, x.name, !!(b.image && b.image.data))).replace('cid:greet', 'about:blank') };
+  }
+  const blob = greetImage_(b.image);
+  const one = (to, name) => {
+    const o = { to, subject, name: 'SANKALP 2.0 — MVGRCE(A)', htmlBody: mailHtml_(title, greetBody_(b, name, !!blob)) };
+    if (blob) { o.inlineImages = { greet: blob }; o.attachments = [blob]; }
+    MailApp.sendEmail(o);
+  };
+  if (test) { if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(test)) return { ok: false, error: 'Enter a valid email for the test.' }; one(test, list[0] ? list[0].name : 'Friend'); return { ok: true, test: true }; }
+  if (!list.length) return { ok: false, error: 'Nobody in the ticked groups has an email address.' };
+  const runId = clean_(b.runId, 40); if (!runId) return { ok: false, error: 'Missing run id.' };
+  const run0 = readConfigKey_('greetRun'); const run = run0 && run0.id === runId ? run0 : { id: runId, subject, at: new Date().toISOString(), sent: [] };
+  const done = {}; run.sent.forEach((e) => { done[e] = 1; });
+  const t0 = Date.now(); let sent = 0; const failed = [];
+  for (const x of list) {
+    if (done[x.email]) continue;
+    if (Date.now() - t0 > 200000) break; // the next call carries on
+    if (MailApp.getRemainingDailyQuota() < 1) { failed.push('daily email limit reached'); break; }
+    try { one(x.email, x.name); run.sent.push(x.email); done[x.email] = 1; sent++; } catch (e) { failed.push(x.email); done[x.email] = 1; }
+  }
+  setConfigKey_('greetRun', run);
+  const left = list.filter((x) => !done[x.email]).length;
+  if (!left) { const log = readConfigKey_('greetLog') || []; log.unshift({ subject, at: new Date().toISOString(), sent: run.sent.length, groups: want }); setConfigKey_('greetLog', log.slice(0, 20)); }
+  return { ok: true, sent, total: list.length, done: run.sent.length, left, failed, quota: MailApp.getRemainingDailyQuota() };
+}
+
 /** Admin verifies an uploaded form; with send: true the student also gets the confirmation email. */
 function crewConfirm_(b) {
   const roll = clean_(b.roll, 20).toUpperCase(); const p = crewList_().find((x) => x.roll === roll);

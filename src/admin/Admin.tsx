@@ -10,6 +10,7 @@ import { BUILTIN, normFields, type FieldDef as MField } from '../data/fields';
 import { isStudentLevel, roleOf, type TeamGroup } from '../data/team';
 import { LevelsPanel } from './LevelsPanel';
 import { EmailsTab, SendPreviewModal } from './EmailsTab';
+import { GreetMail } from './GreetMail';
 import { PaymentsTab } from './PaymentsTab';
 import { DeadlineEdit } from './DeadlineEdit';
 import { OverviewTab } from './OverviewTab';
@@ -1564,7 +1565,7 @@ export default function Admin() {
             {tab === 'venues' && <VenuesTab call={call} cfg={cfg} saveKey={saveKey} saveSettings={saveSettings} />}
             {tab === 'certs' && <CertTab call={call} saveKey={saveKey} />}
             {tab === 'regs' && <Registrations call={call} cfg={cfg} saveSettings={saveSettings} saveKey={saveKey} />}
-            {tab === 'emails' && <EmailsTab call={call} saveKey={saveKey} />}
+            {tab === 'emails' && <div className="space-y-5"><GreetMail call={call} /><EmailsTab call={call} saveKey={saveKey} /></div>}
             {tab === 'requests' && <RequestsTab call={call} cfg={cfg} saveSettings={saveSettings} />}
             {tab === 'payments' && <PaymentsTab call={call} cfg={cfg} saveSettings={saveSettings} saveKey={saveKey} />}
             {tab === 'jury' && <JuryTab call={call} cfg={cfg} saveKey={saveKey} />}
