@@ -11,6 +11,7 @@ import { isStudentLevel, roleOf, type TeamGroup } from '../data/team';
 import { LevelsPanel } from './LevelsPanel';
 import { EmailsTab, SendPreviewModal } from './EmailsTab';
 import { GreetMail } from './GreetMail';
+import { TeamsExport } from './TeamsExport';
 import { PaymentsTab } from './PaymentsTab';
 import { DeadlineEdit } from './DeadlineEdit';
 import { OverviewTab } from './OverviewTab';
@@ -377,6 +378,7 @@ function Registrations({ call, cfg, saveSettings, saveKey }: { call: Call; cfg: 
         <button onClick={load} className="btn-ghost !py-2"><RefreshCw size={14} className={busy ? 'animate-spin' : ''} /> Refresh</button>
         <button onClick={save} disabled={!Object.keys(edits).length || busy} className="btn-primary !py-2 disabled:opacity-40"><Save size={14} /> Save {Object.keys(edits).length || ''} change(s)</button>
         <button onClick={csv} className="btn-ghost !py-2"><Download size={14} /> Export CSV</button>
+        <TeamsExport call={call} />
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.03] p-3 text-sm">
         <DeadlineEdit label="Registration closes" value={String(cfg.settings?.registrationCloses ?? EVENT.registrationCloses)} onSave={(v) => saveSettings({ ...cfg.settings, registrationCloses: v })} />

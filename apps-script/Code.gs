@@ -1049,6 +1049,7 @@ function doPost(e) {
     if (a === 'crewSetAuth') { lock.waitLock(20000); return out_(crewSetAuth_(b)); }
     if (a === 'venueAdmin') return out_(venueAdmin_());
     if (a === 'venueSave') { lock.waitLock(20000); return out_(venueSave_(b)); }
+    if (a === 'teamsExport') return out_(teamsExport_());
     if (a === 'crewConsentAdmin') return out_({ ok: true, rows: crewConsentRows_(), body: crewConsentBody_(), defaultBody: CREW_CONSENT_BODY });
     if (a === 'crewConsentAdminUpdate') { lock.waitLock(20000); return out_(crewConsentUpdate_(b, 'Admin')); }
     if (a === 'crewStaySave') { lock.waitLock(20000); return out_(crewStaySave_(b)); }
@@ -3720,6 +3721,16 @@ function venueCfg_() {
     const tables = Math.max(0, Math.min(200, Math.floor(Number(l.tables) || (Number(l.cap) ? Math.ceil(Number(l.cap) / seats) : VENUE_TABLES))));
     return { name: String(l.name || ''), tables, seats, cap: tables * seats, extra: Math.max(0, Math.min(tables, Math.floor(Number(l.extra) || 0))), note: String(l.note || '') }; }).filter((l) => l.name), assign, tables: tbl,
     tableTo: v.tableTo && typeof v.tableTo === 'object' ? v.tableTo : {}, span: v.span === true };
+}
+/** Admin download of the confirmed teams (shortlisted and fee paid): every team with its members and contact details,
+ * and the lab / table. Only the admin can call it; the file is made in the admin's browser (PDF or Excel). */
+function teamsExport_() {
+  const vc = venueCfg_();
+  const teams = regs_().filter((r) => r['Status'] === 'Shortlisted' && isPaid_(r)).map((r) => ({
+    teamId: String(r['Team ID']), team: String(r['Team name'] || ''), venue: placeLabel_(vc, String(r['Team ID'])),
+    members: members_(r).map((m, i) => ({ name: m.name, roll: m.roll, dept: m.branch, year: m.year, section: m.section, phone: String(m.phone || '').replace(/^'/, ''), email: m.email, leader: i === 0 })) }));
+  teams.sort((a, b) => a.teamId.localeCompare(b.teamId, undefined, { numeric: true }));
+  return { ok: true, at: new Date().toISOString(), teams };
 }
 /** "Lab 3 · Table 07" style label of a team's place, or the lab alone when no table is given. */
 const tableOf_ = (vc, id) => (vc.assign[id] && vc.tables[id] ? Number(vc.tables[id]) : 0);
